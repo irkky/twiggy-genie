@@ -1,0 +1,135 @@
+# Twiggy Genie
+
+**Order food in conversation, from a web app or an MCP client.** Search 3,000 dishes in six cities, refine a meal, review the exact total and track a simulated delivery.
+
+[Quick start](#quick-start) · [MCP](#connect-an-mcp-client) · [Evaluation](#evaluation) · [Architecture](ARCHITECTURE.md) · [Deployment](docs/guides/DEPLOYMENT.md) · [AI usage](docs/reports/AI_USAGE_LOG.md)
+
+![Twiggy Genie desktop experience](docs/screenshots/desktop.png)
+
+## Project structure
+
+- [Frontend](src/frontend) contains screens, UI components, providers, hooks, state, styles and the browser API client.
+- [Backend](src/backend) contains domain rules, application services, infrastructure and transport adapters.
+- [Shared](src/shared) holds schemas, types, constants and the MCP tool contracts.
+- [Next.js entry points](src/app) connect the page and routes to those modules.
+- [Database](database), [tests](tests) and [evaluations](evaluations) contain the migration and seeds, regression suites and evaluation runner.
+
+Run all npm commands from the project root. See the [folder map](ARCHITECTURE.md#folder-map) for dependency rules.
+
+## Quick start
+
+Requires Node 22.17 or later in the 22 series, npm, and PostgreSQL. Use Chrome for the default Windows browser tests.
+
+```powershell
+npm ci
+.\scripts\local-db.ps1
+npm run db:setup
+npm run dev
+```
+
+The optional PowerShell helper needs PostgreSQL client and server programs on PATH. It initializes an isolated cluster in the ignored .local directory on loopback port 55437 and generates .env.local on first run. Run the helper again after a reboot. To stop only that cluster use `pg_ctl -D .local/pg stop` from the project root.
+
+For an existing PostgreSQL database or Neon, skip the helper. Copy [.env.example](.env.example) to `.env.local`, set `DATABASE_URL` and `BETTER_AUTH_SECRET`, and use `http://localhost:3000` for `BETTER_AUTH_URL` when running locally. For a hosted environment, follow the [deployment guide](docs/guides/DEPLOYMENT.md). Generate a private secret using `node -e "console.log(require('crypto').randomBytes(40).toString('hex'))"`. Never commit the populated file. Then run the database setup and dev commands above.
+
+Open [localhost:3000](http://localhost:3000). For the optimized local build, stop the dev process, run `npm run build`, then `npm start`.
+
+### Test access
+
+- Open a fresh private window for an isolated, passwordless demo. It starts in Bengaluru with a vegetarian profile and a ₹500 budget. Use the location or profile button to change the defaults.
+- For a persistent test login, select **Sign in or register → Create account**. Use a unique test email and a password of eight or more characters. Configure preferences after registration. The demo cart stays separate.
+- Try “Order something spicy under ₹300 in 30 minutes, no peanuts”, “make it two”, then “checkout”. The assistant will ask for a new preview when needed. Only simulated orders are created.
+- To try group ordering, start a group, open its link in a second browser profile in the same city, add a dish, then lock the group as host. Invitations expire after two hours.
+
+### Optional AI
+
+Set GROQ_API_KEY on the server and restart. The default model is `openai/gpt-oss-120b` and can be overridden with GROQ_MODEL. Groq extracts search intent through a typed function call. The application orchestrates MCP and formats responses. Common orders, edits and confirmations work without a key. Inspect the trace for the mode used. A provider error can trigger the local parser. Live provider quality has not been measured in the checked-in run.
+
+## Connect an MCP client
+
+1. Start the app and mint a fresh evaluation token. No account or existing bearer is required.
+
+```powershell
+$base = 'http://localhost:3000'
+$profile = @{ diet='veg'; allergens=@('peanut'); city='Bengaluru'; budget=500 }
+$token = (Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body ($profile | ConvertTo-Json)).token
+```
+
+2. In MCP Inspector choose **Streamable HTTP**, URL `http://localhost:3000/mcp` and a custom `Authorization` header with value `Bearer <token>`. Use your own token from the previous command. Alternatively, **Profile → MCP Playground** generates a token and runs tools directly.
+3. Verify a menu using the Inspector CLI from PowerShell.
+
+```powershell
+npx @modelcontextprotocol/inspector --cli "$base/mcp" --transport http --header "Authorization: Bearer $token" --method tools/call --tool-name get_menu --tool-arg restaurant_id=R001
+```
+
+The endpoint returns `{"token":"…"}`. Supported diets are veg, jain, eggetarian and nonveg. Each token belongs to a new profile and expires after 24 hours. Use one token throughout a scenario. Keep it private.
+
+| Tool | Example arguments |
+|---|---|
+| search_restaurants | `{"cuisine":"South Indian","max_price":350,"max_eta":40}` |
+| get_menu | `{"restaurant_id":"R001"}` |
+| add_to_cart | `{"dish_id":"D0001","quantity":1}` |
+| view_cart | `{}` |
+| preview_order | `{}` |
+| place_order | `{"confirmation_id":"<from preview>"}` |
+| track_order | `{"order_id":"<from order>"}` |
+| cancel_order | `{"order_id":"<from order>"}` |
+
+Always show the receipt and wait for approval. A higher-than-default total requires `accept_budget: true` after consent. Above ₹2,000 the first call returns `requires_second_confirmation`. Ask again before sending `confirm_high_value: true` on the next call. Checkout consumes the ID once. Editing the cart invalidates the preview.
+
+Other tools include `update_cart_item`, `remove_from_cart`, `replace_cart_item`, `clear_cart`, `get_order_history`, `get_recommendations` and `reorder`.
+
+## Updating an existing installation
+
+Run `npm run db:setup` before starting the new build to create the additive `cart_requests` table. The main PostgreSQL pool defaults to six connections per instance. Configure `DB_POOL_SIZE` from 1 to 50 and reserve two additional connections for chat. The optional Groq timeout `MODEL_TIMEOUT_MS` defaults to 9000 and accepts 1 to 30000.
+
+HTTP clients can attach an `Idempotency-Key` of 1–128 characters to a cart edit. Generate a fresh UUID per intended action and reuse it only for retries. The same signed-in user and validated operation return the current basket without applying the edit twice. Reusing the key with different arguments returns HTTP 409. Checkout still requires a fresh preview and explicit approval. See [transaction boundaries](ARCHITECTURE.md#code-boundaries-and-failure-handling).
+
+## Feature status
+
+| Feature | Implementation |
+|---|---|
+| Identity | Better Auth accounts, isolated demo users and scoped evaluation tokens |
+| Ordering | City and dietary filters, distance estimates, cart edits, confirmation and simulated delivery |
+| Genie | English and Hinglish requests, multi-turn edits, streamed text, activity trace and order memory |
+| Sharing | Two-hour invites, participant subtotals, host lock and checkout |
+| Voice | Browser recognition, editable transcript, waveform and optional speech synthesis. Browser and microphone dependent |
+| Delivery | Five timestamp-based stages, SSE updates, polling recovery and early cancellation |
+| Design | Tailwind, customized shadcn-style Radix primitives, HyperUI commerce patterns, Motion, Phosphor, Fontsource and [Pexels photography](docs/reports/IMAGE_CREDITS.md) |
+| Hosting | Local production build. Cloud credentials and public release are user-managed |
+
+<details><summary>Mobile preview</summary>
+
+<img src="docs/screenshots/mobile.png" alt="Mobile chat, suggestions and cart navigation" width="350"/>
+
+</details>
+
+## Evaluation
+
+The 22 December 2026 evaluation ran all 40 supplied requests against a local production build. Each case used a fresh account and the deterministic fallback. See the [evaluation report](docs/reports/EVALUATION_REPORT.md) and [individual results](evaluations/results/fallback.json).
+
+| Success | Detected constraint violations | Mean MCP calls | Mean latency | P95 | Model cost |
+|---|---:|---:|---:|---:|---:|
+| 35/40 (87.5%) | 0 | 2.975 | 93.25 ms | 179 ms | $0 |
+
+The five misses were unavailable menu requests. The assistant did not automatically order substitutions. These results cover the local fallback. They do not measure hosted latency or live Groq performance.
+
+| Command | Purpose |
+|---|---|
+| `npm run lint` and `npm run typecheck` | Static checks |
+| `npm test` | Import boundaries and cycles, catalogue, diet, search, lifecycle, agent fallback, request validation and transaction rollback |
+| `npm run test:api` | REST concurrency and origin checks plus Streamable HTTP SDK tests for order isolation and replay |
+| `npm run test:e2e` | Chrome workflows, layout checks and a timed delivery |
+| `npm run eval` | Run the 40 supplied cases in fallback mode |
+| `npm run eval -- --live` | Enable provider calls against a configured server |
+| `npm run eval -- --live --resume` | Resume the provider report after interruption |
+
+Integration, browser and evaluation commands require a running app. Use BASE_URL for another origin. When testing locally with DATABASE_URL configured, the API test explicitly expires its own disposable preview. On systems without Chrome set BROWSER_CHANNEL to a supported browser channel or install Playwright Chromium and select chromium.
+
+## Documentation
+
+- [Original dataset](data/original/README.md) and [audit findings](docs/reports/DATASET_ANALYSIS.md)
+- [Architecture, safety boundaries and trade-offs](ARCHITECTURE.md)
+- [AI assistance and development log](docs/reports/AI_USAGE_LOG.md)
+- [Deployment guide](docs/guides/DEPLOYMENT.md)
+
+This is a simulated commerce project. Catalogue allergen labels cannot guarantee kitchen safety. Images are illustrative. Do not use real payment details.

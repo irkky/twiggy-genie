@@ -1,0 +1,13 @@
+import type { Filters, Food } from "../../../shared/types/food";
+import type { connect } from "../../interfaces/mcp/client";
+export type State = {
+  filters?: Filters;
+  cap?: number;
+  options?: Food[];
+  qty?: number;
+  pending?: string;
+  second?: boolean;
+  ref?: string;
+  swap?: string;
+};
+export type MCP = Pick<Awaited<ReturnType<typeof connect>>, "call">;

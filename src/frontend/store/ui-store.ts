@@ -1,0 +1,35 @@
+import { create } from "zustand";
+import type { Food } from "@/shared/types/food";
+import type { Message } from "@/shared/types/message";
+export type UI = {
+  page: string;
+  sheet: string;
+  notice: string;
+  selected?: Food;
+  thread?: string;
+  messages: Message[];
+  prefill: string;
+};
+export const useUI = create<UI>(() => ({
+  page: "Genie",
+  sheet: "",
+  notice: "",
+  messages: [],
+  prefill: "",
+}));
+export const set = useUI.setState;
+export const show = (sheet: string) => set({ sheet });
+export const go = (page: string) => {
+  const fragment = page === "Genie" ? "" : "#" + page;
+  if (location.hash !== fragment || location.search)
+    history.pushState(null, "", "/" + fragment);
+  set({ page, sheet: "" });
+  window.scrollTo(0, 0);
+};
+export const fail = (e: unknown) =>
+  set({ notice: e instanceof Error ? e.message : String(e) });
+export const fresh = () => {
+  set({ thread: undefined, messages: [] });
+  localStorage.removeItem("twig-thread");
+  go("Genie");
+};

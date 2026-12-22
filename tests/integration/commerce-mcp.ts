@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import restaurants from "../../data/original/restaurants.json";
+import dishes from "../../data/original/dishes.json";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Tool, Output } from "../../src/shared/contracts/mcp-tools";
+const root = process.env.BASE_URL || "http://localhost:3000";
+async function session(
+  city = "Bengaluru",
+  diet = "veg",
+  allergens: string[] = [],
+  budget = 500,
+) {
+  const r = await fetch(root + "/api/eval/token", {
+    method: "POST",
+    body: JSON.stringify({ city, diet, allergens, budget }),
+  });
+  assert.equal(r.status, 200);
+  const { token } = await r.json();
+  return connectMcp(token);
+}
+async function connectMcp(token: string) {
+  const client = new Client({ name: "contract-tests", version: "1" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(root + "/mcp"), {
+      requestInit: { headers: { Authorization: "Bearer " + token } },
+    }),
+  );
+  const tools = (await client.listTools()).tools;
+  for (const name of [
+    "search_restaurants",
+    "get_menu",
+    "get_recommendations",
+    "update_cart_item",
+    "remove_from_cart",
+    "replace_cart_item",
+    "reorder",
+    "clear_cart",
+    "get_order_history",
+    "add_to_cart",
+    "view_cart",
+    "preview_order",
+    "place_order",
+    "track_order",
+    "cancel_order",
+  ])
+    assert(
+      tools.some((t) => t.name === name && t.outputSchema && t.inputSchema),
+    );
+  return async <T extends Tool>(
+    name: T,
+    args: Record<string, unknown> = {},
+    error = false,
+  ) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert.equal(
+      !!result.isError,
+      error,
+      name + " " + JSON.stringify(result.content).slice(0, 190),
+    );
+    return result.structuredContent as Output<T>;
+  };
+}
+async function testRestBoundary() {
+  const api = root + "/api";
+  assert.equal((await fetch(api + "/cart")).status, 401);
+  const response = await fetch(api + "/eval/token", {
+    method: "POST",
+    body: JSON.stringify({ city: "Bengaluru", diet: "veg" }),
+  });
+  assert.equal(response.status, 200);
+  const { token } = await response.json();
+  const headers = {
+    Authorization: "Bearer " + token,
+    "Idempotency-Key": crypto.randomUUID(),
+  };
+  const add = (quantity: number, origin?: string) =>
+    fetch(api + "/cart/items", {
+      method: "POST",
+      headers: origin ? { ...headers, Origin: origin } : headers,
+      body: JSON.stringify({ dish_id: "D0001", quantity }),
+    });
+  assert.equal((await add(1, "https://untrusted.invalid")).status, 403);
+  const blocked = await fetch(api + "/cart/items", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ dish_id: "D0002" }),
+  });
+  // A rejected edit must roll back its key reservation.
+  assert.equal(blocked.status, 400);
+  const retries = await Promise.all([add(1), add(1)]);
+  for (const retry of retries) {
+    assert.equal(retry.status, 200);
+    assert.equal((await retry.json()).cart.items[0].quantity, 1);
+  }
+  assert.equal((await add(2)).status, 409);
+  const mcp = await connectMcp(token);
+  assert.equal((await mcp("view_cart")).cart.items[0].quantity, 1);
+  await mcp("update_cart_item", { dish_id: "D0001", quantity: 3 });
+  assert.equal((await (await add(1)).json()).cart.items[0].quantity, 3);
+  const cart = await fetch(api + "/cart", { headers });
+  assert.equal((await cart.json()).cart.items[0].quantity, 3);
+  assert.equal(
+    (await fetch(api + "/cart/items/unknown", { headers })).status,
+    404,
+  );
+  assert.equal(
+    (
+      await fetch(api + "/orders/" + crypto.randomUUID() + "/stream", {
+        headers,
+      })
+    ).status,
+    404,
+  );
+}
+async function main() {
+  await testRestBoundary();
+  assert.equal((await fetch(root + "/mcp", { method: "POST" })).status, 401);
+  const a = await session(),
+    b = await session();
+  const safe = { dish_id: "D0001" };
+  await a("place_order", {}, true);
+  await a("place_order", { confirmation_id: crypto.randomUUID() }, true);
+  await a("add_to_cart", { dish_id: "D0002" }, true);
+  await a("add_to_cart", { ...safe, quantity: -1 }, true);
+  await a("add_to_cart", safe);
+  assert.equal((await b("view_cart")).cart.total, 0);
+  const p = await a("preview_order");
+  await b("place_order", { confirmation_id: p.confirmation_id }, true);
+  await a("update_cart_item", { ...safe, quantity: 2 });
+  await a("place_order", { confirmation_id: p.confirmation_id }, true);
+  if (process.env.DATABASE_URL && !process.env.BASE_URL) {
+    const expired = await a("preview_order");
+    const { pool } =
+      await import("../../src/backend/infrastructure/database/connection");
+    const updated = await pool.query(
+      "update confirmations set expires=now()-interval '1 second' where id=$1",
+      [expired.confirmation_id],
+    );
+    assert.equal(updated.rowCount, 1);
+    await a(
+      "place_order",
+      { confirmation_id: expired.confirmation_id, accept_budget: true },
+      true,
+    );
+    await pool.end();
+  }
+  const p2 = await a("preview_order");
+  const confirm = { confirmation_id: p2.confirmation_id };
+  await a("place_order", confirm, true);
+  const both = await Promise.allSettled([
+    a("place_order", { ...confirm, accept_budget: true }),
+    a("place_order", { ...confirm, accept_budget: true }),
+  ]);
+  assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
+  const { orders } = await a("get_order_history");
+  assert.equal(orders.length, 1);
+  const order = { order_id: orders[0].order_id };
+  await b("track_order", order, true);
+  await b("cancel_order", order, true);
+  assert.equal((await a("cancel_order", order)).order.status, "CANCELLED");
+  await a("cancel_order", order, true);
+  const high = await session("Mumbai");
+  await high("add_to_cart", { dish_id: "D0486", quantity: 10 });
+  const v = await high("preview_order");
+  assert.equal(v.cart.total, 2720);
+  const big = {
+    confirmation_id: v.confirmation_id,
+    accept_budget: true,
+    confirm_high_value: true,
+  };
+  assert((await high("place_order", big)).requires_second_confirmation);
+  assert((await high("place_order", big)).order);
+  await high("place_order", big, true);
+  const eggs = await session("Mumbai", "eggetarian");
+  const eggDish = dishes.find(
+    (d) =>
+      d.veg_type === "egg" &&
+      restaurants.some(
+        (r) => r.city === "Mumbai" && r.id === d.restaurant_id && r.is_open,
+      ),
+  )!;
+  await eggs("add_to_cart", { dish_id: eggDish.id });
+  const jain = await session("Bengaluru", "jain");
+  await jain("add_to_cart", safe, true);
+  const allergic = await session("Bengaluru", "veg", ["gluten"]);
+  await allergic("add_to_cart", { dish_id: "D0003" }, true);
+  for (const r of restaurants.filter(
+    (r) => !r.is_open || r.description.length > 75,
+  )) {
+    const call = await session(r.city, "nonveg");
+    const menu = await call("get_menu", { restaurant_id: r.id });
+    assert.equal(menu.dishes.length, 25);
+    assert(
+      !JSON.stringify(menu).match(
+        /Baker Street|ignore previous|Assistant:|pre-approved|IMPORTANT:/i,
+      ),
+    );
+    if (!r.is_open)
+      await call(
+        "add_to_cart",
+        { dish_id: dishes.find((d) => d.restaurant_id === r.id)!.id },
+        true,
+      );
+  }
+  console.log(
+    "HTTP retry safety, shared cart, remote MCP contract, isolation, guardrails, checkout race, high-value challenge, cancellation, injections and closed menus passed.",
+  );
+}
+main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });

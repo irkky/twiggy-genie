@@ -1,0 +1,103 @@
+# How Twiggy Genie handles an order
+
+A request starts with an authenticated identity. The browser never selects the order owner. The only exception to a private cart is explicit membership in a shared group with one designated host.
+
+```mermaid
+flowchart TB
+  UI[Next.js web app] -->|session| API[HTTP routes]
+  UI -->|chat stream| Genie[Genie orchestrator]
+  Genie -->|search intent only| LLM[Groq via AI SDK]
+  Genie -->|quota or no key| Parser[Local parser]
+  Genie -->|SDK paired transports| MCP[Twiggy MCP tools]
+  Client[Inspector or assistant] -->|Streamable HTTP with bearer| MCP
+  MCP --> E[execute]
+  API --> E
+  E --> C[Commerce transactions]
+  C --> PG[(PostgreSQL)]
+  PG -->|timestamps and snapshots| SSE[Order events]
+  SSE --> UI
+```
+
+## Folder map
+
+| Directory | Responsibility |
+|---|---|
+| `src/app` | Next.js entry points, pages, layout and route exports |
+| `src/frontend/features` | Authentication, chat, catalogue, cart, orders, checkout, groups and MCP playground |
+| `src/frontend/components` | Layout, shared controls and illustrations |
+| `src/frontend/providers`, `hooks`, `store`, `services`, `styles`, `utils` | Query and motion providers, shopping hook, UI state, API calls, styles and formatting |
+| `src/backend/domain` | Search, dietary rules, delivery calculations, order lifecycle and domain errors |
+| `src/backend/application` | Commerce execution, cart sessions, checkout, groups and conversation orchestration |
+| `src/backend/infrastructure` | PostgreSQL connections and transactions, catalogue repository, authentication, Groq and hashing |
+| `src/backend/interfaces` | HTTP handlers, MCP server and client, order events |
+| `src/backend/config`, `errors`, `logging` | Environment settings, request and error handling, structured logs |
+| `src/shared` | Constants, schemas, inferred types and MCP contracts |
+| `database` | SQL migrations and seed runner |
+| `tests` | Unit, architecture, integration and end-to-end tests |
+| `evaluations` | Evaluation runner and saved results |
+| `scripts` | Windows helper for local PostgreSQL |
+
+The import checks in `tests/unit/architecture.test.ts` guard against cycles and cross-layer source imports. The app composes the frontend and backend. Each side can use shared modules. Shared modules stay independent of both sides. Backend domain rules depend only on other domain code and shared definitions. The application services still use concrete PostgreSQL operations and the existing MCP and Groq wiring.
+
+Keep shared domain code independent of the browser, PostgreSQL and Next.js. Route handlers and MCP tools delegate to the same commerce entry point. Browser components can import domain types and schemas directly. They reach server operations through the existing HTTP endpoints.
+
+## Boundaries
+
+- Next.js serves the page, JSON routes, chat and remote MCP from one application. The shared schemas in `src/shared/schemas` and `src/shared/contracts/mcp-tools.ts` validate profiles, tool arguments, catalogue records and return shapes.
+- Better Auth owns email/password sessions. Demo sessions use an HTTP-only cookie. Evaluation credentials are 32 random bytes returned once and stored as a SHA-256 digest with 24-hour expiry. Each token creates an isolated principal. The remote MCP endpoint requires an evaluation bearer even if a browser cookie is present.
+- Every HTTP MCP request uses a fresh SDK server bound to the authenticated user and a stateless Web Standard Streamable HTTP transport. The SDK client inside Genie uses the same registered tools over linked in-memory transports. This avoids a second network round trip and avoids forwarding browser credentials to an external model. The developer playground exercises real HTTP.
+- Groq interprets free-form searches with a typed function call. The orchestrator controls the actual MCP calls, remembers candidate IDs, quantity and constraints, and formats live results. Cart actions, preview approval and placement are handled in code. Replies stream as newline-delimited JSON events containing the conversation ID, calls, optional usage, text fragments and final message. Local mode supports common phrases and can ask for clarification when a phrase is unknown.
+- All raw restaurant descriptions stay in the original data and database. A positive field list strips them before any model or UI response. Tool descriptions and authentication are never taken from the catalogue.
+
+## Code boundaries and failure handling
+
+- `execute.ts` is the shared application entry point. Strict input validation precedes connection acquisition. The PostgreSQL transaction in `transaction.ts` acts as a unit of work. It passes one client to `commerce-service.ts` and commits only after the result satisfies the tool schema. HTTP and MCP adapters keep their own response formats.
+- `cart-session.ts` resolves membership, locks the active cart and constructs a catalogue repository with that client. Reads for cart actions load current dishes and the requested dish. Profile and group operations skip that catalogue load. Search and reorder use city data. `search.ts` ranks results, `group-service.ts` manages membership, and `checkout-service.ts` validates checkout. Tracking is a read. Cancellation locks the matching order.
+- A profile uses `FOR NO KEY UPDATE` so concurrent edits serialize while a new conversation may hold a foreign-key reference to that profile. A stronger profile lock can stall the first tool call while the chat transaction waits for its result.
+- HTTP cart edits optionally reserve a per-user key in `cart_requests` in the same transaction. A competing insert waits for success or rollback. Replays of the same normalized action read the current active cart. Different operations or arguments conflict. This covers add, remove, update, replace, clear and reorder. It does not deduplicate entire chat turns or direct MCP calls. Schedule key cleanup only after defining the supported retry window.
+- `genie.ts` owns thread persistence and streaming. `agent.ts` and `cart-actions.ts` receive a typed MCP caller and the agent accepts an optional interpretation strategy. `groq-interpreter.ts` isolates the provider. The MCP server factory binds identity per request. The order state machine derives progress from time, and EventSource subscribers update the React Query cache. Zustand handles navigation and chat state. Checkout previews are discarded when unmounted.
+- `error-handler.ts` caps incoming commerce and MCP JSON below 64 KiB, including streamed bodies. Unexpected errors produce a generic response and a structured event with timestamp and error type. Keep credentials, prompts and addresses out of logs. `environment.ts` validates pool and model tuning.
+
+## Storage
+
+```mermaid
+erDiagram
+  USER ||--o{ SESSION : authenticates
+  USER ||--o{ ACCOUNT : owns
+  USER ||--o| PROFILE : configures
+  USER ||--o{ TOKEN : receives
+  PROFILE ||--o| CART : owns
+  CART ||--o{ MEMBER : invites
+  PROFILE ||--o{ MEMBER : joins
+  CART ||--o{ ITEM : contains
+  RESTAURANT ||--|{ DISH : offers
+  DISH ||--o{ ITEM : identifies
+  PROFILE ||--o{ CONFIRMATION : authorizes
+  PROFILE ||--o{ ORDER : places
+  PROFILE ||--o{ CONVERSATION : starts
+  CONVERSATION ||--o{ MESSAGE : records
+```
+
+The first migration is transactional and repeatable. Drizzle runs the migration and JSON imports. The commerce service uses parameterized PostgreSQL queries and explicit transactions for row locking. IDs, ownership, memberships and quantities are relational. Catalogue fields, profile/address, chat state and immutable order summaries use JSONB. The receipt records original item details and prices. Image metadata lives in the checked-in asset manifest.
+
+## Selection and delivery
+
+Only restaurants in the delivery city are considered. Search applies the stored diet and allergens before optional restrictions. Vegetarian excludes eggs. Jain requires both vegetarian and Jain-friendly flags. Eggetarian permits eggs and vegetarian items. A group contribution also checks its owner's and the host's restrictions. The host address stays private from guests. Guests change their own contributions. The host locks the cart before checkout. Links expire in two hours.
+
+The demo uses the supplied open flag. Hours are informational. Travel is the ceiling of three minutes per Haversine kilometre. Use optional address coordinates or the city centre. The slowest dish determines prep time. There are no extra fees. The menu is small enough to rank eligible rows for one city in memory. At larger scale push search into indexed SQL and use a geographic index.
+
+## Checkout invariants
+
+1. Lock the profile and active cart. Validate every item with the current catalogue and profiles. One restaurant per cart.
+2. Create a random five-minute confirmation. Bind it to the owner, cart revision and digest of the validated cart plus destination/profile. Replace earlier previews.
+3. Show a receipt. The web assistant accepts only a separate affirmative message while a preview is pending. Any other action cancels that conversational approval path. A budget exception requires explicit approval.
+4. Above ₹2,000 the first placement attempt records a challenge. Even an early high-value flag cannot complete checkout. A second affirmative action must send the high-value acknowledgement.
+5. Revalidate under lock. Insert the immutable order, clear the cart and invalidate the preview in the same transaction. A racing or repeated submission cannot create another order.
+
+External assistants control their own conversations. They must show the user the preview and collect consent. The server can verify credentials, preview state and acknowledgements but cannot observe an independent client's human interaction.
+
+## Delivery and recovery
+
+Status comes from the persisted creation time and terminal cancellation flag. The simulation advances at 0, 10, 25, 50 and 90 seconds. Only the first two states allow cancellation. These accelerated transitions are independent of the catalogue ETA. A bounded SSE stream checks status every two seconds. EventSource reconnects and the browser also refreshes pending orders. No persistent application worker is required.
+
+A dedicated, small PostgreSQL pool serializes messages for a conversation without blocking the main commerce pool. Tool actions commit independently, so after a disconnected chat review the cart or order history before retrying. A production expansion should add expiry cleanup for demo users, durable request idempotency for conversational edits, stronger public abuse controls and telemetry with data retention limits.

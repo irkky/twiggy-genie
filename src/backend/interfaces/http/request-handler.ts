@@ -1,0 +1,217 @@
+import { orderEvents } from "../events/order-events";
+import { readJSON, errorResponse } from "../../errors/error-handler";
+import { execute } from "../../application/commerce/execute";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import {
+  issue,
+  identify,
+  origin,
+  limit,
+} from "../../infrastructure/authentication/auth";
+import { check } from "../../domain/problem";
+import { profileSchema } from "../../../shared/schemas/profile";
+import { pool } from "../../infrastructure/database/connection";
+import { hash } from "../../infrastructure/security/digest";
+import { account } from "../../application/groups/group-service";
+import { tools, type Tool } from "../../../shared/contracts/mcp-tools";
+import { chatStream } from "../../application/agent/genie";
+const json = (obj: unknown) =>
+  NextResponse.json(obj, { headers: { "Cache-Control": "private, no-store" } });
+export async function handle(req: Request) {
+  try {
+    origin(req);
+    const url = new URL(req.url),
+      path = url.pathname.slice(5),
+      [area, id, sub] = path.split("/");
+    const get = req.method === "GET",
+      post = req.method === "POST";
+    const body = get
+      ? {}
+      : z.record(z.string(), z.unknown()).parse(await readJSON(req));
+    check(path.split("/").length <= 3, "Unknown operation.", 404);
+
+    if (post && (path === "eval/token" || path === "demo")) {
+      await limit(req, path, 100);
+      const kind = path === "demo" ? "demo" : "eval";
+      const token = await issue(
+        profileSchema.parse(body),
+        kind,
+        kind === "demo" ? "Guest" : "Evaluator",
+      );
+      if (kind === "eval") return json({ token });
+      const res = json({ ok: true });
+      res.cookies.set("twiggy_demo", token, {
+        httpOnly: true,
+        path: "/",
+        maxAge: 86400,
+        sameSite: "lax",
+        secure: url.protocol === "https:",
+      });
+      return res;
+    }
+    if (post && path === "logout") {
+      const token = req.headers
+        .get("cookie")
+        ?.match(/(?:^|; *)twiggy_demo=([^;]+)/)?.[1];
+      if (token)
+        await pool.query("delete from tokens where hash=$1", [hash(token)]);
+      const res = json({ ok: true });
+      res.cookies.delete("twiggy_demo");
+      return res;
+    }
+    const uid = await identify(req);
+    const key = z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .optional()
+      .parse(req.headers.get("idempotency-key") ?? undefined);
+    if (path === "profile" && get) {
+      const {
+        rows: [user],
+      } = await pool.query(
+        'select u.name,p.data as profile from profiles p join "user" u on p.uid=u.id where uid=$1',
+        [uid],
+      );
+      return json(user);
+    }
+    if (path === "profile" && req.method === "PATCH")
+      return json(await account(uid, "profile", body));
+    if (area === "groups") {
+      check(
+        get
+          ? !id
+          : post &&
+              (!id ||
+                (!sub && ["leave", "lock"].includes(id)) ||
+                sub === "join"),
+        "Unknown group operation.",
+        404,
+      );
+      if (get) {
+        const {
+          rows: [g],
+        } = await pool.query(
+          "select owner,room,expires,locked from carts where expires>now() and (owner=$1 or owner in (select owner from members where uid=$1))",
+          [uid],
+        );
+        if (!g) return json(null);
+        const { rows: members } = await pool.query(
+          'select u.id,u.name from "user" u where id=$1 or id in (select uid from members where owner=$1)',
+          [g.owner],
+        );
+        return json({
+          members,
+          host: g.owner === uid,
+          code: g.owner === uid ? g.room : null,
+          locked: g.locked,
+          expires: g.expires,
+        });
+      }
+      if (post)
+        return json(
+          await account(
+            uid,
+            sub === "join"
+              ? "join"
+              : z.enum(["create", "lock", "leave"]).parse(id || "create"),
+            {
+              code: sub === "join" ? z.uuid().parse(id) : undefined,
+            },
+          ),
+        );
+    }
+    if (post && path === "chat") {
+      await limit(req, "chat" + uid, 40);
+      return chatStream(
+        uid,
+        z
+          .object({
+            text: z.string().trim().min(1).max(1500),
+            cid: z.string().uuid().optional(),
+            fallback: z.boolean().optional(),
+          })
+          .parse(body),
+      );
+    }
+    if (area === "conversations") {
+      if (id || !get) z.uuid().parse(id);
+      check(!sub, "Unknown conversation operation.", 404);
+      if (!id && get)
+        return json(
+          (
+            await pool.query(
+              "select id,title from conversations where uid=$1 order by updated desc limit 50",
+              [uid],
+            )
+          ).rows,
+        );
+      if (req.method === "DELETE") {
+        await pool.query("delete from conversations where id=$1 and uid=$2", [
+          id,
+          uid,
+        ]);
+        return json({ ok: true });
+      }
+      if (get)
+        return json(
+          (
+            await pool.query(
+              "select body from messages m join conversations c on m.cid=c.id where c.id=$1 and uid=$2 order by m.id",
+              [id, uid],
+            )
+          ).rows.map((x) => x.body),
+        );
+    }
+    if (area === "restaurants" && get) {
+      if (id && sub === "menu")
+        return json(await execute(uid, "get_menu", { restaurant_id: id }));
+      check(!id, "Unknown restaurant operation.", 404);
+      const params: Record<string, unknown> = {};
+      url.searchParams.forEach((v, k) => {
+        params[k] = ["veg", "open_only"].includes(k)
+          ? v === "true"
+          : k === "exclude_allergens"
+            ? v.split(",")
+            : /^(min_|max_|limit)/.test(k)
+              ? Number(v)
+              : v;
+      });
+      return json(await execute(uid, "search_restaurants", params));
+    }
+    if (area === "cart") {
+      if (get && !id) return json(await execute(uid, "view_cart", {}));
+      if (id === "items" && post && !sub)
+        return json(await execute(uid, "add_to_cart", body, key));
+      if (id === "items" && sub && ["DELETE", "PATCH"].includes(req.method))
+        return json(
+          await execute(
+            uid,
+            req.method === "DELETE" ? "remove_from_cart" : "update_cart_item",
+            { ...body, dish_id: sub },
+            key,
+          ),
+        );
+    }
+    if (area === "orders") {
+      if (get && !id) return json(await execute(uid, "get_order_history", {}));
+      if (get && sub === "stream") {
+        return await orderEvents(req, uid, id);
+      }
+      if (get && !sub)
+        return json(await execute(uid, "track_order", { order_id: id }));
+      if (post && !sub && id === "preview")
+        return json(await execute(uid, "preview_order", {}));
+      if (post && sub === "cancel")
+        return json(await execute(uid, "cancel_order", { order_id: id }));
+      if (post && !id) return json(await execute(uid, "place_order", body));
+    }
+    if (post && !sub && area === "tool" && Object.hasOwn(tools, id))
+      return json(await execute(uid, id as Tool, body, key));
+    check(false, "Unknown operation.", 404);
+  } catch (e) {
+    return errorResponse(e, "api." + req.method);
+  }
+}

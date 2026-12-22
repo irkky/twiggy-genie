@@ -1,0 +1,188 @@
+"use client";
+import Image from "next/image";
+import { useState } from "react";
+import { Clock } from "@phosphor-icons/react/dist/csr/Clock";
+import { Star } from "@phosphor-icons/react/dist/csr/Star";
+import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
+import { Minus } from "@phosphor-icons/react/dist/csr/Minus";
+import { Storefront } from "@phosphor-icons/react/dist/csr/Storefront";
+import { motion } from "motion/react";
+import type { Food } from "@/shared/types/food";
+import type { Cart } from "@/shared/types/cart";
+import { base, photo } from "@/frontend/utils/food-images";
+import { price } from "@/frontend/utils/currency";
+import { go, set, useUI } from "@/frontend/store/ui-store";
+import { Button } from "@/frontend/components/ui/Button";
+import { useShop } from "@/frontend/hooks/useShop";
+export function Photo({ d }: { d: Food }) {
+  const src = photo(d);
+  return (
+    <div className="photo">
+      {src ? (
+        <Image
+          fill
+          sizes="(max-width: 640px) 60vw, 320px"
+          alt={base(d)}
+          src={src}
+        />
+      ) : (
+        <div className="noPhoto">
+          <Storefront size={33} />
+          {d.cuisine}
+        </div>
+      )}
+    </div>
+  );
+}
+export function Diet({ d }: { d: Food }) {
+  return (
+    <span className={"diet " + d.veg_type} title={d.veg_type}>
+      <span className="sr-only">{d.veg_type}</span>
+    </span>
+  );
+}
+export function Grid({ foods, cart }: { foods: Food[]; cart?: Cart }) {
+  const { add, busy } = useShop();
+  return (
+    <div className="gridFood">
+      {foods.map((d) => (
+        <motion.article
+          key={d.id}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <button
+            className="dish"
+            onClick={() => set({ sheet: "Dish details", selected: d })}
+          >
+            <Photo d={d} />
+            <div className="dishLine">
+              <Diet d={d} />
+              <strong>{base(d)}</strong>
+            </div>
+            <div className="meta">
+              {d.restaurant} ·{" "}
+              {d.name.match(/\((Regular|Combo|Special|Large)\)/)?.[1] ||
+                d.cuisine}
+            </div>
+            <div className="metrics">
+              <Star weight="fill" />
+              {d.rating.toFixed(1)}
+              <span>·</span>
+              <Clock />
+              {d.eta} min
+            </div>
+          </button>
+          <div className="between">
+            <b className="price">{price(d.price)}</b>
+            <button
+              disabled={!d.open || busy || cart?.locked}
+              className="add"
+              aria-label={"Add " + d.name}
+              onClick={() => add(d, cart)}
+            >
+              {d.open ? (
+                <>
+                  <Plus weight="bold" /> Add
+                </>
+              ) : (
+                "Closed"
+              )}
+            </button>
+          </div>
+        </motion.article>
+      ))}
+    </div>
+  );
+}
+export function Detail({ d, cart }: { d: Food; cart?: Cart }) {
+  const { add, busy, update } = useShop();
+  const [q, qty] = useState(1);
+  const sw = useUI((s) => s.sheet) === "Switch restaurant";
+  return (
+    <div className="stack">
+      <Photo d={d} />
+      <h2>
+        <Diet d={d} /> {d.name}
+      </h2>
+      <p>
+        {d.restaurant} · {d.cuisine} · {d.eta} min
+      </p>
+      <p>
+        {d.veg_type} {d.jain_friendly ? " · Jain-friendly" : ""} · Spice{" "}
+        {d.spice_level}/5 · Rating {d.rating}
+      </p>
+      <p>Listed allergens — {d.allergens.join(", ") || "None listed"}</p>
+      <small>
+        Catalogue information only. Kitchen cross-contact is unknown.
+      </small>
+      {sw ? (
+        <>
+          <p>
+            This will clear the existing cart and start a new one from{" "}
+            {d.restaurant}.
+          </p>
+          <Button
+            disabled={busy || cart?.group}
+            onClick={() => update("clear_cart", {}, () => add(d))}
+          >
+            {cart?.group ? "Finish the group first" : "Clear cart and add"}
+          </Button>
+        </>
+      ) : (
+        <>
+          <div className="between">
+            <Quantity value={q} change={qty} />
+            <b>{price(q * d.price)}</b>
+          </div>
+          <Button
+            disabled={busy || !d.open || cart?.locked}
+            onClick={() => add(d, cart, q)}
+          >
+            {d.open ? "Add to cart" : "Closed"}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              set({ prefill: "Find " + d.name + " from " + d.restaurant });
+              go("Genie");
+            }}
+          >
+            Ask Genie
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+export function Quantity({
+  value,
+  change,
+  disabled,
+}: {
+  value: number;
+  change: (x: number) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="quantity">
+      <button
+        aria-label="Decrease quantity"
+        disabled={disabled || value === 1}
+        onClick={() => change(value - 1)}
+      >
+        <Minus />
+      </button>
+      <motion.b key={value} initial={{ opacity: 0.2 }} animate={{ opacity: 1 }}>
+        {value}
+      </motion.b>
+      <button
+        aria-label="Increase quantity"
+        disabled={disabled || value === 99}
+        onClick={() => change(value + 1)}
+      >
+        <Plus />
+      </button>
+    </div>
+  );
+}

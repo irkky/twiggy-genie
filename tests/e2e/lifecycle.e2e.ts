@@ -1,0 +1,30 @@
+import { test, expect } from "@playwright/test";
+test("SSE, delivery, order memory and reorder", async ({ page }) => {
+  test.setTimeout(125000);
+  await page.goto("/");
+  await page.locator(".dish").first().waitFor();
+  let connected = false;
+  page.on("response", (r) => {
+    if (r.url().endsWith("/stream") && r.status() === 200) connected = true;
+  });
+  const box = page.getByLabel("Message Genie");
+  await box.fill("order a masala dosa");
+  await box.press("Enter");
+  await page.getByText("Yes, place order").click();
+  const card = page.locator(".order h3");
+  for (const stage of [
+    "PLACED",
+    "ACCEPTED",
+    "PREPARING",
+    "OUT FOR DELIVERY",
+    "DELIVERED",
+  ]) {
+    await expect(card).toHaveText(stage, { timeout: 44000 });
+  }
+  expect(connected).toBe(true);
+  await box.fill("My usual");
+  await box.press("Enter");
+  await expect(page.locator(".assistant").last()).toContainText("recent order");
+  await page.locator(".order").getByText("Reorder").click();
+  await expect(page.getByRole("dialog").locator(".cartItem")).toHaveCount(1);
+});
