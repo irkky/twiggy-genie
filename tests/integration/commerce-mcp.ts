@@ -197,6 +197,22 @@ async function testConversation() {
   const that = await chat("add that one");
   assert.equal(that.preview?.items[0].id, menu.foods[1].id);
   assert.equal(that.phase, "confirm");
+  const review = await chat("review my earlier basket");
+  assert.equal(review.phase, "confirm");
+  assert.equal(review.preview?.version, that.preview.version);
+  const affordable = await chat("lowest price anywhere");
+  assert(affordable.foods?.length);
+  const lower = await chat("anything less expensive?");
+  assert.equal(lower.phase, "alternative", lower.text);
+  const mild = await chat("mild");
+  assert(mild.foods?.length);
+  assert(mild.foods.every((x) => x.spice_level <= 2));
+  const expensive = await chat("find the priciest of these");
+  assert(
+    expensive.text.includes("₹" + Math.max(...mild.foods.map((x) => x.price))),
+    expensive.text,
+  );
+  assert.equal((await mcp("view_cart")).cart.version, that.preview.version);
   console.log(
     "Multi-turn chat, quantity edits, replacements and fresh confirmation passed.",
   );

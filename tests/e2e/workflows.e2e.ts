@@ -199,6 +199,17 @@ test("questions describe a choice before an explicit add and fresh review", asyn
   const top = messages.last().locator(".dishLine strong").first();
   await expect(top).toBeVisible();
   const name = await top.innerText();
+  const prices = await messages
+    .last()
+    .locator(".gridFood .price")
+    .allInnerTexts();
+  expect(prices.length).toBeGreaterThan(1);
+  const highest = Math.max(
+    ...prices.map((x) => Number(x.replace(/[₹,]/g, ""))),
+  );
+  await send("Find the most expensive of those");
+  await expect(messages.last()).toContainText("₹" + highest);
+  await expect(page.locator("aside .cartItem")).toHaveCount(0);
   await send("How spicy is the first one?");
   await expect(messages.last()).toContainText(name);
   await expect(messages.last()).toContainText("spice level");

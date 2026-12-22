@@ -88,7 +88,10 @@ The demo uses the supplied open flag. Hours are informational. Travel is the cei
 
 ## Conversation turns
 
-- `conversation.ts` answers greetings, comparisons and dish questions locally. Comparisons cover the displayed choices or current cart and report ties. A question about a specific suggestion retains its ID for “add that one”. It does not select a dish, change filters or place an order. Allergen answers describe the menu’s listed information and acknowledge unknown kitchen cross-contact.
+- Each thread tracks the city, active topic, displayed choices, focused dish, search restrictions and pending actions. A city change drops stale choices and approval. Resetting a search keeps dietary exclusions and the cart.
+- `dialogue.ts` distinguishes the current cart, previous orders, displayed choices and a wider menu search. `conversation.ts` answers questions about the displayed choices locally, including ties. A focused suggestion supports “add that one”. Allergen answers describe listed information and acknowledge unknown kitchen cross-contact.
+- `browse.ts` searches via MCP before ranking price, delivery, rating or spice. Relative requests use strict limits against the referenced dish. Independent limits carry across refinements. Pagination skips previously displayed dish families. The 500-result cap covers the supplied city datasets. Larger menus will need server-side ranking or pagination.
+- Groq receives limited context for unfamiliar phrasing. Its structured interpretation can suggest a comparison. Catalogue facts and order decisions stay in application code. Direct comparisons and cart review work with the provider offline.
 - A question during checkout clears the pending approval. The next affirmative message can request a new preview. Placement requires separate confirmation.
 
 - `preferences.ts` carries the chat’s spending limit, delivery time, spice range, diet and exclusions across searches and edits. The saved profile still applies. Clearing the cart or completing checkout resets the ordering context.

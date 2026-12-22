@@ -1,3 +1,4 @@
+import { score, ranking } from "./dialogue";
 import type { Food } from "../../../shared/types/food";
 import type { Cart } from "../../../shared/types/cart";
 import type { State } from "./agent-types";
@@ -33,7 +34,7 @@ export function ordinal(t: string) {
     : undefined;
 }
 
-function description(d: Food, q: number) {
+export function description(d: Food, q: number) {
   const portions = q > 1 ? `${q} × ` : "";
   return `${portions}${d.name} from ${d.restaurant} for ₹${d.price * q} (about ${d.eta} min)`;
 }
@@ -96,33 +97,6 @@ export function cartSummary(c: Cart) {
   return `You have ${n} ${n === 1 ? "item" : "items"} from ${c.items[0].restaurant} for ₹${c.total}. Estimated delivery is ${c.eta} minutes.`;
 }
 
-function comparison(t: string, quantity: (d: Food) => number) {
-  if (
-    /\b(cheapest|cheaper|least expensive|lowest price|sasta|sabse sasti)\b/.test(
-      t,
-    )
-  )
-    return {
-      metric: (d: Food) => d.price * quantity(d),
-      label: "lowest price",
-    };
-  if (/\b(fastest|quickest|soonest|faster|arrives? first|jaldi)\b/.test(t))
-    return { metric: (d: Food) => d.eta, label: "shortest delivery estimate" };
-  if (
-    /\b(best rated|highest rated|best rating|highest rating|top rated)\b/.test(
-      t,
-    )
-  )
-    return { metric: (d: Food) => -d.rating, label: "highest rating" };
-  if (/\b(spiciest|hottest)\b/.test(t))
-    return {
-      metric: (d: Food) => -d.spice_level,
-      label: "highest spice level",
-    };
-  if (/\b(mildest|least spicy)\b/.test(t))
-    return { metric: (d: Food) => d.spice_level, label: "lowest spice level" };
-}
-
 const caution = "I can’t verify all ingredients or kitchen cross-contact.";
 function allergenText(d: Food) {
   return d.allergens.length
@@ -141,7 +115,7 @@ export function answerQuestion(t: string, s: State, c: Cart, named?: string) {
     "quantity" in d && typeof d.quantity === "number"
       ? d.quantity
       : (s.qty ?? 1);
-  const rank = comparison(query, quantity);
+  const rank = ranking(query);
   const question =
     /^(which|why|is|are|does|do (these|they)|how|what|tell me|compare|can you (compare|tell)|kons[ai]|kauns[ai])\b/.test(
       query,
@@ -151,16 +125,7 @@ export function answerQuestion(t: string, s: State, c: Cart, named?: string) {
       query,
     );
   const offers = s.options?.length ? s.options : c.items;
-  if (
-    !question &&
-    !(
-      rank &&
-      /^(the )?(cheapest|fastest|quickest|spiciest|mildest|best rated|highest rated)( one)?$/.test(
-        query,
-      )
-    )
-  )
-    return;
+  if (!question && !rank) return;
   if (
     !rank &&
     !details &&
@@ -203,7 +168,7 @@ export function answerQuestion(t: string, s: State, c: Cart, named?: string) {
   let d: Food | undefined;
   let lead = "";
   if (rank && options.length > 1 && !allergy) {
-    const { metric } = rank;
+    const metric = (x: Food) => score(x, rank, quantity(x));
     const best = Math.min(...options.map(metric));
     const ties = options.filter((x) => metric(x) === best);
     if (ties.length > 1) {
@@ -236,6 +201,14 @@ export function answerQuestion(t: string, s: State, c: Cart, named?: string) {
   }
   s.focus = s.options?.length ? d.id : undefined;
   const subject = d.name + " from " + d.restaurant;
+  if (rank && offers.length === 1 && !allergy)
+    return (
+      "There’s only one item " +
+      (s.options?.length ? "in this list" : "in your cart") +
+      ". " +
+      describe(d) +
+      ". I can search the wider menu too."
+    );
   if (allergy) {
     s.focus = undefined;
     return subject + allergenText(d) + " " + caution;

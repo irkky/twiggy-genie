@@ -19,7 +19,7 @@ export function preferences(t: string, s: State) {
   const minutes = t.match(/\b(\d+)\s*min(?:ute)?s?\b/);
   const withoutTime = minutes ? t.replace(minutes[0], " ") : t;
   const budget = withoutTime.match(
-    /(?:under|below|within|budget(?: of)?|less than|up to|max|upto)\s*(?:rs\.?\s*)?(\d+)|(\d+)\s*(?:ke andar|se kam)/,
+    /(?:under|below|within|budget(?: of| is)?|less than|cheaper than|no more than|up to|max|upto)\s*(?:rs\.?\s*)?(\d+)|(\d+)\s*(?:ke andar|se kam)/,
   );
   const description = budget
     ? withoutTime.replace(budget[0], " ")
@@ -47,7 +47,9 @@ export function preferences(t: string, s: State) {
 
   const max = Number(budget?.[1] || budget?.[2]);
   if (max > 0)
-    s.cap = max - (/under|below|less than|se kam/.test(budget![0]) ? 1 : 0);
+    s.cap =
+      max -
+      (/under|below|less than|cheaper than|se kam/.test(budget![0]) ? 1 : 0);
   const mild = /\b(mild|light|kam mirch|not spicy|non[- ]spicy)\b/.test(t);
   const spicy =
     !mild && !/less spicy/.test(t) && /\b(spicy|teekha|tikha)\b/.test(t);

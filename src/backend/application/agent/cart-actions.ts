@@ -39,6 +39,9 @@ export function cartActions(
     check(c.version === v.cart.version, "The cart changed. Preview it again.");
     s.pending = v.confirmation_id;
     s.second = false;
+    s.focus = undefined;
+    s.browse = undefined;
+    s.topic = "cart";
     s.options = undefined;
     s.swap = undefined;
     const item = c.items[0];
@@ -83,6 +86,16 @@ export function cartActions(
       !s.swap || old,
       "The item changed. Please choose a replacement again.",
     );
+    if (c.items.some((x) => x !== old && x.restaurant_id !== d.restaurant_id)) {
+      return say(
+        "That’s from " +
+          d.restaurant +
+          ". Your cart is from " +
+          c.items[0].restaurant +
+          ". I can look for options from the same restaurant, or you can clear the cart to switch.",
+        { phase: "clarify", preview: c },
+      );
+    }
     const total = c.total + d.price * q - (old ? old.price * old.quantity : 0);
     if (s.cap != null && total > s.cap)
       return say(
@@ -115,6 +128,9 @@ export function cartActions(
     );
   };
   const usual = async (c: Cart, commit: boolean, quantity?: number) => {
+    s.focus = undefined;
+    s.topic = "offers";
+    s.browse = undefined;
     s.options = undefined;
     s.swap = undefined;
     const latest = (await m.call("get_order_history")).orders.find(

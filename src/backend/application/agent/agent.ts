@@ -1,3 +1,5 @@
+import { normalize, browseIntent, cartIntent } from "./dialogue";
+import { browse, distinct } from "./browse";
 import {
   smallTalk,
   answerQuestion,
@@ -10,12 +12,16 @@ import { preferences } from "./preferences";
 import { followUp, names, resolveEdit, editCart } from "./follow-ups";
 import type { Profile } from "../../../shared/types/profile";
 import type { Message } from "../../../shared/types/message";
-import type { Filters, Food } from "../../../shared/types/food";
+import type { Filters } from "../../../shared/types/food";
 import { check } from "../../domain/problem";
 import { allowed } from "../../domain/policies/dietary-policy";
 import { cartActions } from "./cart-actions";
 import type { State, MCP } from "./agent-types";
-import type { Intent, Send } from "../../infrastructure/ai/groq-interpreter";
+import type {
+  Intent,
+  Send,
+  SearchContext,
+} from "../../infrastructure/ai/groq-interpreter";
 const yes =
   /^(yes|yes please|yes place it|place order|confirm|confirm order|go ahead|haan|ha|han|हाँ|kar do|pakka)[.! ]*$/i;
 const hinglish =
@@ -36,32 +42,35 @@ function isPreferenceSearch(text: string) {
   return /^[\s,.!?]*$/.test(remaining);
 }
 
-function distinct(list: Food[]) {
-  const seen = new Set<string>();
-  return list
-    .filter((d) => {
-      const k =
-        d.restaurant_id +
-        d.name.replace(/ \((Combo|Special|Regular|Large)\)$/, "");
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    })
-    .slice(0, 3);
-}
 export async function respond(
   text: string,
   p: Profile,
   s: State,
   m: MCP,
   send: Send,
-  interpret?: (text: string, send: Send) => Promise<Intent>,
+  interpret?: (
+    text: string,
+    send: Send,
+    context?: SearchContext,
+  ) => Promise<Intent>,
 ): Promise<Message> {
-  const t = text
-    .toLowerCase()
-    .trim()
-    .replaceAll("₹", "")
-    .replaceAll(/(\d),(\d{3})/g, "$1$2");
+  const t = normalize(text);
+  if (s.city && s.city !== p.city) {
+    s.options = undefined;
+    s.focus = undefined;
+    s.browse = undefined;
+    s.pending = undefined;
+    s.swap = undefined;
+    s.edit = undefined;
+    s.ref = undefined;
+    s.filters = {
+      diet: s.filters?.diet,
+      exclude_allergens: s.filters?.exclude_allergens,
+    };
+    s.topic = undefined;
+    s.qty = undefined;
+  }
+  s.city = p.city;
   let mode = "Local";
   const say = (text: string, extra: Partial<Message> = {}): Message => ({
     role: "assistant",
@@ -77,6 +86,7 @@ export async function respond(
   if (/^(no|nope|stop|cancel|nahi|nahin|नहीं)[.! ]*$/.test(t)) {
     s.pending = undefined;
     s.focus = undefined;
+    s.browse = undefined;
     s.second = false;
     s.options = undefined;
     s.swap = undefined;
@@ -158,30 +168,105 @@ export async function respond(
     Object.keys(s).forEach((k) => delete s[k as keyof State]);
     return say("Your cart is empty.");
   }
-  if (
-    /^(view|show|check|what.s in|how much is|what.s|what is) (my |the )?(cart|bag|total)\b/.test(
-      t,
-    )
-  ) {
-    const current = await cart();
-    return say(
-      cartSummary(current),
-      current.items.length ? { preview: current } : {},
-    );
-  }
-  if (
-    /^(checkout|check out|preview|review order|order now|order my cart)/.test(t)
-  )
-    return preview();
+  const intent = cartIntent(t);
   const c = await cart();
   const index = ordinal(t);
-  const pick = index != null;
   const named = t
     .split(" from ")[0]
     .replace(/biryanis/g, "biryani")
     .match(names)?.[1];
-  const answer = answerQuestion(t, s, c, named);
-  if (answer) return say(answer);
+  const plan = browseIntent(t, s, c, named);
+  if (intent === "history") {
+    const last = (await m.call("get_order_history")).orders[0];
+    if (!last)
+      return say("You don’t have any past orders yet. Your cart is unchanged.");
+    return say(
+      "Your last order was from " +
+        last.summary.items[0].restaurant +
+        " for ₹" +
+        last.summary.total +
+        ". Its status is " +
+        last.status.toLowerCase().replaceAll("_", " ") +
+        ".",
+      { order: last },
+    );
+  }
+  if (intent === "previousCart" || intent === "inspectPrevious") {
+    if (!c.items.length)
+      return say(
+        "Your current cart is empty. I can’t restore a discarded cart. Say “show my last order” to check your order history.",
+        { phase: "clarify" },
+      );
+    if (intent === "previousCart") {
+      const result = await preview();
+      return {
+        ...result,
+        text: "I can review the cart you have now. " + result.text,
+      };
+    }
+  }
+  if (intent === "review" && !plan.rank) return preview();
+  if ((intent === "inspect" || intent === "inspectPrevious") && !plan.rank) {
+    s.topic = "cart";
+    s.focus = undefined;
+    return say(cartSummary(c), c.items.length ? { preview: c } : {});
+  }
+  if (
+    /^(?:start over|reset (?:the )?(?:search|filters)|new search|forget (?:the )?(?:search|filters))[.! ]*$/.test(
+      t,
+    )
+  ) {
+    const { exclude_allergens, diet } = s.filters ?? {};
+    Object.keys(s).forEach((k) => delete s[k as keyof State]);
+    s.filters = { exclude_allergens, diet };
+    s.city = p.city;
+    return say(
+      "I’ve reset the search and kept your dietary restrictions and cart. What would you like to find?",
+    );
+  }
+  if (yes.test(t) && s.topic === "cart") return preview();
+  const pick = index != null;
+  const nextFilter =
+    (s.browse ||
+      s.topic === "cart" ||
+      (c.items.length && !s.options?.length)) &&
+    /^(?:only |make it |something )?(mild|spicy|vegetarian|veg|jain|light|under|within|below|no|without|avoid|up to|budget)\b/.test(
+      t,
+    );
+  if (
+    plan.browse ||
+    (nextFilter && !/\b(order|add|replace|remove|swap)\b/.test(t))
+  ) {
+    const result = await browse(t, plan, s, c, p, m, named);
+    return say(result.text, result);
+  }
+  const aboutCart =
+    plan.cart ||
+    (s.topic === "cart" &&
+      !/\b(these|those|suggestions|options|shown|listed)\b/.test(t));
+  const answer = answerQuestion(
+    t,
+    aboutCart ? { ...s, options: undefined } : s,
+    c,
+    named,
+  );
+  if (answer) {
+    if (aboutCart) {
+      s.topic = "cart";
+      s.focus = undefined;
+    } else if (s.options?.length) s.topic = "offers";
+    if (
+      !aboutCart &&
+      plan.rank &&
+      s.focus &&
+      /^(?:please )?(?:add|order|get me) (?:the )?/.test(t) &&
+      !/\b(not|don.t|never|without|avoid)\b/.test(t)
+    ) {
+      const selected = s.options?.find((d) => d.id === s.focus);
+      if (selected) return select(selected, s.qty ?? 1);
+    }
+    return say(answer);
+  }
   if (
     /^(why|which|is|does|what|how|are|can i)\b/.test(t) &&
     !/usual|last order/.test(t) &&
@@ -193,6 +278,28 @@ export async function respond(
       "I haven’t changed anything. Would you like to see your cart or browse dishes?",
       { phase: "clarify" },
     );
+  if (
+    /^(?:i meant |actually )?(?:the )?(?:option |number |#)?[123][.! ]*$/.test(
+      t,
+    ) &&
+    s.options?.length &&
+    index == null &&
+    !s.edit
+  ) {
+    const choice = s.options[Number(t.match(/[123]/)?.[0]) - 1];
+    if (!choice)
+      return say("Which of the displayed dishes would you like?", {
+        phase: "clarify",
+      });
+    s.focus = choice.id;
+    return say(
+      "You picked " +
+        choice.name +
+        " from " +
+        choice.restaurant +
+        ". Say “add that” to put it in your cart.",
+    );
+  }
   const previous = s.filters;
   const budgetReply =
     s.options?.length === 0 && previous && /^\d{2,5}$/.test(t);
@@ -203,7 +310,24 @@ export async function respond(
   if (/\b(don.t|do not|never|mat karo|cancel)\b/.test(t))
     return say("Okay, I’ve left your cart unchanged.");
   const focused = s.options?.find((d) => d.id === s.focus);
-  s.focus = undefined;
+  if (
+    focused &&
+    /^(?:please )?(?:replace|swap|switch) (?:it|this|my item) (?:with|for|to) (?:that|this|it)(?: one)?[.! ]*$/.test(
+      t,
+    )
+  ) {
+    const mine = c.items.filter((x) => x.mine);
+    if (mine.length !== 1)
+      return say("Which cart item would you like to replace?", {
+        phase: "clarify",
+      });
+    s.swap = mine[0].id;
+    try {
+      return await select(focused, mine[0].quantity);
+    } finally {
+      s.swap = undefined;
+    }
+  }
   if (
     focused &&
     /^(?:please )?(?:add|order|get me|i.ll take|i.ll have) (?:it|that|this)(?: one)?(?: please)?[.! ]*$/.test(
@@ -338,19 +462,54 @@ export async function respond(
         )) &&
       !/\b(order|add|get me|suggest|recommend|show)\b/.test(t);
     let ai: Intent | undefined;
-    if (interpret && !refine && !isPreferenceSearch(description)) {
+    if (
+      interpret &&
+      !refine &&
+      !isPreferenceSearch(description) &&
+      !/^(mild|light|spicy|veg|vegetarian|jain)[.! ]*$/.test(t)
+    ) {
       try {
-        ai = await interpret(text, send);
+        ai = await interpret(text, send, {
+          city: p.city,
+          choices: s.options?.map((x) => x.name),
+          cart: c.items.map((x) => x.name),
+          focused: focused?.name,
+          previousSearch: previous?.query,
+          cuisine: previous?.cuisine,
+        });
         mode = "Groq";
       } catch {
         mode = "Local · provider unavailable";
       }
+    }
+    if (
+      ai?.comparison &&
+      !ai.ambiguous &&
+      !named &&
+      !quantity &&
+      !max &&
+      !mins &&
+      !/\b(order|add|swap|replace|remove|cancel|confirm|clear|allerg\w*|avoid|without|no)\b/.test(
+        t,
+      )
+    ) {
+      s.filters = previous;
+      const interpreted = ai.comparison;
+      const inferred = browseIntent(interpreted, s, c);
+      if (inferred.browse) {
+        const result = await browse(interpreted, inferred, s, c, p, m);
+        return say(result.text, result);
+      }
+      const reply = answerQuestion(interpreted, s, c);
+      if (reply) return say(reply);
     }
     const specific = t.match(/\bfrom (.+?)(?:,|$)/)?.[1];
     const cuisine = t.match(
       /south indian|north indian|chinese|street food|healthy|seafood/,
     )?.[0];
     const dessert = !specific && /dessert|sweet/.test(t);
+    // An ambiguous interpretation must not silently replace a valid search.
+    if (ai?.ambiguous) ai = undefined;
     if (s.cap == null && ai?.max_total) s.cap = ai.max_total;
     q = quantity || (refine ? s.qty : ai?.quantity) || 1;
     f = {
@@ -375,20 +534,34 @@ export async function respond(
         !dessert &&
         !max &&
         !mins &&
-        !/spicy|light|jain|dinner|lunch|breakfast|snack|recommend|suggest|veg |bhook|teekha|tikha/.test(
+        !/spicy|mild|vegetarian|\bveg\b|light|jain|dinner|lunch|breakfast|snack|recommend|suggest|veg |bhook|teekha|tikha/.test(
           t,
         ) &&
-        (!ai || ai.ambiguous)) ||
+        (!ai ||
+          (!ai.query &&
+            !ai.cuisine &&
+            !ai.spicy &&
+            !ai.max_minutes &&
+            !ai.max_total))) ||
       /^(something nice|surprise me|hello|hi|hey)$/.test(t)
-    )
+    ) {
+      s.filters = { ...previous, ...s.filters };
       return say(
-        "Would you prefer something spicy, something mild, or a particular dish?",
+        s.options?.length
+          ? "I’m not sure which option you mean. You can say “compare these”, “something cheaper”, or choose by number."
+          : c.items.length
+            ? "Would you like to review your cart, change a quantity, or find a different dish?"
+            : "What should I search for? A dish, a budget or a delivery time will help.",
         {
           phase: "clarify",
         },
       );
+    }
   }
   s.filters = f;
+  s.topic = "offers";
+  s.focus = undefined;
+  s.browse = undefined;
   s.qty = q;
   const replace = c.items.find((x) => x.id === s.swap && x.mine);
   const room =
