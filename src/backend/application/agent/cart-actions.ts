@@ -1,5 +1,6 @@
+import type { Cart } from "../../../shared/types/cart";
 import { check } from "../../domain/problem";
-import { allowed } from "../../domain/policies/dietary-policy";
+import { fits } from "./preferences";
 import type { Food } from "../../../shared/types/food";
 import type { Profile } from "../../../shared/types/profile";
 import type { Message } from "../../../shared/types/message";
@@ -28,18 +29,10 @@ export function cartActions(
           " spending limit. Would you like a smaller portion?",
         { preview: c },
       );
-    if (
-      s.filters &&
-      c.items.some(
-        (item) =>
-          !allowed(item, {
-            diet: s.filters?.diet ?? p.diet,
-            allergens: s.filters?.exclude_allergens ?? [],
-          }),
-      )
-    )
+    if (c.items.some((item) => !fits(item, s, p)))
       return say(
-        "Your cart conflicts with the food preferences in this chat. Please remove the conflicting items first.",
+        "An item no longer matches your food preferences or delivery time. Please change it before checkout.",
+        { preview: c },
       );
     const v = await m.call("preview_order");
     check(c.version === v.cart.version, "The cart changed. Preview it again.");
@@ -53,9 +46,19 @@ export function cartActions(
         : "") +
         (hi
           ? "Total ₹" + c.total + " hai. Order confirm karu?"
-          : "Your total is ₹" +
+          : (c.items.length === 1
+              ? c.items[0].quantity +
+                " × " +
+                c.items[0].name +
+                " from " +
+                c.items[0].restaurant +
+                ". "
+              : "") +
+            "Your total is ₹" +
             c.total +
-            ". " +
+            " with an estimated delivery time of " +
+            c.eta +
+            " minutes. " +
             (v.over_budget
               ? "Approve this higher total and place the order?"
               : "Shall I place the order?")),
@@ -63,6 +66,11 @@ export function cartActions(
     );
   };
   const select = async (d: Food, q: number) => {
+    if (!fits(d, s, p))
+      return say(
+        "That dish doesn’t meet your current preferences or delivery time. Would you like other options?",
+        { phase: "clarify" },
+      );
     const c = await cart(),
       old = c.items.find((x) => x.id === s.swap && x.mine);
     check(
@@ -88,5 +96,92 @@ export function cartActions(
     s.ref = d.id;
     return preview();
   };
-  return { preview, select, cart };
+  const usual = async (c: Cart, commit: boolean, quantity?: number) => {
+    s.options = undefined;
+    s.swap = undefined;
+    const latest = (await m.call("get_order_history")).orders.find(
+      (x) =>
+        x.status === "DELIVERED" && !x.summary.group && x.summary.items.length,
+    );
+    if (!latest)
+      return say(
+        "I don’t have a completed personal order yet. What would you like today?",
+        { phase: "clarify" },
+      );
+    const items = latest.summary.items;
+    const { dishes } = await m.call("get_menu", {
+      restaurant_id: items[0].restaurant_id,
+    });
+    const available = items.flatMap((item) => {
+      const dish = dishes.find((d) => d.id === item.id && fits(d, s, p));
+      return dish ? [dish] : [];
+    });
+    if (available.length !== items.length) {
+      s.options = available.slice(0, 3);
+      s.qty = 1;
+      return say(
+        available.length
+          ? "Only part of your recent order is available with your current preferences. Which dish would you like?"
+          : "Your recent order is unavailable with your current preferences. What else would you like?",
+        { foods: s.options, phase: "clarify" },
+      );
+    }
+    const single = items.length === 1;
+    const qty = single ? (quantity ?? items[0].quantity) : 1;
+    const total = available.reduce(
+      (sum, d, i) => sum + d.price * (single ? qty : items[i].quantity),
+      0,
+    );
+    if (commit) {
+      if (c.group)
+        return say("Switch to your personal cart to repeat your recent order.");
+      if (c.items.length) {
+        if (
+          c.items.length === items.length &&
+          items.every((item) =>
+            c.items.some(
+              (x) =>
+                x.id === item.id &&
+                x.quantity === (single ? qty : item.quantity),
+            ),
+          )
+        )
+          return preview();
+        return say(
+          "Your cart already has items. Clear it first to repeat your recent order.",
+          { preview: c },
+        );
+      }
+      if (s.cap != null && total > s.cap)
+        return say(
+          "Your recent order comes to ₹" +
+            total +
+            ", which would exceed your ₹" +
+            s.cap +
+            " limit. Would you like a cheaper option?",
+        );
+      if (single) return select(available[0], qty);
+      if (quantity == null) {
+        await m.call("reorder", { order_id: latest.order_id });
+        return preview();
+      }
+    }
+    s.options = available.slice(0, 3);
+    s.qty = quantity ?? qty;
+    return say(
+      single
+        ? "Your recent order was " +
+            items[0].quantity +
+            " × " +
+            available[0].name +
+            " from " +
+            available[0].restaurant +
+            ". Shall I add it for ₹" +
+            total +
+            "?"
+        : "Which dish from your recent order would you like?",
+      { foods: s.options, phase: "suggest" },
+    );
+  };
+  return { preview, select, cart, usual };
 }

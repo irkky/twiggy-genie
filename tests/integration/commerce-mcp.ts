@@ -1,3 +1,4 @@
+import type { Message } from "../../src/shared/types/message";
 import assert from "node:assert/strict";
 import restaurants from "../../data/original/restaurants.json";
 import dishes from "../../data/original/dishes.json";
@@ -113,7 +114,76 @@ async function testRestBoundary() {
     404,
   );
 }
+async function testConversation() {
+  const response = await fetch(root + "/api/eval/token", {
+    method: "POST",
+    body: JSON.stringify({ city: "Bengaluru", diet: "veg", budget: 1500 }),
+  });
+  assert.equal(response.status, 200);
+  const { token } = await response.json();
+  const mcp = await connectMcp(token);
+  let cid: string | undefined;
+  async function chat(text: string) {
+    const result = await fetch(root + "/api/chat", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text, cid, fallback: true }),
+    });
+    assert.equal(result.status, 200);
+    const events = (await result.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    cid = events.find((x) => x.cid)?.cid;
+    assert(cid);
+    const message: Message = events.find((x) => x.message)?.message;
+    assert(message, text);
+    assert(!message.trace?.includes("place_order"));
+    return message;
+  }
+  assert.equal((await chat("Order my usual")).phase, "clarify");
+  const options = await chat(
+    "Show me vegetarian dosa under 1500 within 60 minutes, no peanuts",
+  );
+  assert(options.foods && options.foods.length >= 2);
+  assert(options.foods.every((d) => /dosa/i.test(d.name)));
+  assert.equal((await chat("Make it two")).phase, "clarify");
+  const chosen = await chat("the second one");
+  assert.equal(chosen.preview?.items[0].id, options.foods[1].id);
+  assert.equal(chosen.preview.items[0].quantity, 2);
+  assert.equal((await chat("add one more")).preview?.items[0].quantity, 3);
+  assert.equal((await chat("decrease by two")).preview?.items[0].quantity, 1);
+  assert.equal((await chat("make that two")).preview?.items[0].quantity, 2);
+  const swap = await chat("replace it with idli");
+  assert.equal(swap.phase, "confirm", swap.text);
+  assert.match(swap.preview!.items[0].name, /idli/i);
+  assert.equal(swap.preview!.items[0].quantity, 2);
+  assert(swap.trace?.includes("replace_cart_item"));
+  assert.equal((await chat("swap the idli")).phase, "clarify");
+  const reply = await chat("masala dosa");
+  assert.equal(reply.phase, "confirm", reply.text);
+  assert.match(reply.preview!.items[0].name, /masala dosa/i);
+  assert.equal(reply.preview!.items[0].quantity, 2);
+  assert.equal(
+    (await chat("replace it with unicorn soup")).phase,
+    "alternative",
+  );
+  assert.equal((await mcp("view_cart")).cart.version, reply.preview!.version);
+  assert.equal(
+    (await chat("make it ten")).trace?.includes("update_cart_item"),
+    false,
+  );
+  assert.equal((await chat("yes")).phase, "confirm");
+  assert.equal((await mcp("get_order_history")).orders.length, 0);
+  console.log(
+    "Multi-turn chat, quantity edits, replacements and fresh confirmation passed.",
+  );
+}
 async function main() {
+  await testConversation();
   await testRestBoundary();
   assert.equal((await fetch(root + "/mcp", { method: "POST" })).status, 401);
   const a = await session(),
@@ -211,5 +281,5 @@ main()
   .then(() => process.exit(0))
   .catch((e) => {
     console.error(e);
-    process.exitCode = 1;
+    process.exit(1);
   });

@@ -86,6 +86,13 @@ Only restaurants in the delivery city are considered. Search applies the stored 
 
 The demo uses the supplied open flag. Hours are informational. Travel is the ceiling of three minutes per Haversine kilometre. Use optional address coordinates or the city centre. The slowest dish determines prep time. There are no extra fees. The menu is small enough to rank eligible rows for one city in memory. At larger scale push search into indexed SQL and use a geographic index.
 
+## Conversation turns
+
+- `preferences.ts` carries the chat’s spending limit, delivery time, spice range, diet and exclusions across searches and edits. The saved profile still applies. Clearing the cart or completing checkout resets the ordering context.
+- `follow-ups.ts` distinguishes a new quantity from a relative adjustment. It resolves a follow-up against the user’s own cart lines. A clarification about multiple lines is valid only for the same cart revision. Replacements use one `replace_cart_item` call.
+- “My usual” shows a suggestion. “Order my usual” checks the latest delivered personal order against the live menu and current constraints. An identical cart is previewed again. A different nonempty cart is left alone. Multi-item repeats use the existing transactional `reorder` tool.
+- No follow-up can reuse a previous checkout approval after an edit. The next confirmation must refer to a fresh preview.
+
 ## Checkout invariants
 
 1. Lock the profile and active cart. Validate every item with the current catalogue and profiles. One restaurant per cart.

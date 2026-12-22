@@ -25,6 +25,18 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
   await box.fill("My usual");
   await box.press("Enter");
   await expect(page.locator(".assistant").last()).toContainText("recent order");
+  await expect(page.getByLabel("Send message")).toBeEnabled();
+  await box.fill("Order my usual");
+  await box.press("Enter");
+  await expect(page.getByText("Yes, place order")).toBeVisible();
+  await expect(page.locator(".assistant").last()).toContainText(/masala dosa/i);
+  await expect(card).toHaveCount(1);
+  await expect(page.getByLabel("Send message")).toBeEnabled();
+  await box.fill("clear cart");
+  await box.press("Enter");
+  await expect(page.locator(".assistant").last()).toContainText(
+    "Your cart is empty",
+  );
   await page.locator(".order").getByText("Reorder").click();
   await expect(page.getByRole("dialog").locator(".cartItem")).toHaveCount(1);
 });

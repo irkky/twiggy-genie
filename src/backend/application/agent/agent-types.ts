@@ -9,5 +9,6 @@ export type State = {
   second?: boolean;
   ref?: string;
   swap?: string;
+  edit?: { request: string; ids: string[]; version: number };
 };
 export type MCP = Pick<Awaited<ReturnType<typeof connect>>, "call">;
