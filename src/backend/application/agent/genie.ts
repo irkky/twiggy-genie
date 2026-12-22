@@ -1,3 +1,4 @@
+import { hindiRequest, hindiReply } from "./hindi";
 import { Pool } from "pg";
 import { pool } from "../../infrastructure/database/connection";
 import { connect } from "../../interfaces/mcp/client";
@@ -15,7 +16,7 @@ const chatLocks = new Pool({
 });
 export function chatStream(
   uid: string,
-  b: { text: string; cid?: string; fallback?: boolean },
+  b: { text: string; cid?: string; fallback?: boolean; language?: "en" | "hi" },
 ) {
   const enc = new TextEncoder();
   return new Response(
@@ -58,21 +59,25 @@ export function chatStream(
           const {
             rows: [user],
           } = await pool.query("select data from profiles where uid=$1", [uid]);
+          const request = hindiRequest(b.text);
           let msg: Message;
           try {
             msg = await respond(
-              b.text,
+              request,
               user.data,
               thread.state,
               m,
               send,
               process.env.GROQ_API_KEY && !b.fallback ? interpret : undefined,
+              b.language,
             );
           } catch (e) {
             if (!(e instanceof Problem)) throw e;
             thread.state.pending = undefined;
             msg = { role: "assistant", text: e.message, phase: "blocked" };
           }
+          if (b.language === "hi")
+            msg.text = hindiReply(msg, thread.state, request);
           msg.trace = trace;
           await lock.query(
             "insert into messages(cid,body) values($1,$2),($1,$3)",
@@ -95,7 +100,9 @@ export function chatStream(
           if (acquired) report("chat.turn", e);
           send({
             error:
-              "Unable to complete the request. Check your cart before retrying.",
+              b.language === "hi"
+                ? "अनुरोध पूरा नहीं हुआ। फिर से कोशिश करने से पहले कार्ट जाँचें।"
+                : "Unable to complete the request. Check your cart before retrying.",
           });
         } finally {
           lock?.release();

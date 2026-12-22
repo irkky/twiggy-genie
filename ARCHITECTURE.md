@@ -86,6 +86,12 @@ Only restaurants in the delivery city are considered. Search applies the stored 
 
 The demo uses the supplied open flag. Hours are informational. Travel is the ceiling of three minutes per Haversine kilometre. Use optional address coordinates or the city centre. The slowest dish determines prep time. There are no extra fees. The menu is small enough to rank eligible rows for one city in memory. At larger scale push search into indexed SQL and use a geographic index.
 
+## Voice and language
+
+The composer sends an optional language code (en or hi) with each chat turn. Hindi requests map common food and action phrases to the same agent logic. Hindi replies are formatted before streaming and saving. History preserves the original user input.
+
+POST /api/voice accepts a raw audio body up to 2 MB. It requires an authenticated session or demo token, validates the language and audio type, and rate limits uploads. The server forwards the clip to Groq Whisper and returns text. The application does not store audio. The client uses a single stream for recording and visualization. Dictation only edits a draft and never invokes the chat or checkout endpoint.
+
 ## Conversation turns
 
 - Each thread tracks the city, active topic, displayed choices, focused dish, search restrictions and pending actions. A city change drops stale choices and approval. Resetting a search keeps dietary exclusions and the cart.

@@ -1,3 +1,4 @@
+import { transcribe } from "../../infrastructure/ai/transcribe";
 import { orderEvents } from "../events/order-events";
 import { readJSON, errorResponse } from "../../errors/error-handler";
 import { execute } from "../../application/commerce/execute";
@@ -26,6 +27,12 @@ export async function handle(req: Request) {
       [area, id, sub] = path.split("/");
     const get = req.method === "GET",
       post = req.method === "POST";
+    if (post && path === "voice") {
+      const uid = await identify(req);
+      await limit(req, "voice" + uid, 10);
+      await limit(req, "voice", 30);
+      return json(await transcribe(req));
+    }
     const body = get
       ? {}
       : z.record(z.string(), z.unknown()).parse(await readJSON(req));
@@ -132,6 +139,7 @@ export async function handle(req: Request) {
             text: z.string().trim().min(1).max(1500),
             cid: z.string().uuid().optional(),
             fallback: z.boolean().optional(),
+            language: z.enum(["en", "hi"]).optional(),
           })
           .parse(body),
       );

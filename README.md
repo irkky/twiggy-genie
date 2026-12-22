@@ -42,6 +42,10 @@ Open [localhost:3000](http://localhost:3000). For the optimized local build, sto
 
 ### Optional AI
 
+Use the language button in the chat composer to switch between English and Hindi. The choice persists in this browser. New messages use the selected language. Existing messages and catalogue names stay as recorded. Hindi supports common food requests, comparisons and checkout phrases. For example, try “५०० रुपये से कम में डोसा दिखाओ” followed by “सबसे सस्ता कौन सा है?”.
+
+For dictation, open the app over HTTPS or localhost and allow microphone access. Tap the mic, speak and tap Stop. Stop or the 30-second limit sends the clip to Groq for transcription. Cancel during recording discards it. Edit the draft and press Send yourself. If transcription fails, supported browsers offer their own dictation service. The speaker uses installed browser or device voices. Enable a Hindi voice in device settings for Hindi playback.
+
 Set GROQ_API_KEY on the server and restart. The default model is `openai/gpt-oss-120b` and can be overridden with GROQ_MODEL. Groq extracts search intent through a typed function call. The application orchestrates MCP and formats responses. Common orders, edits and confirmations work without a key. Inspect the trace for the mode used. A provider error can trigger the local parser. Live provider quality has not been measured in the checked-in run.
 
 ## Connect an MCP client
@@ -92,7 +96,7 @@ HTTP clients can attach an `Idempotency-Key` of 1–128 characters to a cart edi
 | Ordering | City and dietary filters, distance estimates, cart edits, confirmation and simulated delivery |
 | Genie | English and Hinglish requests, multi-turn edits, streamed text, activity trace and order memory |
 | Sharing | Two-hour invites, participant subtotals, host lock and checkout |
-| Voice | Browser recognition, editable transcript, waveform and optional speech synthesis. Browser and microphone dependent |
+| Voice | English and Hindi dictation, editable transcripts, microphone waveform and optional spoken replies |
 | Delivery | Five timestamp-based stages, SSE updates, polling recovery and early cancellation |
 | Design | Tailwind, customized shadcn-style Radix primitives, HyperUI commerce patterns, Motion, Phosphor, Fontsource and [Pexels photography](docs/reports/IMAGE_CREDITS.md) |
 | Hosting | Local production build. Cloud credentials and public release are user-managed |

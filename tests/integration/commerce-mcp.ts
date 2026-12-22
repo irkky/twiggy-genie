@@ -123,14 +123,14 @@ async function testConversation() {
   const { token } = await response.json();
   const mcp = await connectMcp(token);
   let cid: string | undefined;
-  async function chat(text: string) {
+  async function chat(text: string, language?: "en" | "hi") {
     const result = await fetch(root + "/api/chat", {
       method: "POST",
       headers: {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ text, cid, fallback: true }),
+      body: JSON.stringify({ text, cid, fallback: true, language }),
     });
     assert.equal(result.status, 200);
     const events = (await result.text())
@@ -144,6 +144,22 @@ async function testConversation() {
     assert(!message.trace?.includes("place_order"));
     return message;
   }
+  const intro = await chat("नमस्ते", "hi");
+  assert.match(intro.text, /नमस्ते/);
+  const hindi = await chat("५०० रुपये से कम में डोसा दिखाओ", "hi");
+  assert(
+    hindi.foods?.length &&
+      hindi.foods.every((x) => x.price < 500 && /dosa/i.test(x.name)),
+    hindi.text,
+  );
+  assert.match(hindi.text, /कीमत/);
+  const ranked = await chat("सबसे महंगा कौन सा है", "hi");
+  assert(
+    ranked.text.includes("₹" + Math.max(...hindi.foods.map((x) => x.price))),
+    ranked.text,
+  );
+  assert.match((await chat("hello", "en")).text, /Hi!/);
+  cid = undefined;
   assert.equal((await chat("Order my usual")).phase, "clarify");
   const options = await chat(
     "Show me vegetarian dosa under 1500 within 60 minutes, no peanuts",
@@ -197,6 +213,10 @@ async function testConversation() {
   const that = await chat("add that one");
   assert.equal(that.preview?.items[0].id, menu.foods[1].id);
   assert.equal(that.phase, "confirm");
+  const confirmation = await chat("चेकआउट", "hi");
+  assert.equal(confirmation.phase, "confirm");
+  assert.match(confirmation.text, /क्या मैं ऑर्डर कर दूँ/);
+  await chat("नहीं", "hi");
   const review = await chat("review my earlier basket");
   assert.equal(review.phase, "confirm");
   assert.equal(review.preview?.version, that.preview.version);

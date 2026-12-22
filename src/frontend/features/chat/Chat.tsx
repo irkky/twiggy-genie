@@ -27,6 +27,7 @@ import { ReceiptView } from "@/frontend/features/checkout/ReceiptView";
 import { Grid } from "@/frontend/features/catalogue/Food";
 import { Genie } from "@/frontend/components/illustrations/Genie";
 import { Mark } from "@/frontend/components/illustrations/BrandMark";
+import { useVoice } from "./useVoice";
 import { Waveform } from "./Waveform";
 function picks(menu: Food[], budget: number) {
   const hour = Number(
@@ -73,10 +74,10 @@ export function Chat({
   const [text, T] = useState(prefill),
     [busy, B] = useState(false),
     [stream, S] = useState(""),
-    [tool, L] = useState(""),
-    [speech, V] = useState(false),
-    [listen, R] = useState(false);
-  const recorder = useRef<{ stop: () => void } | null>(null);
+    [tool, L] = useState("");
+  const voice = useVoice(text, T);
+  const { hi, speech } = voice;
+  const tr = (en: string, hindi: string) => (hi ? hindi : en);
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const chatting = messages.length > 0;
@@ -97,44 +98,8 @@ export function Chat({
   useEffect(() => {
     if (chatting) end.current?.scrollIntoView({ block: "nearest" });
   }, [messages, busy, chatting]);
-  useEffect(
-    () => () => {
-      recorder.current?.stop();
-      window.speechSynthesis?.cancel();
-    },
-    [],
-  );
-  function voice() {
-    if (listen) {
-      recorder.current?.stop();
-      return;
-    }
-    type SR = {
-      start: () => void;
-      stop: () => void;
-      lang: string;
-      onend: () => void;
-      onerror: () => void;
-      onresult: (e: { results: { transcript: string }[][] }) => void;
-    };
-    const w = window as unknown as Record<string, new () => SR>;
-    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SR)
-      return fail(
-        "Voice input isn’t supported here. Try Chrome or type your request.",
-      );
-    const mic = new SR();
-    recorder.current = mic;
-    mic.lang = localStorage.getItem("twig-lang") || "en-IN";
-    mic.onresult = (e) => T(e.results[0][0].transcript);
-    mic.onerror = () =>
-      fail("Could not hear you. Check microphone permission or type instead.");
-    mic.onend = () => R(false);
-    mic.start();
-    R(true);
-  }
   async function send(prompt: string) {
-    if (!ready || busy || !prompt.trim()) return;
+    if (!ready || busy || voice.active || !prompt.trim()) return;
     const next: Message[] = [...messages, { role: "user", text: prompt }];
     set({ messages: next });
     B(true);
@@ -145,7 +110,11 @@ export function Chat({
       const r = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: prompt, cid: thread }),
+        body: JSON.stringify({
+          text: prompt,
+          cid: thread,
+          language: hi ? "hi" : "en",
+        }),
       });
       if (!r.ok) throw Error((await r.json()).error);
       const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
@@ -168,11 +137,7 @@ export function Chat({
             S("");
             B(false);
             set({ messages: [...next, x.message] });
-            if (speech && window.speechSynthesis) {
-              const utter = new SpeechSynthesisUtterance(x.message.text);
-              utter.lang = localStorage.getItem("twig-lang") || "en-IN";
-              speechSynthesis.speak(utter);
-            }
+            voice.speak(x.message.text);
           }
         }
       }
@@ -186,14 +151,17 @@ export function Chat({
     }
   }
   return (
-    <section className={"chat " + (chatting ? "conversation" : "")}>
+    <section
+      lang={hi ? "hi" : "en"}
+      className={"chat " + (chatting ? "conversation" : "")}
+    >
       <div className="between chatTools">
         <div className="eyebrow">
-          <i /> Genie online
+          <i /> {tr("Genie online", "जीनी ऑनलाइन")}
         </div>
         <div className="row">
           <button className="tiny" onClick={() => show("Conversations")}>
-            <ClockCounterClockwise /> History
+            <ClockCounterClockwise /> {tr("History", "इतिहास")}
           </button>
           <button
             className="tiny"
@@ -202,9 +170,9 @@ export function Chat({
               T("");
               input.current?.focus();
             }}
-            disabled={busy}
+            disabled={busy || voice.active}
           >
-            <Plus /> New chat
+            <Plus /> {tr("New chat", "नई चैट")}
           </button>
         </div>
       </div>
@@ -212,11 +180,16 @@ export function Chat({
         <div className="hero">
           <div>
             <h1>
-              What are you
+              {tr("What are you", "आज क्या")}
               <br />
-              <span>craving</span> today?
+              <span>{tr("craving", "खाने")}</span> {tr("today?", "का मन है?")}
             </h1>
-            <p>Tell me your mood, budget or what’s off the menu.</p>
+            <p>
+              {tr(
+                "Tell me your mood, budget or what’s off the menu.",
+                "अपनी पसंद, बजट या परहेज़ बताइए।",
+              )}
+            </p>
           </div>
           <Genie />
         </div>
@@ -230,7 +203,9 @@ export function Chat({
                   Genie
                 </strong>
               )}
-              <p>{msg.text}</p>
+              <p lang={/[\u0900-\u097f]/.test(msg.text) ? "hi" : "en"}>
+                {msg.text}
+              </p>
               {!!msg.trace?.length && (
                 <details>
                   <summary>
@@ -258,13 +233,16 @@ export function Chat({
                 msg.phase &&
                 ["confirm", "again"].includes(msg.phase) && (
                   <div className="row">
-                    <Button onClick={() => send("Yes")}>
+                    <Button onClick={() => send(tr("Yes", "हाँ"))}>
                       {msg.phase === "again"
-                        ? "Confirm again"
-                        : "Yes, place order"}
+                        ? tr("Confirm again", "दोबारा पुष्टि करें")
+                        : tr("Yes, place order", "हाँ, ऑर्डर कर दो")}
                     </Button>
-                    <Button variant="outline" onClick={() => send("No")}>
-                      No
+                    <Button
+                      variant="outline"
+                      onClick={() => send(tr("No", "नहीं"))}
+                    >
+                      {tr("No", "नहीं")}
                     </Button>
                   </div>
                 )}
@@ -272,7 +250,7 @@ export function Chat({
           ))}
           {busy && (
             <div className="assistant">
-              {stream || "Genie · " + (tool || "Thinking…")}
+              {stream || "Genie · " + (tool || tr("Thinking…", "सोच रहा हूँ…"))}
             </div>
           )}
           <div ref={end} />
@@ -280,17 +258,38 @@ export function Chat({
       )}
       {latest && (
         <button className="link" onClick={() => go("Orders")}>
-          Live order · {latest.status.replaceAll("_", " ")} <ArrowRight />
+          {tr("Live order", "मौजूदा ऑर्डर")} ·{" "}
+          {latest.status.replaceAll("_", " ")} <ArrowRight />
         </button>
       )}
       <div className="composer">
+        {voice.status && (
+          <div className="voiceStatus" role="status">
+            {voice.analyser && <Waveform analyser={voice.analyser} />}
+            <span>{voice.status}</span>
+            {voice.active && (
+              <button className="link" onClick={voice.cancel}>
+                {tr("Cancel", "रद्द करें")}
+              </button>
+            )}
+            {voice.retry && (
+              <button className="link" disabled={busy} onClick={voice.retry}>
+                {tr("Try browser dictation", "ब्राउज़र से बोलकर लिखें")}
+              </button>
+            )}
+          </div>
+        )}
         <textarea
+          readOnly={voice.active}
           ref={input}
-          aria-label="Message Genie"
+          aria-label={tr("Message Genie", "जीनी को संदेश भेजें")}
           value={text}
           maxLength={1500}
           rows={2}
-          placeholder="Try “Something spicy under ₹300, no peanuts”"
+          placeholder={tr(
+            "Try “Something spicy under ₹300, no peanuts”",
+            "लिखें “₹300 से कम में कुछ तीखा, बिना मूंगफली के”",
+          )}
           onChange={(e) => T(e.target.value)}
           onKeyDown={(e) => {
             if (
@@ -307,43 +306,42 @@ export function Chat({
           <div className="row">
             <button
               className="tiny"
-              aria-label="Toggle English or Hindi voice"
-              onClick={() => {
-                const lang =
-                  localStorage.getItem("twig-lang") === "hi-IN"
-                    ? "en-IN"
-                    : "hi-IN";
-                localStorage.setItem("twig-lang", lang);
-                set({ notice: "Voice language · " + lang });
-              }}
+              aria-label={tr("Switch to Hindi", "अंग्रेज़ी में बदलें")}
+              disabled={voice.active || busy}
+              onClick={voice.toggleLanguage}
             >
-              EN / हिं
+              {hi ? "हिन्दी · EN" : "EN · हिन्दी"}
             </button>
             <button
               className="icon"
-              aria-label="Speak responses"
+              aria-label={tr("Speak responses", "जवाब सुनें")}
               aria-pressed={speech}
-              onClick={() => {
-                if (speech) window.speechSynthesis?.cancel();
-                V(!speech);
-              }}
+              onClick={voice.toggleSpeech}
             >
               {speech ? <SpeakerHigh /> : <SpeakerSlash />}
             </button>
           </div>
           <div className="row">
-            {listen && <Waveform />}
             <button
               className="icon"
-              aria-label="Voice input"
-              aria-pressed={listen}
-              onClick={voice}
+              aria-label={
+                voice.recording
+                  ? tr("Stop recording", "रिकॉर्डिंग रोकें")
+                  : tr("Voice input", "बोलकर लिखें")
+              }
+              title={tr(
+                "Record up to 30 seconds for Groq transcription",
+                "Groq से लिखवाने के लिए 30 सेकंड तक बोलें",
+              )}
+              disabled={busy || !ready || (voice.active && !voice.recording)}
+              aria-pressed={voice.recording}
+              onClick={voice.toggle}
             >
-              {listen ? <Stop /> : <Microphone size={23} />}
+              {voice.recording ? <Stop /> : <Microphone size={23} />}
             </button>
             <button
-              aria-label="Send message"
-              disabled={busy || !ready}
+              aria-label={tr("Send message", "संदेश भेजें")}
+              disabled={busy || !ready || voice.active}
               className="send"
               onClick={() =>
                 text.trim() ? send(text) : input.current?.focus()
@@ -357,52 +355,71 @@ export function Chat({
       {!chatting && (
         <>
           <div className="prompts">
-            <button onClick={() => send("Something spicy under 300")}>
+            <button
+              onClick={() =>
+                send(tr("Something spicy under 300", "300 रुपये से कम में कुछ तीखा"))
+              }
+            >
               <Fire weight="fill" />
-              Spicy under ₹300
+              {tr("Spicy under ₹300", "₹300 से कम में तीखा")}
             </button>
-            <button onClick={() => send("A light vegetarian lunch")}>
+            <button
+              onClick={() =>
+                send(tr("A light vegetarian lunch", "हल्का शाकाहारी खाना"))
+              }
+            >
               <Leaf />
-              Light & fresh
+              {tr("Light & fresh", "हल्का और ताज़ा")}
             </button>
             <button
               onClick={() =>
                 send(
                   orders.some((x) => x.status === "DELIVERED")
-                    ? "My usual"
-                    : "Suggest something for dinner",
+                    ? tr("My usual", "मेरा रोज़ का खाना")
+                    : tr(
+                        "Suggest something for dinner",
+                        "रात के खाने के लिए कुछ सुझाओ",
+                      ),
                 )
               }
             >
               <CookingPot />
               {orders.some((x) => x.status === "DELIVERED")
-                ? "My usual"
-                : "Dinner ideas"}
+                ? tr("My usual", "मेरा रोज़ का खाना")
+                : tr("Dinner ideas", "रात का खाना")}
             </button>
           </div>
           <div className="between pickTitle">
             <h2>
-              <Sparkle weight="fill" /> Genie’s picks
+              <Sparkle weight="fill" /> {tr("Genie’s picks", "जीनी की पसंद")}
             </h2>
             <button className="link" onClick={() => go("Explore")}>
-              View all <ArrowRight />
+              {tr("View all", "सभी देखें")} <ArrowRight />
             </button>
           </div>
           {foods.length ? (
             <Grid foods={foods} cart={cart} />
           ) : !menu.length ? (
-            <p>Finding nearby dishes…</p>
+            <p>{tr("Finding nearby dishes…", "आसपास के व्यंजन खोज रहा हूँ…")}</p>
           ) : (
             <p>
-              No featured picks match your preferences. Explore the full menu.
+              {tr(
+                "No featured picks match your preferences. Explore the full menu.",
+                "आपकी पसंद का व्यंजन नहीं मिला। पूरा मेन्यू देखें।",
+              )}
             </p>
           )}
         </>
       )}
       <footer>
-        Simulated orders · No real payments{" "}
+        {tr(
+          "Simulated orders · No real payments",
+          "डेमो ऑर्डर · कोई असली भुगतान नहीं",
+        )}{" "}
         <button onClick={() => show("Account")}>
-          {user.name === "Guest" ? "Sign in or register" : user.name}
+          {user.name === "Guest"
+            ? tr("Sign in or register", "लॉग इन या पंजीकरण")
+            : user.name}
         </button>
       </footer>
     </section>

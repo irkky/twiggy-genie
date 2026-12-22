@@ -53,6 +53,7 @@ export async function respond(
     send: Send,
     context?: SearchContext,
   ) => Promise<Intent>,
+  language?: "en" | "hi",
 ): Promise<Message> {
   const t = normalize(text);
   if (s.city && s.city !== p.city) {
@@ -78,8 +79,11 @@ export async function respond(
     mode,
     ...extra,
   });
-  const hi = hinglish.test(t);
-  const greeting = smallTalk(t, p.city);
+  const hi = !language && hinglish.test(t);
+  const greeting = smallTalk(
+    language && /^(namaste|namaskar|hello bhai)[.! ]*$/.test(t) ? "hello" : t,
+    p.city,
+  );
   const clarification = s.edit;
   s.edit = undefined;
   const { cart, preview, select, usual } = cartActions(p, s, m, hi, say);
