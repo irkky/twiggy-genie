@@ -277,7 +277,7 @@ export function Home() {
           ) : sheet === "MCP Playground" ? (
             <Playground profile={profile} />
           ) : sheet === "Review order" && cart ? (
-            <Checkout cart={cart} />
+            <Checkout key={cart.version} cart={cart} />
           ) : selected ? (
             <Detail d={selected} cart={cart} />
           ) : null}

@@ -12,6 +12,9 @@ test("edit and review an order on mobile", async ({ page }) => {
   await dlg.getByLabel("Increase quantity").click();
   await expect(dlg.locator(".quantity b")).toHaveText("2");
   await dlg.getByRole("button", { name: "Review order" }).click();
+  await dlg.getByRole("button", { name: "Back to cart" }).click();
+  await expect(dlg.locator(".quantity b")).toHaveText("2");
+  await dlg.getByRole("button", { name: "Review order" }).click();
   await dlg
     .getByRole("button", { name: /Yes, place order|Approve higher total/ })
     .click();
@@ -100,4 +103,80 @@ test("a participant joins and contributes without checking out", async ({
   await expect(page.getByText("Review order")).toBeVisible();
   await expect(guest.getByText("Review order")).toHaveCount(0);
   await guest.close();
+});
+
+test("cart fits narrow screens and review can recover from a failed preview", async ({
+  page,
+}) => {
+  await enter(page);
+  await page.locator(".gridFood .add").first().click();
+  const desktop = page.locator("aside .cartLines");
+  await expect(desktop).toBeVisible();
+  for (const width of [1920, 1366, 1024, 971]) {
+    await page.setViewportSize({ width, height: 720 });
+    expect(
+      await desktop.evaluate(
+        (el) =>
+          el.scrollWidth === el.clientWidth &&
+          el.scrollHeight === el.clientHeight,
+      ),
+    ).toBe(true);
+    await expect(
+      page.locator("aside").getByText("Review order"),
+    ).toBeInViewport();
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByLabel("Open cart").click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg.locator(".cartItem")).toBeVisible();
+  expect(await dlg.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.route(
+    "**/api/orders/preview",
+    (route) =>
+      route.fulfill({ status: 503, json: { error: "Preview unavailable" } }),
+    { times: 1 },
+  );
+  await dlg.getByText("Review order").click();
+  await expect(dlg.getByRole("alert")).toContainText("Preview unavailable");
+  await dlg.getByText("Retry review").click();
+  await expect(dlg.locator(".bill")).toBeVisible();
+  expect(await dlg.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+});
+test("long desktop carts scroll independently of the total and checkout", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await enter(page);
+  await page.locator(".gridFood .add").first().click();
+  await expect(page.locator("aside .cartItem")).toBeVisible();
+  await page.route("**/api/cart", async (route) => {
+    const response = await route.fetch();
+    const { cart } = await response.json();
+    cart.items = Array.from({ length: 8 }, (_, i) => ({
+      ...cart.items[0],
+      id: "long-" + i,
+      name: "Mysore Masala Dosa (Regular)",
+      quantity: 12,
+    }));
+    cart.total = cart.items[0].price * 96;
+    await route.fulfill({ response, json: { cart } });
+  });
+  await page.reload();
+  const items = page.locator("aside .cartLines");
+  await expect(items.locator(".cartItem")).toHaveCount(8);
+  const review = page.locator("aside").getByText("Review order");
+  await expect(review).toBeInViewport();
+  const before = await review.boundingBox();
+  expect(
+    await items.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      return el.scrollTop > 0 && el.scrollWidth === el.clientWidth;
+    }),
+  ).toBe(true);
+  await expect(items.locator(".cartItem").last()).toBeInViewport();
+  expect(await review.boundingBox()).toEqual(before);
 });

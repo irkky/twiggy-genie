@@ -30,13 +30,15 @@ export function Basket({ cart }: { cart?: Cart }) {
         </div>
       ) : (
         <>
-          {cart.items.map((d) => (
-            <div className="cartItem" key={d.id + d.member}>
-              <Photo d={d} />
-              <div>
-                <strong>{d.name}</strong>
-                <small>{cart.group ? d.by : d.restaurant}</small>
-                <div className="between">
+          <ul className="cartLines" aria-label="Cart items">
+            {cart.items.map((d) => (
+              <li className="cartItem" key={d.id + d.member}>
+                <Photo d={d} />
+                <div className="cartDetails">
+                  <strong>{d.name}</strong>
+                  <small>{cart.group ? d.by : d.restaurant}</small>
+                </div>
+                <div className="between cartControls">
                   <Quantity
                     value={d.quantity}
                     disabled={busy || !d.mine || cart.locked}
@@ -46,30 +48,33 @@ export function Basket({ cart }: { cart?: Cart }) {
                   />
                   <b>{price(d.quantity * d.price)}</b>
                 </div>
-              </div>
-              {(d.mine || cart.host) && (
-                <button
-                  aria-label={"Remove " + d.name}
-                  disabled={busy || cart.locked}
-                  onClick={() =>
-                    update("remove_from_cart", {
-                      dish_id: d.id,
-                      member: d.member,
-                    })
-                  }
-                >
-                  <Trash />
-                </button>
-              )}
-            </div>
-          ))}
+                {(d.mine || cart.host) && (
+                  <button
+                    aria-label={"Remove " + d.name}
+                    disabled={busy || cart.locked}
+                    onClick={() =>
+                      update("remove_from_cart", {
+                        dish_id: d.id,
+                        member: d.member,
+                      })
+                    }
+                  >
+                    <Trash />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
           <div className="between summary">
             <span>Delivery estimate</span>
             <b>{cart.eta} min</b>
           </div>
           <div className="between">
             <h3>Total</h3>
-            <b>{price(cart.total)}</b>
+            <b aria-live="polite" aria-atomic="true">
+              <span className="sr-only">Cart total </span>
+              {price(cart.total)}
+            </b>
           </div>
           {cart.total > cart.budget && (
             <div className="warning">
@@ -80,7 +85,7 @@ export function Basket({ cart }: { cart?: Cart }) {
             <Button onClick={() => go("Group")}>Manage group</Button>
           ) : (
             cart.host && (
-              <Button onClick={() => show("Review order")}>
+              <Button disabled={busy} onClick={() => show("Review order")}>
                 Review order <ArrowRight />
               </Button>
             )
@@ -88,6 +93,7 @@ export function Basket({ cart }: { cart?: Cart }) {
           {!cart.locked && (
             <button
               className="link"
+              disabled={busy}
               onClick={() => {
                 if (confirm("Remove all your cart items?"))
                   update("clear_cart");

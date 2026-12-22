@@ -569,7 +569,7 @@ footer button {
   text-decoration: underline;
 }
 .stack,
-.cartItem > div:nth-child(2),
+.cartDetails,
 .bill,
 .thread,
 .assistant,
@@ -594,26 +594,59 @@ footer button {
   background: var(--red);
   color: #191911;
 }
+.cartLines {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4px;
+  margin: -4px;
+}
 .cartItem {
   display: grid;
-  grid-template-columns: 56px 1fr auto;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "photo details remove"
+    ". controls controls";
   gap: 10px;
   font-size: 15px;
   align-items: start;
   border-bottom: 1px dashed var(--rule);
-  padding-bottom: 17px;
+  padding-bottom: 16px;
 }
 .cartItem .photo {
+  grid-area: photo;
   aspect-ratio: 1;
 }
-.cartItem > div:nth-child(2) {
-  gap: 5px;
+.cartDetails {
+  grid-area: details;
+  gap: 3px;
+  overflow-wrap: anywhere;
 }
 .cartItem small {
-  font-size: 12px;
+  font-size: 13px;
+  color: var(--tone);
 }
-.cartItem .between {
-  margin-top: 5px;
+.cartItem > button {
+  grid-area: remove;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+}
+.cartItem > button:hover {
+  color: var(--link);
+  background: var(--milk);
+}
+.cartControls {
+  grid-area: controls;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.cartLines button:focus-visible {
+  outline-offset: 0;
+}
+.cartControls .quantity button {
+  width: 38px;
+  height: 38px;
 }
 .quantity {
   border: 1px solid var(--rule);
@@ -632,14 +665,26 @@ footer button {
 .summary {
   font-size: 14px;
 }
-aside .basket {
-  max-height: 66vh;
-  overflow: auto;
+aside .cartLines {
+  max-height: clamp(176px, 100dvh - 410px, 48dvh);
+  overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
 }
-aside .basket:has(.empty) {
-  overflow: visible;
-  max-height: none;
+.bill {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.bill .between {
+  align-items: baseline;
+}
+.bill .between > b:last-child {
+  flex: none;
+}
+@media (max-height: 620px) {
+  aside {
+    position: static;
+  }
 }
 .bill,
 .order {
@@ -1088,6 +1133,16 @@ input[type="checkbox"] {
   }
   .cartItem .photo {
     aspect-ratio: 1;
+  }
+  .cartItem {
+    grid-template-areas:
+      "photo details remove"
+      "controls controls controls";
+  }
+  .cartControls .quantity button,
+  .cartItem > button {
+    width: 44px;
+    height: 44px;
   }
   .assistant .gridFood {
     grid-template-columns: repeat(2, minmax(0, 1fr));

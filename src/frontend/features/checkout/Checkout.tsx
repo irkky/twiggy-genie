@@ -21,8 +21,31 @@ export function Checkout({ cart }: { cart: Cart }) {
   });
   const [second, again] = useState(false),
     [busy, work] = useState(false);
-  if (!preview.data)
-    return <p>{preview.error?.message || "Checking your order…"}</p>;
+  const back = (
+    <Button
+      variant="outline"
+      disabled={busy}
+      onClick={() =>
+        show(window.matchMedia("(max-width: 970px)").matches ? "Your cart" : "")
+      }
+    >
+      Back to cart
+    </Button>
+  );
+  if (preview.error)
+    return (
+      <div className="stack">
+        <p role="alert">{preview.error.message}</p>
+        <Button
+          disabled={preview.isFetching}
+          onClick={() => void preview.refetch()}
+        >
+          Retry review
+        </Button>
+        {back}
+      </div>
+    );
+  if (!preview.data) return <p role="status">Checking your order…</p>;
   const v = preview.data;
   async function place() {
     work(true);
@@ -59,16 +82,16 @@ export function Checkout({ cart }: { cart: Cart }) {
         </p>
       )}
       <Button disabled={busy} onClick={place}>
-        {second
-          ? "Confirm again"
-          : v.cart.total > v.cart.budget
-            ? "Approve higher total"
-            : "Yes, place order"}{" "}
+        {busy
+          ? "Placing order…"
+          : second
+            ? "Confirm again"
+            : v.cart.total > v.cart.budget
+              ? "Approve higher total"
+              : "Yes, place order"}{" "}
         · {price(v.cart.total)}
       </Button>
-      <Button variant="outline" onClick={() => show("")}>
-        Back to cart
-      </Button>
+      {back}
     </div>
   );
 }
