@@ -17,7 +17,9 @@ The project owner supplied the brief, dataset and visual references, selected th
 
 ## Runtime AI
 
-When a Groq key is configured, the [interpreter](../../src/backend/infrastructure/ai/groq-interpreter.ts) extracts search criteria from a message. The default model is `openai/gpt-oss-120b`. The [agent](../../src/backend/application/agent/agent.ts) controls MCP calls and handles approval turns. The commerce service validates the cart, budget and confirmation before placing a simulated order.
+For broad searches that the local parser fully recognizes, the trace shows **Local** even when a Groq key is present. For example, “Order something spicy and vegetarian under ₹300 that arrives within 30 minutes. No peanuts.” uses the local rules for diet, spice, price, delivery time and peanut exclusion.
+
+For other free-form searches, when a Groq key is configured, the [interpreter](../../src/backend/infrastructure/ai/groq-interpreter.ts) extracts search criteria from a message. The default model is `openai/gpt-oss-120b`. The [agent](../../src/backend/application/agent/agent.ts) controls MCP calls and handles approval turns. The commerce service validates the cart, budget and confirmation before placing a simulated order.
 
 Without a key, or when interpretation fails, the agent can use a local parser. This parser recognizes a limited set of phrases and may ask for clarification.
 

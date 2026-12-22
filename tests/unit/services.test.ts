@@ -65,16 +65,19 @@ it("preserves the cap when an interpreter fails", async () => {
       name === "view_cart" ? { cart: { items: [], total: 0 } } : { dishes: [] },
   } as unknown as MCP;
   const state: State = {};
+  let attempted = false;
   const reply = await respond(
-    "spicy under 250",
+    "spicy dosa under 250",
     p,
     state,
     m,
     () => {},
     async () => {
+      attempted = true;
       throw Error("quota");
     },
   );
+  expect(attempted).toBe(true);
   expect(state.cap).toBe(249);
   expect(reply.mode).toContain("Local");
 });

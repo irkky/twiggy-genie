@@ -7,7 +7,7 @@ flowchart TB
   UI[Next.js web app] -->|session| API[HTTP routes]
   UI -->|chat stream| Genie[Genie orchestrator]
   Genie -->|search intent only| LLM[Groq via AI SDK]
-  Genie -->|quota or no key| Parser[Local parser]
+  Genie -->|recognized preferences or fallback| Parser[Local parser]
   Genie -->|SDK paired transports| MCP[Twiggy MCP tools]
   Client[Inspector or assistant] -->|Streamable HTTP with bearer| MCP
   MCP --> E[execute]
@@ -46,7 +46,7 @@ Keep shared domain code independent of the browser, PostgreSQL and Next.js. Rout
 - Next.js serves the page, JSON routes, chat and remote MCP from one application. The shared schemas in `src/shared/schemas` and `src/shared/contracts/mcp-tools.ts` validate profiles, tool arguments, catalogue records and return shapes.
 - Better Auth owns email/password sessions. Demo sessions use an HTTP-only cookie. Evaluation credentials are 32 random bytes returned once and stored as a SHA-256 digest with 24-hour expiry. Each token creates an isolated principal. The remote MCP endpoint requires an evaluation bearer even if a browser cookie is present.
 - Every HTTP MCP request uses a fresh SDK server bound to the authenticated user and a stateless Web Standard Streamable HTTP transport. The SDK client inside Genie uses the same registered tools over linked in-memory transports. This avoids a second network round trip and avoids forwarding browser credentials to an external model. The developer playground exercises real HTTP.
-- Groq interprets free-form searches with a typed function call. The orchestrator controls the actual MCP calls, remembers candidate IDs, quantity and constraints, and formats live results. Cart actions, preview approval and placement are handled in code. Replies stream as newline-delimited JSON events containing the conversation ID, calls, optional usage, text fragments and final message. Local mode supports common phrases and can ask for clarification when a phrase is unknown.
+- When the local parser recognizes every part of a broad preference request, it sends structured filters straight to MCP. This keeps words like “spicy” out of dish-name searches. Alternatives retain both minimum and maximum spice limits. Other free-form searches can use Groq through a typed function call. The orchestrator controls the actual MCP calls, remembers candidate IDs, quantity and constraints, and formats live results. Cart actions, preview approval and placement are handled in code. Replies stream as newline-delimited JSON events containing the conversation ID, calls, optional usage, text fragments and final message. Local mode supports common phrases and can ask for clarification when a phrase is unknown.
 - All raw restaurant descriptions stay in the original data and database. A positive field list strips them before any model or UI response. Tool descriptions and authentication are never taken from the catalogue.
 
 ## Code boundaries and failure handling

@@ -21,6 +21,22 @@ const names =
   /\b(mysore masala dosa|masala dosa|dosa|chicken biryani|paneer biryani|egg biryani|mutton biryani|veg dum biryani|biryani|kadai paneer|chilli paneer|paneer butter masala|paneer|chicken kathi roll|egg fried rice|fried rice|prawn curry|butter chicken|chicken|idli|chole bhature|naan|pizza|burger|samosa|pasta|paratha|bhel puri|dal makhani|pani puri|pav bhaji|vada pav|salad|gulab jamun|chocolate brownie|brownie|rasmalai|lemon rice|jeera rice|khichdi|noodles|manchurian|fish|crab|peanut chikki|upma|thali|rice|coffee|desserts?|sweet)\b/;
 const hinglish =
   /\b(bhai|dikhao|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana)\b/;
+// Only skip interpretation when the local parser understands the whole request.
+// Keep unfamiliar dish names and cuisines available to the interpreter.
+function isPreferenceSearch(text: string) {
+  if (!/\b(spicy|mild|light|vegetarian|veg|jain)\b/.test(text)) return false;
+  const remaining = text
+    .replace(
+      /\b(?:no|without|avoid) (?:peanuts?|dairy|gluten|soy|eggs?|tree nuts?)\b/g,
+      " ",
+    )
+    .replace(
+      /\b(?:order|get|me|i|am|want|find|show|suggest|recommend|please|something|anything|food|meal|dish|a|an|that|arrives?|in|within|and|spicy|mild|light|vegetarian|veg|jain)\b/g,
+      " ",
+    );
+  return /^[\s,.!?]*$/.test(remaining);
+}
+
 function distinct(list: Food[]) {
   const seen = new Set<string>();
   return list
@@ -228,8 +244,16 @@ export async function respond(
       query: t.split(/ with | for /)[1]?.match(names)?.[1],
     };
   } else {
+    const minutes = t.match(/\b(\d+)\s*min(?:ute)?s?\b/);
+    const withoutTime = minutes ? t.replace(minutes[0], " ") : t;
+    const budget = withoutTime.match(
+      /(?:under|below|within|budget(?: of)?|less than|up to|max|upto)\s*(?:rs\.?\s*)?(\d+)|(\d+)\s*(?:ke andar|se kam)/,
+    );
+    const description = budget
+      ? withoutTime.replace(budget[0], " ")
+      : withoutTime;
     let ai: Intent | undefined;
-    if (interpret) {
+    if (interpret && !isPreferenceSearch(description)) {
       try {
         ai = await interpret(text, send);
         mode = "Groq";
@@ -242,16 +266,9 @@ export async function respond(
       /south indian|north indian|chinese|street food|healthy|seafood/,
     )?.[0];
     const dessert = !specific && /dessert|sweet/.test(t);
-    const budget = t
-      .replace(/\d+\s*(min(ute)?s?)/g, "")
-      .match(
-        /(?:under|below|within|budget(?: of)?|less than|up to|max|upto)\s*(?:rs\.?\s*)?(\d+)|(\d+)\s*(?:ke andar|se kam)/,
-      );
     const max = Number(budget?.[1] || budget?.[2] || ai?.max_total);
     if (max > 0) s.cap = max - (/under|below|less than|se kam/.test(t) ? 1 : 0);
-    const mins = Number(
-      t.match(/(\d+)\s*(?:min|minute)/)?.[1] || ai?.max_minutes,
-    );
+    const mins = Number(minutes?.[1] || ai?.max_minutes);
     const diet = /jain/.test(t)
       ? "jain"
       : /vegetarian|\bveg\b/.test(t) && !/non[ -]?veg/.test(t)
@@ -328,6 +345,7 @@ export async function respond(
       max_price: Math.floor(Math.min(room, s.cap ?? p.budget) / q),
       max_eta: f.max_eta,
       restaurant_id: f.restaurant_id,
+      min_spice: f.min_spice,
       max_spice: f.max_spice,
       limit: 20,
     });
