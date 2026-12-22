@@ -4,6 +4,7 @@ export type State = {
   filters?: Filters;
   cap?: number;
   options?: Food[];
+  focus?: string;
   qty?: number;
   pending?: string;
   second?: boolean;

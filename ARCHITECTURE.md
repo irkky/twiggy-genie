@@ -88,6 +88,9 @@ The demo uses the supplied open flag. Hours are informational. Travel is the cei
 
 ## Conversation turns
 
+- `conversation.ts` answers greetings, comparisons and dish questions locally. Comparisons cover the displayed choices or current cart and report ties. A question about a specific suggestion retains its ID for “add that one”. It does not select a dish, change filters or place an order. Allergen answers describe the menu’s listed information and acknowledge unknown kitchen cross-contact.
+- A question during checkout clears the pending approval. The next affirmative message can request a new preview. Placement requires separate confirmation.
+
 - `preferences.ts` carries the chat’s spending limit, delivery time, spice range, diet and exclusions across searches and edits. The saved profile still applies. Clearing the cart or completing checkout resets the ordering context.
 - `follow-ups.ts` distinguishes a new quantity from a relative adjustment. It resolves a follow-up against the user’s own cart lines. A clarification about multiple lines is valid only for the same cart revision. Replacements use one `replace_cart_item` call.
 - “My usual” shows a suggestion. “Order my usual” checks the latest delivered personal order against the live menu and current constraints. An identical cart is previewed again. A different nonempty cart is left alone. Multi-item repeats use the existing transactional `reorder` tool.

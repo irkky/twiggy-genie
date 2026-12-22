@@ -1,3 +1,11 @@
+import {
+  smallTalk,
+  answerQuestion,
+  cartSummary,
+  ordinal,
+  suggestion,
+  noMatch,
+} from "./conversation";
 import { preferences } from "./preferences";
 import { followUp, names, resolveEdit, editCart } from "./follow-ups";
 import type { Profile } from "../../../shared/types/profile";
@@ -62,11 +70,14 @@ export async function respond(
     ...extra,
   });
   const hi = hinglish.test(t);
+  const greeting = smallTalk(t, p.city);
   const clarification = s.edit;
   s.edit = undefined;
   const { cart, preview, select, usual } = cartActions(p, s, m, hi, say);
   if (/^(no|nope|stop|cancel|nahi|nahin|नहीं)[.! ]*$/.test(t)) {
     s.pending = undefined;
+    s.focus = undefined;
+    s.second = false;
     s.options = undefined;
     s.swap = undefined;
     return say("Okay, I haven’t placed anything. Your cart is unchanged.");
@@ -88,16 +99,46 @@ export async function respond(
       );
     }
     Object.keys(s).forEach((k) => delete s[k as keyof State]);
-    return say("Order placed! I’ll keep you updated here.", { order: r.order });
+    const placed = r.order;
+    return say(
+      placed
+        ? "Order placed with " +
+            placed.summary.items[0].restaurant +
+            " for ₹" +
+            placed.summary.total +
+            ". I’ll keep you updated here."
+        : "Order placed! I’ll keep you updated here.",
+      { order: placed },
+    );
   }
   s.pending = undefined;
   s.second = false;
+  if (greeting) return say(greeting);
+  if (
+    /\b(don.t|do not|never|mat karo)\b.*\b(cancel|clear|empty|place|order|add|remove|replace|swap)\b/.test(
+      t,
+    )
+  )
+    return say("Okay, I haven’t changed your cart or orders.");
+  if (
+    /^(can i|how (can|do) i|what happens if i|should i|is it possible to) (cancel|clear|empty)\b/.test(
+      t,
+    )
+  )
+    return say(
+      t.includes("cancel")
+        ? "Open Orders to check whether cancellation is still available. I haven’t cancelled anything."
+        : "Use Clear cart to remove your items. I’ve left your cart as it is.",
+    );
   if (
     /track|status|where is|kaha|cancel (my |the )?order|order cancel/.test(t)
   ) {
     const o = (await m.call("get_order_history")).orders[0];
     if (!o) return say("You have no orders to track yet.");
-    const cancel = t.includes("cancel");
+    const cancel =
+      /^(?:please )?(?:cancel (?:my |the )?order|order cancel)(?: please| kar do)?[.! ]*$/.test(
+        t,
+      );
     const { order } = await m.call(cancel ? "cancel_order" : "track_order", {
       order_id: o.order_id,
     });
@@ -110,30 +151,66 @@ export async function respond(
       { order },
     );
   }
-  if (/clear (my |the )?cart|empty (my )?cart/.test(t)) {
+  if (
+    /^(?:please )?(?:clear|empty) (?:my |the )?cart(?: please)?[.! ]*$/.test(t)
+  ) {
     await m.call("clear_cart");
     Object.keys(s).forEach((k) => delete s[k as keyof State]);
     return say("Your cart is empty.");
   }
-  if (/^(view|show|check|what.s in) (my |the )?(cart|bag)/.test(t))
-    return say("Here’s your cart.", { preview: await cart() });
+  if (
+    /^(view|show|check|what.s in|how much is|what.s|what is) (my |the )?(cart|bag|total)\b/.test(
+      t,
+    )
+  ) {
+    const current = await cart();
+    return say(
+      cartSummary(current),
+      current.items.length ? { preview: current } : {},
+    );
+  }
   if (
     /^(checkout|check out|preview|review order|order now|order my cart)/.test(t)
   )
     return preview();
-  const previous = s.filters;
-  const { description, max, mins } = preferences(t, s);
-  if (/\b(don.t|do not|never|mat karo|cancel)\b/.test(t))
-    return say("Okay, I’ve left your cart unchanged.");
   const c = await cart();
-  const pick = t.match(/\b(first|second|third|1st|2nd|3rd)\b/);
-  const index = pick
-    ? ["first", "second", "third", "1st", "2nd", "3rd"].indexOf(pick[1]) % 3
-    : undefined;
+  const index = ordinal(t);
+  const pick = index != null;
   const named = t
     .split(" from ")[0]
     .replace(/biryanis/g, "biryani")
     .match(names)?.[1];
+  const answer = answerQuestion(t, s, c, named);
+  if (answer) return say(answer);
+  if (
+    /^(why|which|is|does|what|how|are|can i)\b/.test(t) &&
+    !/usual|last order/.test(t) &&
+    /\b(cancel|clear|empty|place|order|remove|replace|swap|first|second|third)\b/.test(
+      t,
+    )
+  )
+    return say(
+      "I haven’t changed anything. Would you like to see your cart or browse dishes?",
+      { phase: "clarify" },
+    );
+  const previous = s.filters;
+  const budgetReply =
+    s.options?.length === 0 && previous && /^\d{2,5}$/.test(t);
+  const { description, max, mins } = preferences(
+    budgetReply ? "up to " + t : t,
+    s,
+  );
+  if (/\b(don.t|do not|never|mat karo|cancel)\b/.test(t))
+    return say("Okay, I’ve left your cart unchanged.");
+  const focused = s.options?.find((d) => d.id === s.focus);
+  s.focus = undefined;
+  if (
+    focused &&
+    /^(?:please )?(?:add|order|get me|i.ll take|i.ll have) (?:it|that|this)(?: one)?(?: please)?[.! ]*$/.test(
+      t,
+    )
+  )
+    return select(focused, s.qty ?? 1);
   const resume = resolveEdit(clarification, c, t, named, index);
   const request = resume && clarification ? clarification.request : description;
   const action = followUp(request);
@@ -191,10 +268,15 @@ export async function respond(
   ) {
     const n = index ?? 0;
     if (!pick && s.options.length > 1)
-      return say("Which dish would you like, the first, second or third?", {
-        foods: s.options,
-        phase: "clarify",
-      });
+      return say(
+        s.options.length === 2
+          ? "Would you like the first or the second dish?"
+          : "Which dish would you like, the first, second or third?",
+        {
+          foods: s.options,
+          phase: "clarify",
+        },
+      );
     const d = s.options[n];
     if (!d)
       return say("Which of the listed dishes would you like?", {
@@ -299,9 +381,12 @@ export async function respond(
         (!ai || ai.ambiguous)) ||
       /^(something nice|surprise me|hello|hi|hey)$/.test(t)
     )
-      return say("What kind of food are you in the mood for?", {
-        phase: "clarify",
-      });
+      return say(
+        "Would you prefer something spicy, something mild, or a particular dish?",
+        {
+          phase: "clarify",
+        },
+      );
   }
   s.filters = f;
   s.qty = q;
@@ -344,13 +429,17 @@ export async function respond(
     });
     s.options = distinct(alternatives.dishes.filter((x) => x.id !== s.swap));
     return say(
-      "I couldn’t find an exact match in " +
-        p.city +
-        " within your budget and food preferences. " +
-        (s.options.length
-          ? "Would one of these alternatives work?"
-          : "Would you like to change the quantity or budget?"),
-      { foods: s.options, phase: "alternative" },
+      noMatch(
+        p.city,
+        Math.min(room, s.cap ?? p.budget),
+        q,
+        s,
+        s.swap ? f.query?.match(names)?.[1] : named,
+      ),
+      {
+        foods: s.options,
+        phase: "alternative",
+      },
     );
   }
   const top = s.options[0];
@@ -360,15 +449,8 @@ export async function respond(
     !/show|suggest|dikhao/.test(t)
   )
     return select(top, q);
-  return say(
-    hi
-      ? "Yeh options aapke liye hain. Kaunsa add karu?"
-      : "Here are my picks in " +
-          p.city +
-          (q > 1 ? " for " + q + " portions" : "") +
-          (s.options.length === 1
-            ? ". Shall I add " + top.name + "?"
-            : ". Which would you like?"),
-    { foods: s.options, phase: "suggest" },
-  );
+  return say(suggestion(s.options, q, hi), {
+    foods: s.options,
+    phase: "suggest",
+  });
 }

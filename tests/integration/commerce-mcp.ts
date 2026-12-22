@@ -150,10 +150,22 @@ async function testConversation() {
   );
   assert(options.foods && options.foods.length >= 2);
   assert(options.foods.every((d) => /dosa/i.test(d.name)));
+  const cheapest = await chat("Which is cheapest?");
+  assert(
+    cheapest.text.includes(
+      "₹" + Math.min(...options.foods.map((d) => d.price)),
+    ),
+  );
+  const details = await chat("How spicy is the second one?");
+  assert(details.text.includes(options.foods[1].spice_level + "/5"));
+  assert.equal((await mcp("view_cart")).cart.items.length, 0);
   assert.equal((await chat("Make it two")).phase, "clarify");
   const chosen = await chat("the second one");
   assert.equal(chosen.preview?.items[0].id, options.foods[1].id);
   assert.equal(chosen.preview.items[0].quantity, 2);
+  const price = await chat("How much is my cart?");
+  assert(price.text.includes("₹" + chosen.preview.total));
+  assert.equal((await chat("yes")).phase, "confirm");
   assert.equal((await chat("add one more")).preview?.items[0].quantity, 3);
   assert.equal((await chat("decrease by two")).preview?.items[0].quantity, 1);
   assert.equal((await chat("make that two")).preview?.items[0].quantity, 2);
@@ -178,6 +190,13 @@ async function testConversation() {
   );
   assert.equal((await chat("yes")).phase, "confirm");
   assert.equal((await mcp("get_order_history")).orders.length, 0);
+  await chat("clear cart");
+  const menu = await chat("show me dosa under 500");
+  assert(menu.foods && menu.foods.length > 1);
+  await chat("Tell me about the second one");
+  const that = await chat("add that one");
+  assert.equal(that.preview?.items[0].id, menu.foods[1].id);
+  assert.equal(that.phase, "confirm");
   console.log(
     "Multi-turn chat, quantity edits, replacements and fresh confirmation passed.",
   );

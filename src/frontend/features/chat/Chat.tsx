@@ -231,10 +231,11 @@ export function Chat({
                 </strong>
               )}
               <p>{msg.text}</p>
-              {msg.trace && (
+              {!!msg.trace?.length && (
                 <details>
                   <summary>
-                    {msg.trace.length} tool calls · {msg.mode}
+                    {msg.trace.length} tool{" "}
+                    {msg.trace.length === 1 ? "call" : "calls"} · {msg.mode}
                   </summary>
                   {msg.trace.map((t, n) => (
                     <div key={n}>
@@ -243,7 +244,7 @@ export function Chat({
                   ))}
                 </details>
               )}
-              {msg.foods && <Grid foods={msg.foods} cart={cart} />}
+              {!!msg.foods?.length && <Grid foods={msg.foods} cart={cart} />}
               {msg.preview && <ReceiptView cart={msg.preview} />}
               {msg.order && (
                 <OrderCard

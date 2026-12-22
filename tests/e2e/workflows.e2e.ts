@@ -180,3 +180,35 @@ test("long desktop carts scroll independently of the total and checkout", async 
   await expect(items.locator(".cartItem").last()).toBeInViewport();
   expect(await review.boundingBox()).toEqual(before);
 });
+
+test("questions describe a choice before an explicit add and fresh review", async ({
+  page,
+}) => {
+  await enter(page);
+  const box = page.getByLabel("Message Genie");
+  const messages = page.locator(".assistant");
+  async function send(text: string) {
+    await expect(page.getByLabel("Send message")).toBeEnabled();
+    const before = await messages.count();
+    await box.fill(text);
+    await box.press("Enter");
+    await expect(messages).toHaveCount(before + 1);
+    await expect(page.getByLabel("Send message")).toBeEnabled();
+  }
+  await send("Show me spicy vegetarian food under 500");
+  const top = messages.last().locator(".dishLine strong").first();
+  await expect(top).toBeVisible();
+  const name = await top.innerText();
+  await send("How spicy is the first one?");
+  await expect(messages.last()).toContainText(name);
+  await expect(messages.last()).toContainText("spice level");
+  await expect(page.locator("aside .cartItem")).toHaveCount(0);
+  await send("Add that one");
+  await expect(page.locator("aside .cartItem")).toContainText(name);
+  await expect(page.getByText("Yes, place order")).toBeVisible();
+  await send("How much is my cart?");
+  await expect(page.getByText("Yes, place order")).toHaveCount(0);
+  await send("yes");
+  await expect(page.getByText("Yes, place order")).toBeVisible();
+  await expect(page.locator(".order")).toHaveCount(0);
+});

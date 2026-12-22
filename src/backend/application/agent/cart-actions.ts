@@ -1,5 +1,6 @@
 import type { Cart } from "../../../shared/types/cart";
 import { check } from "../../domain/problem";
+import { cartSummary } from "./conversation";
 import { fits } from "./preferences";
 import type { Food } from "../../../shared/types/food";
 import type { Profile } from "../../../shared/types/profile";
@@ -13,7 +14,7 @@ export function cartActions(
   say: (text: string, extra?: Partial<Message>) => Message,
 ) {
   const cart = async () => (await m.call("view_cart")).cart;
-  const preview = async () => {
+  const preview = async (change?: string) => {
     const c = await cart();
     if (!c.items.length)
       return say("Your cart is empty. What would you like to eat?");
@@ -40,28 +41,33 @@ export function cartActions(
     s.second = false;
     s.options = undefined;
     s.swap = undefined;
+    const item = c.items[0];
+    const summary =
+      change ??
+      (c.items.length === 1
+        ? item.quantity + " × " + item.name + " from " + item.restaurant + "."
+        : cartSummary(c));
+    const totals =
+      change || c.items.length === 1
+        ? " Your total is ₹" +
+          c.total +
+          ". Estimated delivery is " +
+          c.eta +
+          " minutes."
+        : "";
+    const ask = v.over_budget
+      ? " This exceeds your ₹" +
+        v.cart.budget +
+        " default budget. Approve the higher total and place the order?"
+      : " Shall I place the order?";
     return say(
-      (v.over_budget
-        ? "This exceeds your ₹" + v.cart.budget + " default budget. "
-        : "") +
-        (hi
-          ? "Total ₹" + c.total + " hai. Order confirm karu?"
-          : (c.items.length === 1
-              ? c.items[0].quantity +
-                " × " +
-                c.items[0].name +
-                " from " +
-                c.items[0].restaurant +
-                ". "
-              : "") +
-            "Your total is ₹" +
+      hi && !v.over_budget
+        ? "Total ₹" +
             c.total +
-            " with an estimated delivery time of " +
+            " hai. Delivery mein lagbhag " +
             c.eta +
-            " minutes. " +
-            (v.over_budget
-              ? "Approve this higher total and place the order?"
-              : "Shall I place the order?")),
+            " minute lagenge. Order confirm karu?"
+        : summary + totals + ask,
       { preview: c, phase: "confirm" },
     );
   };
@@ -94,7 +100,19 @@ export function cartActions(
       });
     else await m.call("add_to_cart", { dish_id: d.id, quantity: q });
     s.ref = d.id;
-    return preview();
+    return preview(
+      old
+        ? "I swapped " +
+            old.name +
+            " for " +
+            q +
+            " × " +
+            d.name +
+            " from " +
+            d.restaurant +
+            "."
+        : undefined,
+    );
   };
   const usual = async (c: Cart, commit: boolean, quantity?: number) => {
     s.options = undefined;
