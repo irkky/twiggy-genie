@@ -65,6 +65,23 @@ export function prepare(original: string) {
       /\b(?:biryani[sz]|biriyani|biryaniy|briyani|biryaani)\b/g,
       "biryani",
     )
+    .replace(/\b(roll|pizza|burger)s\b/g, "$1")
+    .replace(/\b(?:same as before|same as last time)\b/g, "same as last")
+    .replace(
+      /^(?:mera |meri )?(?:cart|basket|bag) (?:show|dikhao|dikha do)$/,
+      "show cart",
+    )
+    .replace(/^(?:mera )?cart (?:khali|khaali) kar do$/, "clear cart")
+    .replace(/^(?:mera )?total (?:batao|dikhao|show)$/, "show total")
+    .replace(/^(.+?) (?:ko )?(?:cart se )?hata (?:do|dena)$/, "remove $1")
+    .replace(/^(.+?) (?:cart mein |cart me )?add kar do$/, "add $1")
+    .replace(/^delete (.+)$/, "remove $1")
+    .replace(
+      /^(?:put|pop) (.+?) (?:in|into) (?:my |the )?(?:cart|basket)$/,
+      "add $1",
+    )
+    .replace(/^take (.+?) out of (?:my |the )?cart$/, "remove $1")
+
     .replace(/\b(?:idlis|idly)\b/g, "idli")
     .replace(/\b(?:dosas|dosaa|dosaah)\b/g, "dosa")
     .replace(/\b(?:restuarant|restraunt)\b/g, "restaurant")

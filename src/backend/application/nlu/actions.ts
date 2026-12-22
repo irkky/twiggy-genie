@@ -1,5 +1,5 @@
 export const names =
-  /\b(mysore masala dosa|masala dosa|dosa|chicken biryani|paneer biryani|egg biryani|mutton biryani|veg dum biryani|biryani|kadai paneer|chilli paneer|paneer butter masala|paneer|chicken kathi roll|egg fried rice|fried rice|prawn curry|butter chicken|chicken|idli|chole bhature|naan|pizza|burger|samosa|pasta|paratha|bhel puri|dal makhani|pani puri|pav bhaji|vada pav|salad|gulab jamun|chocolate brownie|brownie|rasmalai|lemon rice|jeera rice|khichdi|noodles|manchurian|fish|crab|peanut chikki|upma|thali|rice|coffee|desserts?|sweet)\b/;
+  /\b(mysore masala dosa|masala dosa|dosa|chicken biryani|paneer biryani|egg biryani|mutton biryani|veg dum biryani|biryani|kadai paneer|chilli paneer|paneer butter masala|paneer|chicken kathi roll|egg fried rice|fried rice|prawn curry|butter chicken|chicken|idli|chole bhature|naan|pizza|roll|burger|samosa|pasta|paratha|bhel puri|dal makhani|pani puri|pav bhaji|vada pav|salad|gulab jamun|chocolate brownie|brownie|rasmalai|lemon rice|jeera rice|khichdi|noodles|manchurian|fish|crab|peanut chikki|upma|thali|rice|coffee|desserts?|sweet)\b/;
 const numbers: Record<string, number> = {
   zero: 0,
   one: 1,

@@ -246,8 +246,24 @@ export function answerQuestion(t: string, s: State, c: Cart, named?: string) {
 export function clarify(turn: Understanding, choices?: number) {
   if (turn.validation === "unsupported")
     return "I can help with food, your cart or an order. What would you like to do?";
+  if (turn.objectives.length > 1) {
+    if (turn.issues.includes("separate confirmation"))
+      return "Please review your cart and confirm separately. I haven’t changed anything.";
+    if (
+      turn.issues.includes("correction") ||
+      turn.issues.includes("negated action")
+    )
+      return "I’ve paused those actions. What would you like to keep?";
+    return "I couldn’t verify the whole request. No changes made. Which step should I handle first?";
+  }
   const issue = turn.issues[0];
   switch (issue) {
+    case "missing goal":
+      return "What should I do next? Please name the dish or ask to review your cart.";
+    case "missing target":
+      return "Which item do you mean?";
+    case "condition":
+      return "Which condition should I check first? I haven’t changed your cart.";
     case "negated action":
       return "Okay, I haven’t changed your cart or orders.";
     case "unverified restriction":

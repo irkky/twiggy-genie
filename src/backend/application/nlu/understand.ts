@@ -1,13 +1,17 @@
+import { classify, type Objective } from "./classify";
+import { segment } from "./segments";
+import { graph, registry } from "./registry";
 import {
   intent,
+  batchHints,
   type Interpreter,
   type SearchContext,
   type Send,
 } from "./contract";
-import { parseTurn, type Parsed } from "./parse";
+import { injection, parseTurn, type Parsed } from "./parse";
 
 type Source = "local" | "hybrid" | "fallback";
-export type Understanding = Parsed & {
+type Single = Parsed & {
   source: Source;
   validation: "valid" | "clarify" | "unsupported";
   provider:
@@ -32,6 +36,9 @@ function bounded(ctx: Readonly<SearchContext>): Readonly<SearchContext> {
     Object.freeze(items.slice(0, 6).map((x) => x.slice(0, 120)));
   const c = ctx.constraints;
   return Object.freeze({
+    pending: ctx.pending,
+    topic: ctx.topic,
+    editing: ctx.editing,
     city: ctx.city.slice(0, 60),
     choices: list(ctx.choices),
     cart: list(ctx.cart),
@@ -66,13 +73,12 @@ export async function understand(
     send,
   );
 }
-export async function resolveTurn(
+async function resolveSingle(
   parsed: Parsed,
-  context: Readonly<SearchContext>,
+  ctx: Readonly<SearchContext>,
   provider?: Interpreter,
   send: Send = () => {},
-): Promise<Understanding> {
-  const ctx = bounded(context);
+): Promise<Single> {
   const issues = [...parsed.issues];
   if (
     parsed.index != null &&
@@ -98,7 +104,7 @@ export async function resolveTurn(
         ? ctx.focused
         : undefined;
   const cartItem = parsed.index != null ? ctx.cart[parsed.index] : undefined;
-  const local: Understanding = {
+  const local: Single = {
     resolvedReference: choice
       ? { from: "choices", name: choice }
       : cartItem
@@ -116,7 +122,7 @@ export async function resolveTurn(
     provider: "skipped",
   };
   if (issues.length || !parsed.needsProvider) return local;
-  function fallback(reason: Understanding["provider"]): Understanding {
+  function fallback(reason: Single["provider"]): Single {
     const uncertain =
       parsed.primary === "unknown" ||
       (!parsed.entities.dish &&
@@ -192,5 +198,126 @@ export async function resolveTurn(
     source: "hybrid",
     provider: "accepted",
     inferred: { query, cuisine },
+  };
+}
+
+export type Understanding = Single & { objectives: Objective[] };
+export async function resolveTurn(
+  parsed: Parsed,
+  context: Readonly<SearchContext>,
+  provider?: Interpreter,
+  send: Send = () => {},
+): Promise<Understanding> {
+  const ctx = bounded(context);
+  const parts = segment(parsed.original, parsed);
+  const objectives = classify(parts, ctx);
+  const first = objectives[0];
+  const issues = objectives.flatMap((o) => o.issues);
+  if (!graph.safeParse(objectives).success) issues.push("invalid sequence");
+  if (injection.test(parsed.normalized) && !issues.includes("unsupported"))
+    issues.push("unsupported");
+  if (parts.length === 1) {
+    const primary =
+      first.id === "capability"
+        ? "capability"
+        : first.id === "policy" || !first.supported
+          ? "unsupported"
+          : parsed.primary;
+    const single = await resolveSingle(
+      {
+        ...parsed,
+        primary,
+        issues,
+        needsProvider: parsed.needsProvider && primary !== "capability",
+      },
+      ctx,
+      provider,
+      send,
+    );
+    if (single.source === "hybrid" && first.id === "unknown") {
+      first.id = single.primary;
+      Object.assign(first, registry[first.id]);
+    }
+    if (single.inferred?.query && !first.targets.length)
+      first.targets = [single.inferred.query];
+    first.issues = single.issues;
+    return { ...single, objectives };
+  }
+  let source: Source = "local",
+    outcome: Single["provider"] = "skipped";
+  const unresolved = objectives.filter(
+    (n) => n.id === "unknown" || (n.parsed.needsProvider && !n.entities.dish),
+  );
+  if (!issues.length && unresolved.length) {
+    source = "fallback";
+    outcome = "unavailable";
+    if (provider) {
+      try {
+        const result = batchHints.safeParse(
+          await provider(
+            parsed.original,
+            send,
+            ctx,
+            parts.map((p) => p.text),
+          ),
+        );
+        outcome = "invalid";
+        if (result.success && result.data.segments.length === parts.length) {
+          const hints = result.data.segments;
+          const suggestions = await Promise.all(
+            objectives.map(async (n, i) => {
+              if (!unresolved.includes(n)) return;
+              const { hint, id } = hints[i];
+              const resolved = await resolveSingle(
+                { ...n.parsed, needsProvider: true },
+                ctx,
+                async () => hint,
+                send,
+              );
+              return resolved.provider === "accepted" && resolved.primary === id
+                ? resolved
+                : undefined;
+            }),
+          );
+          if (unresolved.every((n) => suggestions[objectives.indexOf(n)])) {
+            for (const [index, s] of suggestions.entries())
+              if (s) {
+                const n = objectives[index];
+                Object.assign(n, registry[s.primary], {
+                  id: s.primary,
+                  parsed: s,
+                });
+                if (s.inferred?.query) n.targets = [s.inferred.query];
+              }
+            source = "hybrid";
+            outcome = "accepted";
+          }
+        }
+      } catch {
+        outcome = "unavailable";
+      }
+    }
+    if (outcome !== "accepted") issues.push("partial request");
+  }
+  if (objectives.some((o) => o.execution === "write") && source === "hybrid")
+    issues.push("partial request");
+  const unsupported =
+    objectives.some((o) => !o.supported) || issues.includes("unsupported");
+  return {
+    ...first.parsed,
+    original: parsed.original,
+    normalized: parsed.normalized,
+    language: parsed.language,
+    objectives,
+    primary: first.id,
+    secondary: objectives.slice(1).map((o) => o.id),
+    issues,
+    source,
+    provider: outcome,
+    validation: unsupported
+      ? "unsupported"
+      : issues.length
+        ? "clarify"
+        : "valid",
   };
 }

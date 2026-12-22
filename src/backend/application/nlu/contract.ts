@@ -1,3 +1,4 @@
+import { intentId } from "./registry";
 import { z } from "zod";
 export type Send = (data: Record<string, unknown>) => void;
 export const intent = z.strictObject({
@@ -43,7 +44,21 @@ export const intent = z.strictObject({
       "Only for a clear request to rank options or browse alternatives without other constraints. Omit otherwise.",
     ),
 });
+export const batchHints = z.strictObject({
+  segments: z
+    .array(
+      z.strictObject({
+        id: intentId.extract(["search", "compare", "unknown", "unsupported"]),
+        hint: intent,
+      }),
+    )
+    .min(2)
+    .max(6),
+});
 export type SearchContext = {
+  pending?: boolean;
+  topic?: "cart" | "offers";
+  editing?: boolean;
   city: string;
   choices?: readonly string[];
   cart: readonly string[];
@@ -65,30 +80,10 @@ export type Interpreter = (
   text: string,
   send: Send,
   context?: Readonly<SearchContext>,
+  segments?: readonly string[],
 ) => Promise<unknown>;
 
-export type IntentName =
-  | "greeting"
-  | "help"
-  | "decline"
-  | "affirm"
-  | "search"
-  | "compare"
-  | "details"
-  | "select"
-  | "add"
-  | "edit"
-  | "clear"
-  | "cart"
-  | "review"
-  | "history"
-  | "track"
-  | "cancel"
-  | "repeat"
-  | "reset"
-  | "refine"
-  | "unsupported"
-  | "unknown";
+export type { IntentName } from "./registry";
 export type Slot<T> =
   | { status: "missing" | "unknown" | "removed" }
   | { status: "explicit" | "inferred"; value: T };

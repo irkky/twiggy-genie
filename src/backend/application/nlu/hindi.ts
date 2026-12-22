@@ -111,7 +111,7 @@ const token = new RegExp(
 );
 
 // Translate search slots only. Approval and destructive actions must match a whole turn.
-export function hindiRequest(raw: string) {
+export function hindiRequest(raw: string): string {
   const t = raw
     .trim()
     .replace(/[०-९]/g, (n) => String(n.charCodeAt(0) - 2406))
@@ -137,6 +137,9 @@ export function hindiRequest(raw: string) {
   if (/पिछला ऑर्डर|पिछले ऑर्डर/.test(t)) return "show my last order";
   if (/चेकआउट|चेक आउट|ऑर्डर की पुष्टि|ऑर्डर कन्फर्म|^ऑर्डर (करो|कर दो)$/.test(t))
     return "checkout";
+  if (/^(?:मेरा )?(?:कुल|टोटल|बिल) (?:दिखाओ|बताओ)$/.test(t)) return "show total";
+  const removal = t.match(/^(.+?) (?:को )?(?:कार्ट से )?हटा दो$/);
+  if (removal) return "remove " + hindiRequest(removal[1]);
   if (/कार्ट|टोकरी/.test(t) && !/जोड़|डाल/.test(t))
     return /पिछल/.test(t) ? "show previous cart" : "show cart";
   if (/^(इसे|वही|ये|यह)( कार्ट में)? (जोड़ो|जोड़ दो|डाल दो|ऑर्डर करो)$/.test(t))

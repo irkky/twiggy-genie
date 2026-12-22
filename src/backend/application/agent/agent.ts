@@ -1,3 +1,5 @@
+import { sequence } from "./sequence";
+import { affirm as yes } from "../nlu/parse";
 import { browseIntent } from "./dialogue";
 import { quantityChange } from "../nlu/actions";
 import { interpretMessage } from "./input";
@@ -20,8 +22,6 @@ import { check } from "../../domain/problem";
 import { allowed } from "../../domain/policies/dietary-policy";
 import { cartActions } from "./cart-actions";
 import type { State, MCP } from "./agent-types";
-const yes =
-  /^(yes|yes please|yes place it|place order|confirm|confirm order|go ahead|haan|ha|han|हाँ|kar do|pakka)[.! ]*$/i;
 const hinglish =
   /\b(bhai|dikhao|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana)\b/;
 export async function respond(
@@ -77,6 +77,24 @@ export async function respond(
     s.swap = undefined;
     return say(clarify(turn, s.options?.length), { phase: "clarify" });
   }
+  if (turn.objectives.length > 1 || turn.primary === "capability") {
+    s.pending = undefined;
+    s.second = false;
+    s.swap = undefined;
+    s.edit = undefined;
+    if (turn.primary === "capability" && turn.objectives.length === 1) {
+      const info = /cancel/.test(t)
+        ? "Open Orders to check cancellation availability."
+        : /remove|delete|clear|empty|hata/.test(t)
+          ? "Use the bin beside a dish to remove it, or Clear cart for all items."
+          : "You can manage items in your cart and review the total before confirming.";
+      return say(info + " I haven’t changed anything.", {
+        phase: "capability",
+      });
+    }
+    const result = await sequence(turn.objectives, p, s, m, language === "hi");
+    return { ...result, mode };
+  }
   const hi = !language && hinglish.test(t);
   const greeting = smallTalk(
     language && /^(namaste|namaskar|hello bhai)[.! ]*$/.test(t) ? "hello" : t,
@@ -96,7 +114,7 @@ export async function respond(
   }
   // Only the unmodified message can authorize a pending order.
   const approved =
-    yes.test(text.trim()) ||
+    yes.test(text.trim().toLowerCase()) ||
     /^(हाँ|हां|जी हाँ|जी हां|हाँ,? ऑर्डर कर दो|ऑर्डर पक्का करो)[।.! ]*$/.test(
       text.trim(),
     );

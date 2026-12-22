@@ -109,6 +109,13 @@ HTTP clients can attach an `Idempotency-Key` of 1–128 characters to a cart edi
 
 ## Evaluation
 
+The [intent classification report](docs/reports/INTENTS.md) explains supported combinations, the 52-case dataset and how to interpret the results. Both commands run without an app server or database. The optional live check uses Groq quota.
+
+```sh
+npx tsx evaluations/runner/intents.ts
+npx tsx --env-file-if-exists=.env.local evaluations/runner/intents.ts --live
+```
+
 The [NLU report](docs/reports/NLU.md) describes the multilingual parser, its boundaries and current limitations. Run the small, read-only language evaluation from the project root with no database or running server. The second command uses the existing Groq key and consumes provider quota.
 
 ```sh

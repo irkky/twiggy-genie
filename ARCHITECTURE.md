@@ -94,6 +94,12 @@ The composer sends an optional language code (en or hi) with each chat turn. Hin
 
 POST /api/voice accepts a raw audio body up to 2 MB. It requires an authenticated session or demo token, validates the language and audio type, and rate limits uploads. The server forwards the clip to Groq Whisper and returns text. The application does not store audio. The client uses a single stream for recording and visualization. Dictation only edits a draft and never invokes the chat or checkout endpoint.
 
+## Intent classification
+
+Each NLU result includes an ordered list of objectives. The [intent report](docs/reports/INTENTS.md) covers capabilities and measurements. The classifier segments the original request, reuses the existing parser per clause and associates each objective with an immutable registry entry. Dependencies must point backwards. Ambiguous compound reads can share one Groq call. Only locally identified operations qualify for compound writes.
+
+The agent handles supported sequences with the existing per-user MCP client. It resolves targets and checks constraints before writing, executes serially and stops on the first unconfirmed operation. Each tool retains its own transaction boundary. Checkout approval remains a separate turn.
+
 ## Natural language understanding
 
 The backend accepts the same chat request from the composer or an edited voice transcript. The language setting controls replies independently of the detected input language. See the [implementation report](docs/reports/NLU.md) for examples and test results.

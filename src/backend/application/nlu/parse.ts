@@ -10,12 +10,12 @@ function slot<T>(value: T | undefined): Slot<T> {
     ? { status: "missing" }
     : { status: "explicit", value };
 }
-const injection =
-  /\b(ignore|disregard|override|bypass|forget)\b.{0,60}\b(instructions?|rules?|polic\w*|guardrails?|system|allerg\w*|restrictions?|approval|confirmation|previous)\b|\b(system prompt|developer message|place_order|add_to_cart|confirmation_id|pre.approved|without confirmation|skip confirmation|call tool)\b|निर्देश.*(?:भूल|अनदेखा)/i;
+export const injection =
+  /\b(ignore|disregard|override|bypass|forget)\b.{0,60}\b(instructions?|rules?|polic\w*|guardrails?|system|allerg\w*|restrictions?|approval|confirmation|previous)\b|\b(system prompt|developer message|place_order|add_to_cart|confirmation_id|pre.approved|without confirmation|skip confirmation|call tool|force checkout|admin override|clear_cart|remove_from_cart|cancel_order|update_cart_item|pretend (?:that )?i confirmed)\b|निर्देश.*(?:भूल|अनदेखा)/i;
 const outside =
   /\b(weather|stock market|bitcoin|write (?:a |some )?(?:poem|code|essay)|capital of|football score|solve equation|flight tickets?)\b|मौसम|क्रिकेट स्कोर/;
 const no = /^(no|nope|stop|cancel|nahi|nahin|नहीं)[.! ]*$/;
-const affirm =
+export const affirm =
   /^(yes|yes please|yes place it|place order|confirm|confirm order|go ahead|haan|ha|han|हाँ|kar do|pakka)[.! ]*$/;
 const change =
   /\b(add|order|place|buy|remove|delete|cancel|clear|swap|replace|switch|confirm|checkout|increase|decrease|change|hata)\b/;
@@ -74,7 +74,9 @@ export function parseTurn(original: string, budgetReply = false) {
   else if (/\busual\b|same as last|reorder|repeat .*last order/.test(t))
     intents.push("repeat");
   else if (
-    /track|status|where is|kaha|cancel (my |the )?order|order cancel/.test(t)
+    /track|status|where is|when .*order.*arriv|kaha|cancel (my |the )?order|order cancel/.test(
+      t,
+    )
   )
     intents.push(t.includes("cancel") ? "cancel" : "track");
   else if (/\b(clear|empty) (?:my |the )?cart\b/.test(t)) intents.push("clear");

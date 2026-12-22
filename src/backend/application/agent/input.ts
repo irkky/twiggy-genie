@@ -18,6 +18,7 @@ export async function interpretMessage(
   const snapshot =
     (parsed.needsProvider ||
       parsed.index != null ||
+      (parsed.primary === "affirm" && !s.pending) ||
       (parsed.primary === "add" && parsed.reference)) &&
     !parsed.issues.length
       ? (await m.call("view_cart")).cart
@@ -26,6 +27,9 @@ export async function interpretMessage(
     parsed,
     {
       city: p.city,
+      pending: !!s.pending,
+      topic: s.topic,
+      editing: !!s.edit,
       choices: s.options?.map((x) => x.name),
       cart: snapshot?.items.map((x) => x.name) ?? [],
       cartTotal: snapshot?.total,

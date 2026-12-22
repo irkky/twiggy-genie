@@ -13,6 +13,9 @@ const status: Record<string, string> = {
 };
 export function hindiReply(msg: Message, s: State, request: string) {
   const { text, phase, preview: c, order, foods } = msg;
+  if (phase === "sequence") return text;
+  if (phase === "capability")
+    return "कार्ट में सामान बदल सकते हैं। ऑर्डर रद्द करने का विकल्प ऑर्डर पेज पर देखें। मैंने कुछ नहीं बदला।";
   if (phase === "blocked")
     return "यह अनुरोध पूरा नहीं हो पाया। कृपया अपना कार्ट और ऑर्डर जाँचें।";
   if (phase === "again" && c)
