@@ -6,8 +6,10 @@ A request starts with an authenticated identity. The browser never selects the o
 flowchart TB
   UI[Next.js web app] -->|session| API[HTTP routes]
   UI -->|chat stream| Genie[Genie orchestrator]
-  Genie -->|search intent only| LLM[Groq via AI SDK]
-  Genie -->|recognized preferences or fallback| Parser[Local parser]
+  Genie -->|message and bounded context| Parser[NLU]
+  Parser -->|unresolved searches| LLM[Groq via AI SDK]
+  LLM -->|structured fields| Parser
+  Parser -->|validated turn or clarification| Genie
   Genie -->|SDK paired transports| MCP[Twiggy MCP tools]
   Client[Inspector or assistant] -->|Streamable HTTP with bearer| MCP
   MCP --> E[execute]
@@ -46,7 +48,7 @@ Keep shared domain code independent of the browser, PostgreSQL and Next.js. Rout
 - Next.js serves the page, JSON routes, chat and remote MCP from one application. The shared schemas in `src/shared/schemas` and `src/shared/contracts/mcp-tools.ts` validate profiles, tool arguments, catalogue records and return shapes.
 - Better Auth owns email/password sessions. Demo sessions use an HTTP-only cookie. Evaluation credentials are 32 random bytes returned once and stored as a SHA-256 digest with 24-hour expiry. Each token creates an isolated principal. The remote MCP endpoint requires an evaluation bearer even if a browser cookie is present.
 - Every HTTP MCP request uses a fresh SDK server bound to the authenticated user and a stateless Web Standard Streamable HTTP transport. The SDK client inside Genie uses the same registered tools over linked in-memory transports. This avoids a second network round trip and avoids forwarding browser credentials to an external model. The developer playground exercises real HTTP.
-- When the local parser recognizes every part of a broad preference request, it sends structured filters straight to MCP. This keeps words like “spicy” out of dish-name searches. Alternatives retain both minimum and maximum spice limits. Other free-form searches can use Groq through a typed function call. The orchestrator controls the actual MCP calls, remembers candidate IDs, quantity and constraints, and formats live results. Cart actions, preview approval and placement are handled in code. Replies stream as newline-delimited JSON events containing the conversation ID, calls, optional usage, text fragments and final message. Local mode supports common phrases and can ask for clarification when a phrase is unknown.
+- When the local parser recognizes every part of a broad preference request, the agent can send structured filters to MCP without a model request. This keeps words like “spicy” out of dish-name searches. Alternatives retain both minimum and maximum spice limits. Other free-form searches can use Groq through a typed function call. The orchestrator controls the actual MCP calls, remembers candidate IDs, quantity and constraints, and formats live results. Cart actions, preview approval and placement are handled in code. Replies stream as newline-delimited JSON events containing the conversation ID, calls, optional usage, text fragments and final message. Local mode supports common phrases and can ask for clarification when a phrase is unknown.
 - All raw restaurant descriptions stay in the original data and database. A positive field list strips them before any model or UI response. Tool descriptions and authentication are never taken from the catalogue.
 
 ## Code boundaries and failure handling
@@ -91,6 +93,15 @@ The demo uses the supplied open flag. Hours are informational. Travel is the cei
 The composer sends an optional language code (en or hi) with each chat turn. Hindi requests map common food and action phrases to the same agent logic. Hindi replies are formatted before streaming and saving. History preserves the original user input.
 
 POST /api/voice accepts a raw audio body up to 2 MB. It requires an authenticated session or demo token, validates the language and audio type, and rate limits uploads. The server forwards the clip to Groq Whisper and returns text. The application does not store audio. The client uses a single stream for recording and visualization. Dictation only edits a draft and never invokes the chat or checkout endpoint.
+
+## Natural language understanding
+
+The backend accepts the same chat request from the composer or an edited voice transcript. The language setting controls replies independently of the detected input language. See the [implementation report](docs/reports/NLU.md) for examples and test results.
+
+1. `agent/input.ts` takes the original text and calls `nlu/parse.ts`. The parser retains the input, normalizes whitespace and Unicode, and derives a separate string for matching aliases. It extracts action, search terms, quantity, preferences, references and conflicts. Restaurant spans are protected during rewrites.
+2. The agent supplies a read-only snapshot to `nlu/understand.ts`. It reads the cart only when needed for interpretation and reuses that read during routing. The snapshot limits lists to six names and truncates names and prior searches to 120 characters. It omits credentials, user IDs, addresses, full history and checkout tokens.
+3. Deterministic matches stay local. For incomplete coverage the agent can inject `groq-interpreter.ts`. This adapter uses the existing AI SDK search tool, model timeout and zero retries. The NLU module imports no model client, database, dialogue manager or MCP tools. A strict Zod schema validates suggestions. A comparison must use the allowlist. Search terms need evidence in the input. The model cannot set quantities, budgets, diet or checkout permission.
+4. The agent handles a request for clarification before commerce actions and invalidates outstanding approval. Only the original explicit affirmative can proceed against a pending preview. `agent/preferences.ts` applies current-turn constraints to existing dialogue state. The NLU layer does not persist a second copy of the conversation or its interpretation.
 
 ## Conversation turns
 

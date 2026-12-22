@@ -1,0 +1,94 @@
+import { z } from "zod";
+export type Send = (data: Record<string, unknown>) => void;
+export const intent = z.strictObject({
+  query: z
+    .string()
+    .max(120)
+    .describe("Short dish or restaurant keywords. Empty if no specific dish."),
+  cuisine: z.string().max(60).describe("Cuisine name or empty"),
+  quantity: z.number().int().min(1).max(99).optional(),
+  max_total: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(100000)
+    .optional()
+    .describe("Omit unless user states a price limit"),
+  max_minutes: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(100000)
+    .optional()
+    .describe("Omit unless a delivery time was specified"),
+  spicy: z.boolean().optional(),
+  ambiguous: z.boolean(),
+  comparison: z
+    .enum([
+      "cheapest",
+      "most expensive",
+      "fastest",
+      "highest rated",
+      "mildest",
+      "spiciest",
+      "cheaper",
+      "faster",
+      "more expensive",
+      "milder",
+      "spicier",
+      "more options",
+    ])
+    .optional()
+    .describe(
+      "Only for a clear request to rank options or browse alternatives without other constraints. Omit otherwise.",
+    ),
+});
+export type SearchContext = {
+  city: string;
+  choices?: readonly string[];
+  cart: readonly string[];
+  constraints?: Readonly<{
+    budget?: number;
+    maxMinutes?: number;
+    diet?: string;
+    exclude?: readonly string[];
+    minSpice?: number;
+    maxSpice?: number;
+  }>;
+  cartTotal?: number;
+  focused?: string;
+  previousSearch?: string;
+  cuisine?: string;
+};
+export type Intent = z.infer<typeof intent>;
+export type Interpreter = (
+  text: string,
+  send: Send,
+  context?: Readonly<SearchContext>,
+) => Promise<unknown>;
+
+export type IntentName =
+  | "greeting"
+  | "help"
+  | "decline"
+  | "affirm"
+  | "search"
+  | "compare"
+  | "details"
+  | "select"
+  | "add"
+  | "edit"
+  | "clear"
+  | "cart"
+  | "review"
+  | "history"
+  | "track"
+  | "cancel"
+  | "repeat"
+  | "reset"
+  | "refine"
+  | "unsupported"
+  | "unknown";
+export type Slot<T> =
+  | { status: "missing" | "unknown" | "removed" }
+  | { status: "explicit" | "inferred"; value: T };

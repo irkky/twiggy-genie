@@ -109,6 +109,13 @@ HTTP clients can attach an `Idempotency-Key` of 1–128 characters to a cart edi
 
 ## Evaluation
 
+The [NLU report](docs/reports/NLU.md) describes the multilingual parser, its boundaries and current limitations. Run the small, read-only language evaluation from the project root with no database or running server. The second command uses the existing Groq key and consumes provider quota.
+
+```sh
+npx tsx evaluations/runner/nlu.ts
+npx tsx --env-file-if-exists=.env.local evaluations/runner/nlu.ts --live
+```
+
 The 22 December 2026 evaluation ran all 40 supplied requests against a local production build. Each case used a fresh account and the deterministic fallback. See the [evaluation report](docs/reports/EVALUATION_REPORT.md) and [individual results](evaluations/results/fallback.json).
 
 | Success | Detected constraint violations | Mean MCP calls | Mean latency | P95 | Model cost |

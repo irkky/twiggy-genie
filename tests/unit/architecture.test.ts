@@ -50,3 +50,13 @@ it("has no circular source imports", () => {
   }
   for (const file of graph.keys()) visit(file, []);
 });
+
+it("keeps NLU independent of the dialogue manager, providers and tool execution", () => {
+  for (const [file, deps] of graph) {
+    if (!file.startsWith("backend/application/nlu/")) continue;
+    for (const dep of deps)
+      expect(dep, file).toMatch(
+        /^(backend\/application\/nlu\/|shared\/(types|constants|schemas)\/)/,
+      );
+  }
+});

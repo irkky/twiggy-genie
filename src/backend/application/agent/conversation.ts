@@ -1,3 +1,4 @@
+import type { Understanding } from "../nlu/understand";
 import { score, ranking } from "./dialogue";
 import type { Food } from "../../../shared/types/food";
 import type { Cart } from "../../../shared/types/cart";
@@ -27,13 +28,8 @@ export function smallTalk(t: string, city: string) {
     return "I can find dishes, compare prices and delivery times, or repeat a past order. Try “Show me vegetarian food under ₹300”, then ask “Which is quickest?” I’ll ask before placing an order.";
 }
 
-export function ordinal(t: string) {
-  const word = t.match(/\b(first|second|third|1st|2nd|3rd)\b/)?.[1];
-  return word
-    ? ["first", "second", "third", "1st", "2nd", "3rd"].indexOf(word) % 3
-    : undefined;
-}
-
+import { ordinal } from "../nlu/dialogue";
+export { ordinal };
 export function description(d: Food, q: number) {
   const portions = q > 1 ? `${q} × ` : "";
   return `${portions}${d.name} from ${d.restaurant} for ₹${d.price * q} (about ${d.eta} min)`;
@@ -245,4 +241,40 @@ export function answerQuestion(t: string, s: State, c: Cart, named?: string) {
       ? spice
       : "It’s rated " + d.rating.toFixed(1) + "/5.")
   );
+}
+
+export function clarify(turn: Understanding, choices?: number) {
+  if (turn.validation === "unsupported")
+    return "I can help with food, your cart or an order. What would you like to do?";
+  const issue = turn.issues[0];
+  switch (issue) {
+    case "negated action":
+      return "Okay, I haven’t changed your cart or orders.";
+    case "unverified restriction":
+    case "exclusion":
+      return "I can’t verify that exclusion. Which dish or dietary restriction should I check?";
+    case "multiple dishes":
+    case "multiple choices":
+      return "Which dish would you like to start with?";
+    case "unknown budget":
+    case "budget":
+      return "What spending limit should I use?";
+    case "diet":
+    case "spice":
+    case "delivery":
+      return (
+        "I found conflicting preferences. Which " +
+        issue +
+        " requirement should I use?"
+      );
+    case "invalid amount":
+    case "quantity":
+      return "Please give a positive whole number. What amount should I use?";
+    case "serving":
+      return "I can’t verify that portion size. Which dish or menu size should I check?";
+    default:
+      return choices
+        ? "Which dish do you mean? You can use its name or position in the list."
+        : "What would you like to find? A dish, budget or delivery time will help.";
+  }
 }

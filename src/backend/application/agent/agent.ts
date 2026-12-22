@@ -1,14 +1,17 @@
-import { normalize, browseIntent, cartIntent } from "./dialogue";
+import { browseIntent } from "./dialogue";
+import { quantityChange } from "../nlu/actions";
+import { interpretMessage } from "./input";
+import type { Interpreter, Send } from "../nlu/contract";
 import { browse, distinct } from "./browse";
 import {
   smallTalk,
+  clarify,
   answerQuestion,
   cartSummary,
-  ordinal,
   suggestion,
   noMatch,
 } from "./conversation";
-import { preferences } from "./preferences";
+import { applyPreferences } from "./preferences";
 import { followUp, names, resolveEdit, editCart } from "./follow-ups";
 import type { Profile } from "../../../shared/types/profile";
 import type { Message } from "../../../shared/types/message";
@@ -17,45 +20,19 @@ import { check } from "../../domain/problem";
 import { allowed } from "../../domain/policies/dietary-policy";
 import { cartActions } from "./cart-actions";
 import type { State, MCP } from "./agent-types";
-import type {
-  Intent,
-  Send,
-  SearchContext,
-} from "../../infrastructure/ai/groq-interpreter";
 const yes =
   /^(yes|yes please|yes place it|place order|confirm|confirm order|go ahead|haan|ha|han|हाँ|kar do|pakka)[.! ]*$/i;
 const hinglish =
   /\b(bhai|dikhao|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana)\b/;
-// Only skip interpretation when the local parser understands the whole request.
-// Keep unfamiliar dish names and cuisines available to the interpreter.
-function isPreferenceSearch(text: string) {
-  if (!/\b(spicy|mild|light|vegetarian|veg|jain)\b/.test(text)) return false;
-  const remaining = text
-    .replace(
-      /\b(?:no|without|avoid) (?:peanuts?|dairy|gluten|soy|eggs?|tree nuts?)\b/g,
-      " ",
-    )
-    .replace(
-      /\b(?:order|get|me|i|am|want|find|show|suggest|recommend|please|something|anything|food|meal|dish|a|an|that|arrives?|in|within|and|spicy|mild|light|vegetarian|veg|jain)\b/g,
-      " ",
-    );
-  return /^[\s,.!?]*$/.test(remaining);
-}
-
 export async function respond(
   text: string,
   p: Profile,
   s: State,
   m: MCP,
   send: Send,
-  interpret?: (
-    text: string,
-    send: Send,
-    context?: SearchContext,
-  ) => Promise<Intent>,
+  interpret?: Interpreter,
   language?: "en" | "hi",
 ): Promise<Message> {
-  const t = normalize(text);
   if (s.city && s.city !== p.city) {
     s.options = undefined;
     s.focus = undefined;
@@ -72,13 +49,34 @@ export async function respond(
     s.qty = undefined;
   }
   s.city = p.city;
-  let mode = "Local";
+  const { turn, snapshot } = await interpretMessage(
+    text,
+    p,
+    s,
+    m,
+    send,
+    interpret,
+  );
+  const t = turn.inferred?.comparison ?? turn.canonical;
+  const mode =
+    turn.source === "hybrid"
+      ? "Groq"
+      : turn.provider === "unavailable" && interpret
+        ? "Local · provider unavailable"
+        : "Local";
   const say = (text: string, extra: Partial<Message> = {}): Message => ({
     role: "assistant",
     text,
     mode,
     ...extra,
   });
+  if (turn.validation !== "valid") {
+    s.pending = undefined;
+    s.second = false;
+    s.edit = undefined;
+    s.swap = undefined;
+    return say(clarify(turn, s.options?.length), { phase: "clarify" });
+  }
   const hi = !language && hinglish.test(t);
   const greeting = smallTalk(
     language && /^(namaste|namaskar|hello bhai)[.! ]*$/.test(t) ? "hello" : t,
@@ -87,7 +85,7 @@ export async function respond(
   const clarification = s.edit;
   s.edit = undefined;
   const { cart, preview, select, usual } = cartActions(p, s, m, hi, say);
-  if (/^(no|nope|stop|cancel|nahi|nahin|नहीं)[.! ]*$/.test(t)) {
+  if (turn.primary === "decline") {
     s.pending = undefined;
     s.focus = undefined;
     s.browse = undefined;
@@ -96,7 +94,13 @@ export async function respond(
     s.swap = undefined;
     return say("Okay, I haven’t placed anything. Your cart is unchanged.");
   }
-  if (yes.test(t) && s.pending) {
+  // Only the unmodified message can authorize a pending order.
+  const approved =
+    yes.test(text.trim()) ||
+    /^(हाँ|हां|जी हाँ|जी हां|हाँ,? ऑर्डर कर दो|ऑर्डर पक्का करो)[।.! ]*$/.test(
+      text.trim(),
+    );
+  if (approved && s.pending) {
     const r = await m.call("place_order", {
       confirmation_id: s.pending,
       accept_budget: true,
@@ -144,9 +148,7 @@ export async function respond(
         ? "Open Orders to check whether cancellation is still available. I haven’t cancelled anything."
         : "Use Clear cart to remove your items. I’ve left your cart as it is.",
     );
-  if (
-    /track|status|where is|kaha|cancel (my |the )?order|order cancel/.test(t)
-  ) {
+  if (turn.primary === "track" || turn.primary === "cancel") {
     const o = (await m.call("get_order_history")).orders[0];
     if (!o) return say("You have no orders to track yet.");
     const cancel =
@@ -172,13 +174,9 @@ export async function respond(
     Object.keys(s).forEach((k) => delete s[k as keyof State]);
     return say("Your cart is empty.");
   }
-  const intent = cartIntent(t);
-  const c = await cart();
-  const index = ordinal(t);
-  const named = t
-    .split(" from ")[0]
-    .replace(/biryanis/g, "biryani")
-    .match(names)?.[1];
+  const { cart: intent, index } = turn;
+  const c = snapshot ?? (await cart());
+  const named = turn.entities.dish;
   const plan = browseIntent(t, s, c, named);
   if (intent === "history") {
     const last = (await m.call("get_order_history")).orders[0];
@@ -228,7 +226,19 @@ export async function respond(
       "I’ve reset the search and kept your dietary restrictions and cart. What would you like to find?",
     );
   }
-  if (yes.test(t) && s.topic === "cart") return preview();
+  if (
+    (turn.limits.removeBudget || turn.limits.removeTime) &&
+    !turn.entities.dish &&
+    !turn.entities.cuisine &&
+    !turn.restaurant
+  ) {
+    applyPreferences(turn.limits, s);
+    s.browse = undefined;
+    return say(
+      "I’ve cleared that search limit. Your saved preferences still apply. What should I look for?",
+    );
+  }
+  if (approved && s.topic === "cart") return preview();
   const pick = index != null;
   const nextFilter =
     (s.browse ||
@@ -241,7 +251,7 @@ export async function respond(
     plan.browse ||
     (nextFilter && !/\b(order|add|replace|remove|swap)\b/.test(t))
   ) {
-    const result = await browse(t, plan, s, c, p, m, named);
+    const result = await browse(t, plan, s, c, p, m, named, turn.limits);
     return say(result.text, result);
   }
   const aboutCart =
@@ -305,12 +315,7 @@ export async function respond(
     );
   }
   const previous = s.filters;
-  const budgetReply =
-    s.options?.length === 0 && previous && /^\d{2,5}$/.test(t);
-  const { description, max, mins } = preferences(
-    budgetReply ? "up to " + t : t,
-    s,
-  );
+  const { description, max, mins } = applyPreferences(turn.limits, s);
   if (/\b(don.t|do not|never|mat karo|cancel)\b/.test(t))
     return say("Okay, I’ve left your cart unchanged.");
   const focused = s.options?.find((d) => d.id === s.focus);
@@ -341,13 +346,13 @@ export async function respond(
     return select(focused, s.qty ?? 1);
   const resume = resolveEdit(clarification, c, t, named, index);
   const request = resume && clarification ? clarification.request : description;
-  const action = followUp(request);
+  const action = resume ? followUp(request) : quantityChange(turn.action);
   const { quantity, edit } = action;
   if (quantity != null && (quantity < 1 || quantity > 99))
     return say("Please choose a quantity between 1 and 99.", {
       phase: "clarify",
     });
-  if (/\busual\b|same as last|reorder|repeat (?:my |the )?last order/.test(t)) {
+  if (turn.primary === "repeat") {
     return usual(
       c,
       /\b(order|add|get me|reorder|repeat|same as last|i.ll have)\b/.test(t) &&
@@ -357,6 +362,7 @@ export async function respond(
   }
   if (
     named &&
+    !turn.entities.serving &&
     !edit &&
     !pick &&
     s.options?.length &&
@@ -392,7 +398,7 @@ export async function respond(
     s.options?.length &&
     !action.swap &&
     !/remove|hata/.test(t) &&
-    (pick || yes.test(t) || /^(add|order) (it|that|this)\b/.test(t))
+    (pick || approved || /^(add|order) (it|that|this)\b/.test(t))
   ) {
     const n = index ?? 0;
     if (!pick && s.options.length > 1)
@@ -412,7 +418,7 @@ export async function respond(
       });
     return select(d, quantity ?? s.qty ?? 1);
   }
-  if (yes.test(t))
+  if (approved)
     return c.items.length
       ? preview()
       : say("What would you like to add first?", { phase: "clarify" });
@@ -459,63 +465,18 @@ export async function respond(
       !/from |dessert|sweet|chinese|indian|street food|seafood|healthy/.test(
         t,
       ) &&
-      (max ||
+      (turn.limits.removeTime ||
+        turn.limits.removeBudget ||
+        max ||
         mins ||
         /\b(no|without|avoid|only|within|mild|spicy|vegetarian|jain)\b/.test(
           t,
         )) &&
       !/\b(order|add|get me|suggest|recommend|show)\b/.test(t);
-    let ai: Intent | undefined;
-    if (
-      interpret &&
-      !refine &&
-      !isPreferenceSearch(description) &&
-      !/^(mild|light|spicy|veg|vegetarian|jain)[.! ]*$/.test(t)
-    ) {
-      try {
-        ai = await interpret(text, send, {
-          city: p.city,
-          choices: s.options?.map((x) => x.name),
-          cart: c.items.map((x) => x.name),
-          focused: focused?.name,
-          previousSearch: previous?.query,
-          cuisine: previous?.cuisine,
-        });
-        mode = "Groq";
-      } catch {
-        mode = "Local · provider unavailable";
-      }
-    }
-    if (
-      ai?.comparison &&
-      !ai.ambiguous &&
-      !named &&
-      !quantity &&
-      !max &&
-      !mins &&
-      !/\b(order|add|swap|replace|remove|cancel|confirm|clear|allerg\w*|avoid|without|no)\b/.test(
-        t,
-      )
-    ) {
-      s.filters = previous;
-      const interpreted = ai.comparison;
-      const inferred = browseIntent(interpreted, s, c);
-      if (inferred.browse) {
-        const result = await browse(interpreted, inferred, s, c, p, m);
-        return say(result.text, result);
-      }
-      const reply = answerQuestion(interpreted, s, c);
-      if (reply) return say(reply);
-    }
-    const specific = t.match(/\bfrom (.+?)(?:,|$)/)?.[1];
-    const cuisine = t.match(
-      /south indian|north indian|chinese|street food|healthy|seafood/,
-    )?.[0];
-    const dessert = !specific && /dessert|sweet/.test(t);
-    // An ambiguous interpretation must not silently replace a valid search.
-    if (ai?.ambiguous) ai = undefined;
-    if (s.cap == null && ai?.max_total) s.cap = ai.max_total;
-    q = quantity || (refine ? s.qty : ai?.quantity) || 1;
+    const { restaurant: specific, cuisine } = turn.entities;
+    const dessert = !specific && !!cuisine && /dessert|sweet/.test(cuisine);
+    const ai = turn.inferred;
+    q = quantity ?? (refine ? s.qty : undefined) ?? 1;
     f = {
       ...f,
       query:
@@ -526,9 +487,6 @@ export async function respond(
       cuisine: dessert
         ? "Desserts"
         : cuisine || (refine ? previous.cuisine : ai?.cuisine) || undefined,
-      max_eta: f.max_eta ?? (ai?.max_minutes || undefined),
-      min_spice:
-        f.min_spice ?? (ai?.spicy && f.max_spice == null ? 4 : undefined),
     };
     if (
       (!refine &&
@@ -541,12 +499,8 @@ export async function respond(
         !/spicy|mild|vegetarian|\bveg\b|light|jain|dinner|lunch|breakfast|snack|recommend|suggest|veg |bhook|teekha|tikha/.test(
           t,
         ) &&
-        (!ai ||
-          (!ai.query &&
-            !ai.cuisine &&
-            !ai.spicy &&
-            !ai.max_minutes &&
-            !ai.max_total))) ||
+        !ai?.query &&
+        !ai?.cuisine) ||
       /^(something nice|surprise me|hello|hi|hey)$/.test(t)
     ) {
       s.filters = { ...previous, ...s.filters };
@@ -577,7 +531,7 @@ export async function respond(
   const { dishes } = await m.call("search_restaurants", {
     ...f,
     max_price: Math.floor(room / q),
-    limit: 60,
+    limit: turn.entities.serving ? 500 : 60,
   });
   const dishTerm = s.swap
     ? f.query
@@ -590,7 +544,10 @@ export async function respond(
   s.options = distinct(
     dishes.filter(
       (x) =>
-        x.id !== s.swap && (!exact || x.name.toLowerCase().includes(exact)),
+        x.id !== s.swap &&
+        (!exact || x.name.toLowerCase().includes(exact)) &&
+        (!turn.entities.serving ||
+          x.name.toLowerCase().endsWith("(" + turn.entities.serving + ")")),
     ),
   );
   if (!s.options.length) {
@@ -622,7 +579,10 @@ export async function respond(
   const top = s.options[0];
   check(allowed(top, p), "This choice conflicts with your profile.");
   if (
-    (action.swap || /\border\b|get me|hata|^add |kar do/.test(t)) &&
+    (action.swap ||
+      (turn.primary === "add" &&
+        (!turn.inferred?.query || !!named) &&
+        /\border\b|get me|hata|^add |kar do/.test(t))) &&
     !/show|suggest|dikhao/.test(t)
   )
     return select(top, q);

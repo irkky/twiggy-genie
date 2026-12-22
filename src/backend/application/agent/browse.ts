@@ -6,7 +6,8 @@ import type { MCP, State } from "./agent-types";
 import { type browseIntent, score } from "./dialogue";
 import { description, ordinal } from "./conversation";
 import { names } from "./follow-ups";
-import { preferences } from "./preferences";
+import type { Constraints } from "../nlu/constraints";
+import { applyPreferences } from "./preferences";
 
 function family(x: Food) {
   return (
@@ -36,17 +37,15 @@ export async function browse(
   c: Cart,
   p: Profile,
   m: MCP,
-  named?: string,
+  named: string | undefined,
+  limits: Constraints,
 ): Promise<Omit<Message, "role">> {
   const { source, rank, fresh, more } = plan;
   // A new browse turn must never inherit a pending replacement action.
   s.swap = undefined;
   const previous = s.filters;
   const next: State = { filters: s.filters, cap: s.cap };
-  const nextPreferences = preferences(
-    t.replace(/\b(?:least|most|less|more) spicy\b/g, ""),
-    next,
-  );
+  const nextPreferences = applyPreferences(limits, next);
   const f: Filters = { ...next.filters };
   if (rank?.field === "spice_level" && rank.relative) {
     if (rank.direction === 1) f.min_spice = undefined;
