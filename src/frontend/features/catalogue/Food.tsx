@@ -9,26 +9,38 @@ import { Storefront } from "@phosphor-icons/react/dist/csr/Storefront";
 import { motion } from "motion/react";
 import type { Food } from "@/shared/types/food";
 import type { Cart } from "@/shared/types/cart";
-import { base, photo } from "@/frontend/utils/food-images";
+import { base, photo, photoCredit } from "@/frontend/utils/food-images";
 import { price } from "@/frontend/utils/currency";
 import { go, set, useUI } from "@/frontend/store/ui-store";
 import { Button } from "@/frontend/components/ui/Button";
 import { useShop } from "@/frontend/hooks/useShop";
-export function Photo({ d }: { d: Food }) {
+export function Photo({
+  d,
+  thumbnail = false,
+}: {
+  d: Food;
+  thumbnail?: boolean;
+}) {
+  const [failed, setFailed] = useState<string>();
   const src = photo(d);
   return (
     <div className="photo">
-      {src ? (
+      {src && failed !== src ? (
         <Image
           fill
-          sizes="(max-width: 640px) 60vw, 320px"
-          alt={base(d)}
+          sizes={
+            thumbnail
+              ? "52px"
+              : "(max-width: 600px) 55vw, (max-width: 970px) 40vw, 380px"
+          }
+          onError={() => setFailed(src)}
+          alt=""
           src={src}
         />
       ) : (
-        <div className="noPhoto">
-          <Storefront size={33} />
-          {d.cuisine}
+        <div className="noPhoto" aria-hidden="true">
+          <Storefront size={thumbnail ? 22 : 33} />
+          {!thumbnail && d.cuisine}
         </div>
       )}
     </div>
@@ -98,6 +110,7 @@ export function Grid({ foods, cart }: { foods: Food[]; cart?: Cart }) {
 export function Detail({ d, cart }: { d: Food; cart?: Cart }) {
   const { add, busy, update } = useShop();
   const [q, qty] = useState(1);
+  const credit = photoCredit(d);
   const sw = useUI((s) => s.sheet) === "Switch restaurant";
   return (
     <div className="stack">
@@ -116,6 +129,27 @@ export function Detail({ d, cart }: { d: Food; cart?: Cart }) {
       <small>
         Catalogue information only. Kitchen cross-contact is unknown.
       </small>
+      {credit && (
+        <small className="photoCredit">
+          Photo by{" "}
+          <a href={credit.source} target="_blank" rel="noopener noreferrer">
+            {credit.photographer}
+          </a>
+          {credit.license && (
+            <>
+              {" "}
+              ·{" "}
+              <a
+                href={credit.license}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                CC BY-SA 4.0
+              </a>
+            </>
+          )}
+        </small>
+      )}
       {sw ? (
         <>
           <p>

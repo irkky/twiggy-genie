@@ -35,3 +35,39 @@ test("Open the playground, call MCP, browse and navigate back", async ({
   await page.locator(".hero").click();
   await page.screenshot({ path: ".local/mobile-preview.png" });
 });
+
+test("Kadai Paneer uses the reviewed photo", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".dish").first().waitFor();
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  const search = page.getByPlaceholder("Search for dishes or restaurants");
+  await search.fill("Kadai Paneer");
+  const dish = page
+    .locator(".dish")
+    .filter({ hasText: "Kadai Paneer" })
+    .first();
+  const img = dish.locator("img");
+  await expect(img).toHaveAttribute("src", /12737816\.jpg/);
+  await expect
+    .poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBeGreaterThan(0);
+  await dish.click();
+  await expect(page.getByRole("dialog").locator(".photoCredit a")).toHaveText(
+    "dhiraj jain",
+  );
+  await page.keyboard.press("Escape");
+});
+test("a failed image leaves the dish usable", async ({ page }) => {
+  await page.route("**/*", (route) =>
+    route.request().resourceType() === "image"
+      ? route.abort()
+      : route.continue(),
+  );
+  await page.goto("/");
+  await page.locator(".dish").first().waitFor();
+  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await page.getByPlaceholder("Search for dishes or restaurants").fill("D0001");
+  await expect(page.locator(".dish .noPhoto")).toBeVisible();
+  await page.locator(".dish").click();
+  await expect(page.getByRole("dialog")).toContainText("Mysore Masala Dosa");
+});

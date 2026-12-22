@@ -10,14 +10,14 @@
     "photographer": "prasanth silpy"
   },
   "Kadai Paneer": {
-    "id": "28674560",
-    "source": "https://www.pexels.com/photo/indian-paneer-cashew-curry-in-rich-gravy-28674560/",
-    "photographer": "Kunal Lakhotia"
+    "id": "12737816",
+    "source": "https://www.pexels.com/photo/delicious-spicy-meal-12737816/",
+    "photographer": "dhiraj jain"
   },
   "Paneer Butter Masala": {
-    "id": "12737799",
-    "source": "https://www.pexels.com/photo/close-up-of-a-creamy-indian-dish-in-a-bowl-12737799/",
-    "photographer": "dhiraj jain"
+    "id": "11115801",
+    "source": "https://www.pexels.com/photo/soup-with-paneer-11115801/",
+    "photographer": "Harish .P"
   },
   "Hyderabadi Chicken Biryani": {
     "id": "28674660",
@@ -40,9 +40,9 @@
     "photographer": "Michael Takahashi"
   },
   "Chole Bhature": {
-    "id": "31306976",
-    "source": "https://www.pexels.com/photo/traditional-indian-breakfast-with-chole-and-bhature-31306976/",
-    "photographer": "Yogendra Singh"
+    "id": "36388454",
+    "source": "https://www.pexels.com/photo/traditional-indian-plate-with-puri-and-chole-36388454/",
+    "photographer": "Muhammad Khawar Nazir"
   },
   "Idli Sambar": {
     "id": "31199041",
@@ -70,9 +70,9 @@
     "photographer": "Dushmantha Deshapriya"
   },
   "Chocolate Brownie": {
-    "id": "13215205",
-    "source": "https://www.pexels.com/photo/chocolate-brownie-13215205/",
-    "photographer": "Razane Adra"
+    "id": "25639472",
+    "source": "https://www.pexels.com/photo/a-slice-of-a-chocolate-brownie-on-a-plate-25639472/",
+    "photographer": "Oğuzhan Karataş"
   },
   "Quinoa Salad": {
     "id": "9893127",
@@ -85,9 +85,9 @@
     "photographer": "Cristian Mihaila"
   },
   "Fish Fry": {
-    "id": "37316378",
-    "source": "https://www.pexels.com/photo/traditional-indian-fish-fry-in-iron-kadhai-37316378/",
-    "photographer": "Krishnendu Biswas"
+    "id": "35267272",
+    "source": "https://www.pexels.com/photo/crispy-fried-fish-on-elegant-black-platter-35267272/",
+    "photographer": "Milton Das"
   },
   "Bhel Puri": {
     "id": "35213277",
@@ -105,9 +105,9 @@
     "photographer": "Viridiana Rivera"
   },
   "Vada Pav": {
-    "id": "15017417",
-    "source": "https://www.pexels.com/photo/vada-pav-15017417/",
-    "photographer": "Dhally Romy"
+    "id": "34682732",
+    "source": "https://www.pexels.com/photo/delicious-indian-snack-vada-pav-with-spicy-chili-34682732/",
+    "photographer": "Rahul Sonawane"
   },
   "Chicken Kathi Roll": {
     "id": "29173104",
@@ -145,9 +145,9 @@
     "photographer": "Thomas Nahar"
   },
   "Veg Dum Biryani": {
-    "id": "37059699",
-    "source": "https://www.pexels.com/photo/vibrant-vegetable-biryani-display-in-manila-37059699/",
-    "photographer": "Jonathan Alvarado ii"
+    "id": "7593230",
+    "source": "https://www.pexels.com/photo/chilies-and-a-bowl-of-vegetable-biryani-7593230/",
+    "photographer": "Ahmad No More"
   },
   "Egg Biryani": {
     "id": "35071825",
@@ -213,5 +213,41 @@
     "id": "33731582",
     "source": "https://www.pexels.com/photo/fruit-filled-dessert-in-white-bowl-held-by-hands-33731582/",
     "photographer": "Eden FC"
+  },
+  "Chole Bhature (Combo)": {
+    "id": "11818239",
+    "source": "https://www.pexels.com/photo/food-streetfood-11818239/",
+    "photographer": "Yash Acharya"
+  },
+  "Chocolate Brownie (Combo)": {
+    "id": "3259585",
+    "source": "https://www.pexels.com/photo/close-up-photography-chocolate-brownies-3259585/",
+    "photographer": "Tree of Life Seeds"
+  },
+  "Vada Pav (Combo)": {
+    "id": "41765782",
+    "source": "https://www.pexels.com/photo/delicious-indian-vada-pav-with-pakoras-41765782/",
+    "photographer": "Jayant Product Photography"
+  },
+  "Veg Dum Biryani (Large)": {
+    "id": "35041655",
+    "source": "https://www.pexels.com/photo/vegetable-biryani-in-pressure-cooker-with-colorful-sides-35041655/",
+    "photographer": "Milton Das"
+  },
+  "Paneer Biryani": {
+    "id": "9609859",
+    "source": "https://www.pexels.com/photo/rice-with-meat-and-bowls-with-sauces-9609859/",
+    "photographer": "Prabal Pratap Singh"
+  },
+  "Rava Upma": {
+    "id": "20408458",
+    "source": "https://www.pexels.com/photo/indian-round-dish-with-spices-and-sauces-on-the-side-20408458/",
+    "photographer": "Jack Baghel"
+  },
+  "Dabeli": {
+    "id": "kutchi-dabeli",
+    "source": "https://commons.wikimedia.org/wiki/File:Kutchi_Dabeli.jpg",
+    "photographer": "Sushant savla",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0/"
   }
 }

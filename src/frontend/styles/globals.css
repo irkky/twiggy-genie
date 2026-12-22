@@ -399,6 +399,13 @@ input::placeholder {
 .dish:hover img {
   transform: scale(1.045);
 }
+.photoCredit {
+  color: var(--tone);
+}
+.photoCredit a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .noPhoto {
   height: 100%;
   display: grid;

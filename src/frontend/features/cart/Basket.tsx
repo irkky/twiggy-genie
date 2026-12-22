@@ -33,7 +33,7 @@ export function Basket({ cart }: { cart?: Cart }) {
           <ul className="cartLines" aria-label="Cart items">
             {cart.items.map((d) => (
               <li className="cartItem" key={d.id + d.member}>
-                <Photo d={d} />
+                <Photo d={d} thumbnail />
                 <div className="cartDetails">
                   <strong>{d.name}</strong>
                   <small>{cart.group ? d.by : d.restaurant}</small>
