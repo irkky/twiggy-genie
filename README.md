@@ -109,6 +109,14 @@ HTTP clients can attach an `Idempotency-Key` of 1–128 characters to a cart edi
 
 ## Evaluation
 
+The [dialogue state report](docs/reports/DST.md) covers multi-turn goals, corrections, checkout safety and concurrency. The fixture runner uses a simulated tool client. Its optional live mode sends synthetic requests to Groq. The restart check needs a running local production server and PostgreSQL. Restart only the app when the test prompts you.
+
+```sh
+npx tsx evaluations/runner/dialogue.ts
+npx tsx --env-file-if-exists=.env.local evaluations/runner/dialogue.ts --live
+npx tsx tests/integration/dialogue-restart.ts
+```
+
 The [entity recognition and catalogue resolution report](docs/reports/ENTITIES.md) separates language quality, catalogue ranking and safety checks. Run these from the project root without a database. The second command uses Groq quota.
 
 ```sh

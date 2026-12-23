@@ -349,7 +349,86 @@ async function testConversation() {
     "Multi-turn chat, quantity edits, replacements and fresh confirmation passed.",
   );
 }
+async function testDialoguePersistence() {
+  async function user() {
+    const r = await fetch(root + "/api/eval/token", {
+      method: "POST",
+      body: JSON.stringify({ city: "Bengaluru", diet: "veg", budget: 1000 }),
+    });
+    assert.equal(r.status, 200);
+    return (await r.json()).token as string;
+  }
+  const token = await user(),
+    other = await user();
+  const headers = (t: string) => ({
+    Authorization: "Bearer " + t,
+    "Content-Type": "application/json",
+  });
+  let cid: string | undefined;
+  async function turn(
+    text: string,
+    expectedRevision: number,
+    requestId = crypto.randomUUID(),
+    t = token,
+  ) {
+    const r = await fetch(root + "/api/chat", {
+      method: "POST",
+      headers: headers(t),
+      body: JSON.stringify({
+        text,
+        cid,
+        expectedRevision,
+        requestId,
+        fallback: true,
+      }),
+    });
+    const events = (await r.text())
+      .trim()
+      .split("\n")
+      .map((x) => JSON.parse(x));
+    cid ??= events.find((x) => x.cid)?.cid;
+    return {
+      msg: events.find((x) => x.message)?.message as Message | undefined,
+      error: events.some((x) => x.error),
+    };
+  }
+  const first = await turn("find dosa under 500", 0);
+  assert(cid && first.msg?.foods?.length);
+  const ids = first.msg.foods.map((d) => d.id);
+  const parallel = await Promise.all([
+    turn("show my cart", 1),
+    turn("show my cart", 1),
+  ]);
+  assert.equal(parallel.filter((x) => x.msg?.revision === 2).length, 1);
+  assert.equal(parallel.filter((x) => x.error).length, 1);
+  const restored = await turn("resume my search", 2);
+  assert.deepEqual(
+    restored.msg?.foods?.map((d) => d.id),
+    ids,
+  );
+  const history = async (t: string) =>
+    (
+      await fetch(root + "/api/conversations/" + cid, { headers: headers(t) })
+    ).json();
+  assert.deepEqual(await history(other), []);
+  assert((await turn("clear cart", 3, crypto.randomUUID(), other)).error);
+  const key = crypto.randomUUID();
+  const choice = await turn("the second one", 3, key);
+  assert.equal(choice.msg?.preview?.items[0].id, ids[1]);
+  assert((await turn("the second one", 4, key)).error);
+  assert.equal((await history(token)).length, 8);
+  const call = await connectMcp(token);
+  assert.equal((await call("view_cart")).cart.items[0].quantity, 1);
+  await call("clear_cart");
+  const stale = await turn("yes", 4);
+  assert(!stale.msg?.order && stale.msg?.phase === "blocked");
+  assert.equal((await call("get_order_history")).orders.length, 0);
+  console.log(
+    "Dialogue persistence, ownership, 1 stale revision, 1 duplicate and changed-cart confirmation rejection passed.",
+  );
+}
 async function main() {
+  await testDialoguePersistence();
   await testResolution();
   await testCompound();
   await testConversation();

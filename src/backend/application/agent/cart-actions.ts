@@ -38,6 +38,12 @@ export function cartActions(
     const v = await m.call("preview_order");
     check(c.version === v.cart.version, "The cart changed. Preview it again.");
     s.pending = v.confirmation_id;
+    if (v.expires_at)
+      s.approval = {
+        version: v.cart.version,
+        until: Date.parse(v.expires_at),
+        revision: (s.tracking?.revision ?? 0) + 1,
+      };
     s.second = false;
     s.focus = undefined;
     s.browse = undefined;
@@ -75,6 +81,20 @@ export function cartActions(
     );
   };
   const select = async (d: Food, q: number) => {
+    if (s.display && s.options?.some((x) => x.id === d.id)) {
+      const fresh = (
+        await m.call("get_menu", { restaurant_id: d.restaurant_id })
+      ).dishes.find((x) => x.id === d.id);
+      if (!fresh?.open || fresh.price !== d.price || !fits(fresh, s, p)) {
+        s.options = undefined;
+        s.focus = undefined;
+        return say(
+          "That choice has changed. Please request fresh options before adding it.",
+          { phase: "clarify" },
+        );
+      }
+      d = fresh;
+    }
     if (!fits(d, s, p))
       return say(
         "That dish doesn’t meet your current preferences or delivery time. Would you like other options?",

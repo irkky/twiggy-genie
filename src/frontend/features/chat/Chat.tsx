@@ -113,6 +113,8 @@ export function Chat({
         body: JSON.stringify({
           text: prompt,
           cid: thread,
+          requestId: crypto.randomUUID?.(),
+          expectedRevision: thread ? messages.at(-1)?.revision : undefined,
           language: hi ? "hi" : "en",
         }),
       });

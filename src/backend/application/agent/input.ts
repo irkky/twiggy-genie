@@ -27,6 +27,9 @@ export async function interpretMessage(
     parsed,
     {
       city: p.city,
+      goal: s.tracking?.goal,
+      servings: s.servings,
+      unitCap: s.unitCap,
       pending: !!s.pending,
       topic: s.topic,
       editing: !!s.edit,

@@ -1,0 +1,122 @@
+import type { MCP, State } from "./agent-types";
+import { expire, type Outcome } from "./state";
+import { planTurn, transition } from "./transition";
+import { interpretMessage } from "./input";
+import { changeRequest } from "../nlu/changes";
+import type { Interpreter, Send } from "../nlu/contract";
+import type { Profile } from "../../../shared/types/profile";
+import type { Message } from "../../../shared/types/message";
+import type { Tool } from "../../../shared/contracts/mcp-tools";
+import { Problem } from "../../domain/problem";
+
+export async function prepareTurn(
+  text: string,
+  p: Profile,
+  state: State,
+  m: MCP,
+  send: Send,
+  interpret?: Interpreter,
+  now = Date.now(),
+) {
+  const previous = expire(state, p.city, now);
+  const command = changeRequest(text, {
+    ...previous,
+    query: previous.filters?.query,
+    cart: previous.topic === "cart",
+  });
+  const input = await interpretMessage(
+    command?.query ?? text,
+    p,
+    previous,
+    m,
+    send,
+    command ? undefined : interpret,
+  );
+  const plan = planTurn(previous, input.turn, now, command?.kind);
+  if (command?.kind === "quantity" && command.quantity) {
+    plan.goal = previous.tracking?.goal;
+    plan.draft.qty = command.quantity;
+    plan.slots = previous.tracking?.slots.map((x) =>
+      x.kind === "quantity" ? { ...x, value: command.quantity! } : x,
+    );
+    plan.reply = {
+      role: "assistant",
+      text:
+        "I’ll use " + command.quantity + " portions. Which dish should I add?",
+      phase: "clarify",
+      foods: previous.options,
+    };
+  }
+  if (command?.kind === "quantity" && command.prior) {
+    const cart = (await m.call("view_cart")).cart;
+    const owned = cart.items.filter((x) => x.mine);
+    if (owned.length !== 1 || owned[0].quantity !== command.prior) {
+      plan.operation = "clarify";
+      plan.reply = {
+        role: "assistant",
+        text: "Which cart line should I change? Please check its current quantity.",
+        phase: "clarify",
+      };
+    } else input.snapshot = cart;
+  }
+  return { previous, plan, ...input, preparedAt: now };
+}
+export type Prepared = Awaited<ReturnType<typeof prepareTurn>>;
+
+export async function runTurn(
+  state: State,
+  prepared: Prepared,
+  m: MCP,
+  execute: (draft: State, tools: MCP) => Promise<Message>,
+  now = Date.now(),
+) {
+  const { previous, plan, turn } = prepared;
+  const events: Outcome[] = [];
+  const observed: MCP = {
+    call: async <T extends Tool>(
+      tool: T,
+      args: Record<string, unknown> = {},
+    ) => {
+      const target =
+        typeof args.dish_id === "string" ? args.dish_id : undefined;
+      try {
+        const result = await m.call(tool, args);
+        events.push({
+          tool,
+          status:
+            "requires_second_confirmation" in result &&
+            result.requires_second_confirmation
+              ? "challenge"
+              : "ok",
+          target,
+        });
+        return result;
+      } catch (e) {
+        events.push({ tool, status: "failed", target });
+        throw e;
+      }
+    },
+  };
+  let msg: Message;
+  try {
+    if (
+      (previous.approval && previous.approval.until <= now) ||
+      (previous.display && previous.display.until <= now && turn.reference)
+    ) {
+      plan.operation = "clarify";
+      plan.draft = expire(previous, previous.city!, now);
+      msg = {
+        role: "assistant",
+        phase: "clarify",
+        text: "That context expired. Please review your cart or request fresh choices.",
+      };
+    } else msg = plan.reply ?? (await execute(plan.draft, observed));
+  } catch (e) {
+    if (!(e instanceof Problem)) throw e;
+    msg = { role: "assistant", phase: "blocked", text: e.message };
+  }
+  const next = transition(previous, turn, plan, msg, events, now);
+  for (const k of Object.keys(state) as (keyof State)[]) delete state[k];
+  Object.assign(state, next);
+  return msg;
+}

@@ -13,7 +13,23 @@ const status: Record<string, string> = {
 };
 export function hindiReply(msg: Message, s: State, request: string) {
   const { text, phase, preview: c, order, foods } = msg;
-  if (phase === "sequence") return text;
+  if (phase === "sequence" || phase === "partial") return text;
+  if (phase === "resume")
+    return foods?.length
+      ? "ये आपके पहले वाले विकल्प हैं। कौन सा पसंद है?"
+      : "पिछली खोज की शर्तें वापस लागू हैं। क्या ढूँढूँ?";
+  if (text.includes("removed the spice"))
+    return "तीखेपन की पसंद हटा दी है। बाकी शर्तें वही हैं।";
+  if (text.includes("plan for ") && s.servings)
+    return s.servings + " लोगों के लिए कितनी प्लेट चाहिए?";
+  if (text.includes("no recent search"))
+    return "कोई हाल की खोज नहीं मिली। क्या ढूँढूँ?";
+  if (text.includes("conflicts with your"))
+    return "यह आपकी खाने की शर्तों से मेल नहीं खाता। क्या कोई और विकल्प ढूँढूँ?";
+  if (text.includes("cleared that search limit"))
+    return "खोज की सीमा हटा दी है। बाकी पसंद लागू हैं।";
+  if (text.includes("choice has changed"))
+    return "यह विकल्प बदल गया है। कृपया नए विकल्प माँगें।";
   if (phase === "capability")
     return "कार्ट में सामान बदल सकते हैं। ऑर्डर रद्द करने का विकल्प ऑर्डर पेज पर देखें। मैंने कुछ नहीं बदला।";
   if (phase === "blocked")

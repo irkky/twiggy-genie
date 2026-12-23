@@ -72,6 +72,9 @@ export type SearchContext = {
   }>;
   cartTotal?: number;
   focused?: string;
+  goal?: string;
+  servings?: number;
+  unitCap?: number;
   previousSearch?: string;
   cuisine?: string;
 };

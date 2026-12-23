@@ -6,7 +6,11 @@ import { config } from "../../config/environment";
 import { report } from "../../logging/logger";
 import { check, Problem } from "../../domain/problem";
 import type { Message } from "../../../shared/types/message";
-import { respond } from "./agent";
+import { executePrepared } from "./agent";
+import { prepareTurn } from "./turn";
+import { loadState, persistable } from "./state";
+import { hash } from "../../infrastructure/security/digest";
+
 import type { Send } from "../nlu/contract";
 import { interpret } from "../../infrastructure/ai/groq-interpreter";
 // Do not hold a commerce pool connection while waiting for agent tool calls.
@@ -17,7 +21,14 @@ const chatLocks = new Pool({
 });
 export function chatStream(
   uid: string,
-  b: { text: string; cid?: string; fallback?: boolean; language?: "en" | "hi" },
+  b: {
+    requestId?: string;
+    expectedRevision?: number;
+    text: string;
+    cid?: string;
+    fallback?: boolean;
+    language?: "en" | "hi";
+  },
 ) {
   const enc = new TextEncoder();
   return new Response(
@@ -37,9 +48,32 @@ export function chatStream(
           acquired = false;
         let lock: import("pg").PoolClient | undefined;
         try {
+          // Interpret a read-only snapshot without holding a row lock or a database connection.
+          const load = await pool.query(
+            "select p.data,c.state,c.id from profiles p left join conversations c on c.uid=p.uid and c.id=$2 where p.uid=$1",
+            [uid, cid ?? null],
+          );
+          const row = load.rows[0];
+          check(row && (!cid || row.id), "Conversation unavailable.");
+          const state = loadState(row.state, row.data.city, Date.now());
+          const revision = state.tracking?.revision ?? 0;
+          check(
+            b.expectedRevision == null || b.expectedRevision === revision,
+            "The conversation changed. Refresh before continuing.",
+            409,
+          );
+          const provider =
+            process.env.GROQ_API_KEY && !b.fallback ? interpret : undefined;
+          const prepared = await prepareTurn(
+            b.text,
+            row.data,
+            state,
+            m,
+            send,
+            provider,
+          );
           lock = await chatLocks.connect();
           await lock.query("BEGIN");
-
           if (!cid)
             cid = (
               await lock.query(
@@ -47,45 +81,69 @@ export function chatStream(
                 [uid, b.text.slice(0, 48)],
               )
             ).rows[0].id;
-
           const {
-            rows: [thread],
+            rows: [current],
           } = await lock.query(
-            "select state from conversations where uid=$1 and id=$2 for update",
+            "select c.state,p.data from conversations c join profiles p on c.uid=p.uid where c.uid=$1 and c.id=$2 for update of c",
             [uid, cid],
           );
-          check(thread, "Conversation unavailable.");
-          acquired = true;
-          send({ cid });
-          const {
-            rows: [user],
-          } = await pool.query("select data from profiles where uid=$1", [uid]);
-          let msg: Message;
-          try {
-            msg = await respond(
-              b.text,
-              user.data,
-              thread.state,
-              m,
-              send,
-              process.env.GROQ_API_KEY && !b.fallback ? interpret : undefined,
-              b.language,
+          check(current, "Conversation unavailable.");
+          if (
+            (current.state?.tracking?.revision ?? 0) !== revision ||
+            JSON.stringify(current.data) !== JSON.stringify(row.data)
+          )
+            throw new Problem(
+              "The conversation or profile changed. Refresh before continuing.",
+              409,
             );
-          } catch (e) {
-            if (!(e instanceof Problem)) throw e;
-            thread.state.pending = undefined;
-            msg = { role: "assistant", text: e.message, phase: "blocked" };
+          acquired = true;
+          // This reservation outlives a failed chat transaction. Never replay a possibly committed MCP write.
+          if (b.requestId) {
+            const claim = await pool.query(
+              "insert into cart_requests(uid,key,fingerprint) values($1,$2,$3) on conflict do nothing",
+              [uid, "chat:" + b.requestId, hash(JSON.stringify([cid, b.text]))],
+            );
+            check(
+              claim.rowCount,
+              "This message was already submitted. Refresh to check its result.",
+              409,
+            );
           }
-          if (b.language === "hi")
-            msg.text = hindiReply(msg, thread.state, b.text);
+          if (prepared.snapshot) {
+            const fresh = (await m.call("view_cart")).cart;
+            check(
+              fresh.version === prepared.snapshot.version,
+              "Cart changed. Refresh before continuing.",
+              409,
+            );
+            prepared.snapshot = fresh;
+          }
+          send({ cid });
+          const msg: Message = await executePrepared(
+            prepared,
+            b.text,
+            row.data,
+            state,
+            m,
+            b.language,
+            !!provider,
+          );
+          const saved = persistable(state);
+          if (row.state?.pending && row.state.pending !== saved.pending)
+            await lock.query(
+              "delete from confirmations where uid=$1 and id::text=$2",
+              [uid, row.state.pending],
+            );
+          if (b.language === "hi") msg.text = hindiReply(msg, saved, b.text);
           msg.trace = trace;
+          msg.revision = saved.tracking?.revision;
           await lock.query(
             "insert into messages(cid,body) values($1,$2),($1,$3)",
             [cid, { role: "user", text: b.text }, msg],
           );
           await lock.query(
-            "update conversations set state=$2,updated=now() where id=$1",
-            [cid, thread.state],
+            "update conversations set state=$2,updated=now() where id=$1 and uid=$3",
+            [cid, saved, uid],
           );
           await lock.query("COMMIT");
           lock.release();
@@ -97,12 +155,14 @@ export function chatStream(
           send({ message: msg });
         } catch (e) {
           await lock?.query("ROLLBACK");
-          if (acquired) report("chat.turn", e);
+          if (acquired && !(e instanceof Problem)) report("chat.turn", e);
           send({
             error:
-              b.language === "hi"
-                ? "अनुरोध पूरा नहीं हुआ। फिर से कोशिश करने से पहले कार्ट जाँचें।"
-                : "Unable to complete the request. Check your cart before retrying.",
+              e instanceof Problem && e.status === 409
+                ? e.message
+                : b.language === "hi"
+                  ? "अनुरोध पूरा नहीं हुआ। फिर से कोशिश करने से पहले कार्ट जाँचें।"
+                  : "Unable to complete the request. Check your cart before retrying.",
           });
         } finally {
           lock?.release();

@@ -38,6 +38,9 @@ function bounded(ctx: Readonly<SearchContext>): Readonly<SearchContext> {
     Object.freeze(items.slice(0, 6).map((x) => x.slice(0, 120)));
   const c = ctx.constraints;
   return Object.freeze({
+    goal: trim(ctx.goal),
+    servings: ctx.servings,
+    unitCap: ctx.unitCap,
     pending: ctx.pending,
     topic: ctx.topic,
     editing: ctx.editing,

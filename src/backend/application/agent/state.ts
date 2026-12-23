@@ -1,0 +1,199 @@
+import { z } from "zod";
+import { filters, food } from "../../../shared/schemas/catalogue";
+import { tools } from "../../../shared/contracts/mcp-tools";
+import { intentId } from "../nlu/registry";
+import { mention } from "../nlu/entity";
+
+const count = z.number().int().nonnegative();
+const rank = z.object({
+  field: z.enum(["price", "eta", "rating", "spice_level"]),
+  direction: z.union([z.literal(1), z.literal(-1)]),
+  label: z.string().max(120),
+});
+export const searchFrame = z.object({
+  filters: filters.optional(),
+  cap: count.optional(),
+  unitCap: count.optional(),
+  options: z.array(food).max(6).optional(),
+  focus: z.string().optional(),
+  browse: z
+    .object({
+      rank: rank.optional(),
+      bounds: z.array(rank.extend({ limit: z.number() })).max(8),
+      seen: z.array(z.string().max(180)).max(60),
+    })
+    .optional(),
+  qty: count.max(99).optional(),
+  servings: count.optional(),
+  occasion: z.string().max(40).optional(),
+  display: z.object({ revision: count, until: count }).optional(),
+});
+const goal = z.enum([
+  "discover",
+  "restaurants",
+  "compare",
+  "cart",
+  "checkout",
+  "track",
+  "information",
+]);
+const operation = z.enum([
+  "initialize",
+  "set",
+  "update",
+  "replace",
+  "remove",
+  "confirm",
+  "reject",
+  "suspend",
+  "resume",
+  "complete",
+  "reset",
+  "invalidate",
+  "clarify",
+]);
+const outcome = z.object({
+  tool: z.enum(
+    Object.keys(tools) as [keyof typeof tools, ...(keyof typeof tools)[]],
+  ),
+  status: z.enum(["ok", "failed", "challenge"]),
+  target: z.string().max(80).optional(),
+});
+const slot = mention
+  .pick({
+    kind: true,
+    value: true,
+    state: true,
+    source: true,
+    item: true,
+    objective: true,
+    scope: true,
+    excluded: true,
+  })
+  .extend({ status: mention.shape.resolution.shape.status });
+const tracking = z.object({
+  version: z.literal(1),
+  revision: count,
+  updated: count,
+  operation,
+  goal: goal.optional(),
+  status: z.enum(["active", "clarifying", "completed", "cancelled", "waiting"]),
+  intents: z.array(intentId).max(6),
+  progress: z.enum([
+    "requested",
+    "completed",
+    "skipped",
+    "failed",
+    "partial",
+    "cancelled",
+    "confirmed",
+  ]),
+  clarification: z.string().max(100).optional(),
+  unresolved: z.array(slot).max(12).optional(),
+  suspended: z
+    .array(
+      z.object({
+        goal,
+        until: count,
+        frame: searchFrame,
+        slots: z.array(slot).max(16),
+      }),
+    )
+    .max(2),
+  slots: z.array(slot).max(16),
+  outcomes: z.array(outcome).max(10),
+});
+export const dialogueState = searchFrame.extend({
+  topic: z.enum(["cart", "offers"]).optional(),
+  city: z.string().max(80).optional(),
+  pending: z.string().max(100).optional(),
+  second: z.boolean().optional(),
+  approval: z
+    .object({ version: count, until: count, revision: count })
+    .optional(),
+  ref: z.string().optional(),
+  swap: z.string().optional(),
+  edit: z
+    .object({
+      request: z.string().max(1500),
+      ids: z.array(z.string()).max(100),
+      version: count,
+    })
+    .optional(),
+  tracking: tracking.optional(),
+});
+export type State = z.infer<typeof dialogueState>;
+export type Tracking = z.infer<typeof tracking>;
+export type Outcome = z.infer<typeof outcome>;
+export const lifetime = 30 * 60_000,
+  freshness = 5 * 60_000;
+export function invalidate(s: State) {
+  s.pending = undefined;
+  s.second = false;
+  s.approval = undefined;
+}
+export function expire(previous: State, city: string, now: number): State {
+  const prior = previous.tracking;
+  if (
+    (previous.city && previous.city !== city) ||
+    (prior && now >= prior.updated + lifetime)
+  )
+    return {
+      city,
+      tracking: prior && {
+        ...prior,
+        operation: "invalidate",
+        goal: undefined,
+        status: "cancelled",
+        progress: "cancelled",
+        slots: [],
+        unresolved: [],
+        outcomes: [],
+        intents: [],
+        suspended: [],
+        clarification: undefined,
+      },
+    };
+  const s = structuredClone(previous);
+  s.city = city;
+  if (s.tracking)
+    s.tracking.suspended = s.tracking.suspended.filter((g) => g.until > now);
+  if (s.display && s.display.until <= now) {
+    s.options = undefined;
+    s.focus = undefined;
+    s.display = undefined;
+    s.swap = undefined;
+    s.browse = undefined;
+  }
+  if (
+    !s.pending ||
+    !s.approval ||
+    s.approval.until <= now ||
+    s.approval.revision !== prior?.revision
+  ) {
+    if (s.tracking?.status === "waiting") {
+      s.tracking.status = "cancelled";
+      s.tracking.operation = "invalidate";
+      s.tracking.progress = "cancelled";
+    }
+    invalidate(s);
+  }
+  return s;
+}
+// Legacy rows may retain search criteria, never unverifiable approvals or references.
+export function loadState(raw: unknown, city: string, now: number) {
+  const s = dialogueState.parse(raw ?? {});
+  if (!s.tracking)
+    return expire(
+      { city: s.city, filters: s.filters, cap: s.cap, unitCap: s.unitCap },
+      city,
+      now,
+    );
+  return expire(s, city, now);
+}
+export function persistable(s: State) {
+  const clean = dialogueState.parse(s);
+  if (Buffer.byteLength(JSON.stringify(clean)) > 65536)
+    throw Error("Dialogue state exceeds limit");
+  return clean;
+}

@@ -138,6 +138,8 @@ export async function handle(req: Request) {
           .object({
             text: z.string().trim().min(1).max(1500),
             cid: z.string().uuid().optional(),
+            requestId: z.uuid().optional(),
+            expectedRevision: z.number().int().nonnegative().optional(),
             fallback: z.boolean().optional(),
             language: z.enum(["en", "hi"]).optional(),
           })

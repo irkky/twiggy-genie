@@ -299,6 +299,7 @@ export async function sequence(
           skipped +
           local(". Check your cart before retrying.", "। पहले अपना कार्ट जाँचें।"),
       ].join(" "),
+      { phase: "partial" },
     );
   }
 }

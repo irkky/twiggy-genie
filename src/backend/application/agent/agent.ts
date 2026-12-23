@@ -3,7 +3,7 @@ import { sequence } from "./sequence";
 import { affirm as yes } from "../nlu/parse";
 import { browseIntent } from "./dialogue";
 import { quantityChange } from "../nlu/actions";
-import { interpretMessage } from "./input";
+import { prepareTurn, runTurn, type Prepared } from "./turn";
 import type { Interpreter, Send } from "../nlu/contract";
 import { browse, distinct } from "./browse";
 import {
@@ -34,30 +34,31 @@ export async function respond(
   interpret?: Interpreter,
   language?: "en" | "hi",
 ): Promise<Message> {
-  if (s.city && s.city !== p.city) {
-    s.options = undefined;
-    s.focus = undefined;
-    s.browse = undefined;
-    s.pending = undefined;
-    s.swap = undefined;
-    s.edit = undefined;
-    s.ref = undefined;
-    s.filters = {
-      diet: s.filters?.diet,
-      exclude_allergens: s.filters?.exclude_allergens,
-    };
-    s.topic = undefined;
-    s.qty = undefined;
-  }
-  s.city = p.city;
-  const { turn, snapshot } = await interpretMessage(
-    text,
-    p,
-    s,
-    m,
-    send,
-    interpret,
+  const prepared = await prepareTurn(text, p, s, m, send, interpret);
+  return executePrepared(prepared, text, p, s, m, language, !!interpret);
+}
+export function executePrepared(
+  prepared: Prepared,
+  text: string,
+  p: Profile,
+  state: State,
+  m: MCP,
+  language?: "en" | "hi",
+  interpret = false,
+) {
+  return runTurn(state, prepared, m, (s, tools) =>
+    dispatch(prepared, text, p, s, tools, language, interpret),
   );
+}
+async function dispatch(
+  { turn, snapshot }: Prepared,
+  text: string,
+  p: Profile,
+  s: State,
+  m: MCP,
+  language: "en" | "hi" | undefined,
+  interpret: boolean,
+): Promise<Message> {
   const t = turn.inferred?.comparison ?? turn.canonical;
   const mode =
     turn.source === "hybrid"
@@ -106,10 +107,7 @@ export async function respond(
   const { cart, preview, select, usual } = cartActions(p, s, m, hi, say);
   if (turn.primary === "decline") {
     s.pending = undefined;
-    s.focus = undefined;
-    s.browse = undefined;
     s.second = false;
-    s.options = undefined;
     s.swap = undefined;
     return say("Okay, I haven’t placed anything. Your cart is unchanged.");
   }
@@ -120,6 +118,16 @@ export async function respond(
       text.trim(),
     );
   if (approved && s.pending) {
+    if (
+      s.approval &&
+      (s.approval.until <= Date.now() ||
+        (await cart()).version !== s.approval.version)
+    ) {
+      s.pending = undefined;
+      return say("Your checkout changed or expired. Review your cart again.", {
+        phase: "blocked",
+      });
+    }
     const r = await m.call("place_order", {
       confirmation_id: s.pending,
       accept_budget: true,
@@ -272,7 +280,14 @@ export async function respond(
     !turn.entities.cuisine &&
     !turn.restaurant
   ) {
+    const previous = s.filters;
     applyPreferences(turn.limits, s);
+    s.filters = {
+      ...s.filters,
+      query: previous?.query,
+      cuisine: previous?.cuisine,
+      restaurant_id: previous?.restaurant_id,
+    };
     s.browse = undefined;
     return say(
       "I’ve cleared that search limit. Your saved preferences still apply. What should I look for?",
@@ -442,7 +457,7 @@ export async function respond(
     s.options?.length &&
     !action.swap &&
     !/remove|hata/.test(t) &&
-    (pick || approved || /^(add|order) (it|that|this)\b/.test(t))
+    (pick || /^(add|order) (it|that|this)\b/.test(t))
   ) {
     const n = index ?? 0;
     if (!pick && s.options.length > 1)
@@ -520,6 +535,8 @@ export async function respond(
       ) &&
       (turn.limits.removeTime ||
         turn.limits.removeBudget ||
+        turn.limits.mild ||
+        turn.limits.spicy ||
         max ||
         mins ||
         /\b(no|without|avoid|only|within|mild|spicy|vegetarian|jain)\b/.test(

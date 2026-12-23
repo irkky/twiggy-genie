@@ -5,6 +5,7 @@ export type Message = {
   role: "user" | "assistant";
   text: string;
   foods?: Food[];
+  revision?: number;
   trace?: string[];
   preview?: Cart;
   order?: Order;
