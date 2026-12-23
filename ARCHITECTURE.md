@@ -94,6 +94,12 @@ The composer sends an optional language code (en or hi) with each chat turn. Hin
 
 POST /api/voice accepts a raw audio body up to 2 MB. It requires an authenticated session or demo token, validates the language and audio type, and rate limits uploads. The server forwards the clip to Groq Whisper and returns text. The application does not store audio. The client uses a single stream for recording and visualization. Dictation only edits a draft and never invokes the chat or checkout endpoint.
 
+## Entity recognition and catalogue resolution
+
+Each objective carries the parser's existing slots. The turn also exposes ordered, Zod-validated mentions with objective and item indices, source evidence, scope and validation issues. The recognizer reuses the same multilingual normalization, constraint extraction and optional structured interpretation call. A recognized name or allergy describes a request, never a verified catalogue fact.
+
+The agent links displayed positions against the conversation snapshot before retrieving new choices. For named searches it obtains city-scoped records through existing MCP tools and passes bounded candidates to a pure resolver. Only a unique, reliable match can identify a named mutation target. Partial, fuzzy and model-only suggestions require user selection. The existing commerce services still enforce ownership, availability, dietary policy, cart validation and explicit checkout confirmation. See [entity recognition and resolution](docs/reports/ENTITIES.md) for matching rules and measured limitations.
+
 ## Intent classification
 
 Each NLU result includes an ordered list of objectives. The [intent report](docs/reports/INTENTS.md) covers capabilities and measurements. The classifier segments the original request, reuses the existing parser per clause and associates each objective with an immutable registry entry. Dependencies must point backwards. Ambiguous compound reads can share one Groq call. Only locally identified operations qualify for compound writes.

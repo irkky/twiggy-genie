@@ -4,6 +4,7 @@ import type { connect } from "../../interfaces/mcp/client";
 export type State = {
   filters?: Filters;
   cap?: number;
+  unitCap?: number;
   options?: Food[];
   focus?: string;
   browse?: {

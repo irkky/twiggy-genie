@@ -1,3 +1,4 @@
+import { prepare } from "./normalize";
 import { names } from "./actions";
 import { parseTurn } from "./parse";
 
@@ -52,7 +53,7 @@ export function segment(text: string, whole?: ReturnType<typeof parseTurn>) {
       continue;
     if (
       !objective &&
-      names.test(next.toLowerCase()) &&
+      names.test(prepare(next).canonical) &&
       !/then|after|before/.test(join)
     )
       continue;

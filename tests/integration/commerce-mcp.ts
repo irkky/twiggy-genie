@@ -152,6 +152,40 @@ async function conversationSession() {
     },
   };
 }
+async function testResolution() {
+  const { chat, mcp, newChat } = await conversationSession();
+  const initial = (await mcp("view_cart")).cart.version;
+  for (const text of [
+    "add masla dosa",
+    "add idli",
+    "add rasmalai from Dosa Junction 7",
+    "Add two burgers with extra cheese",
+    "order D9999",
+    "add idli without onion",
+    "add dosa from Spice Junction 13",
+  ]) {
+    const response = await chat(text);
+    assert(
+      !response.trace?.some((tool) =>
+        /add_to_cart|place_order|preview_order|replace_cart_item/.test(tool),
+      ),
+      text,
+    );
+    assert.equal((await mcp("view_cart")).cart.version, initial, text);
+    newChat();
+  }
+  const perItem = await chat("find two dosas under 300 each");
+  assert(
+    perItem.foods?.length &&
+      perItem.foods.every((d) => d.price < 300 && d.price * 2 > 300),
+    perItem.text,
+  );
+  newChat();
+  const exact = await chat("add large masala dosa from Sweet Corner 85");
+  assert.equal(exact.preview?.items[0]?.id, "D2118", exact.text);
+  assert.equal(exact.phase, "confirm");
+  assert.equal((await mcp("get_order_history")).orders.length, 0);
+}
 async function testCompound() {
   const { chat, mcp } = await conversationSession();
   const { cart } = await mcp("add_to_cart", { dish_id: "D0001" });
@@ -316,6 +350,7 @@ async function testConversation() {
   );
 }
 async function main() {
+  await testResolution();
   await testCompound();
   await testConversation();
   await testRestBoundary();

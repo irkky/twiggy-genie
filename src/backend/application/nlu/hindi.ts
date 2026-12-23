@@ -173,6 +173,7 @@ export function hindiRequest(raw: string): string {
       /(मूंगफली|मूँगफली|दूध|अंडे|ग्लूटेन|सोया) (?:के बिना|नहीं|मत डालना)/g,
       "without $1",
     )
+    .replace(/(\d+)\s*(?:रुपये|रुपए)/g, "$1 rupees")
     .replace(/तीखा नहीं/g, "mild")
     .replace(/दो (?=डोस|इडली|पराठ|समोस|बर्गर)/g, "two ")
     .replace(token, (k) => " " + words[k] + " ")

@@ -8,7 +8,11 @@ import { constraints, type Constraints } from "../nlu/constraints";
 // The dialogue manager alone merges explicit turn constraints with saved ones.
 export function applyPreferences(c: Constraints, s: State) {
   const f = s.filters ?? {};
-  if (c.removeBudget) s.cap = undefined;
+  if (c.removeBudget) {
+    s.cap = undefined;
+    s.unitCap = undefined;
+  } else if (c.amount != null && c.perItem)
+    s.unitCap = Math.max(0, c.amount - Number(c.strict));
   else if (c.amount != null) s.cap = Math.max(0, c.amount - Number(c.strict));
   s.filters = {
     diet: c.diet ?? f.diet,
@@ -28,6 +32,7 @@ export function fits(d: Food, s: State, p: Profile) {
   const { diet, exclude_allergens, max_eta, min_spice, max_spice } =
     s.filters ?? {};
   return (
+    d.price <= (s.unitCap ?? Infinity) &&
     allowed(d, p) &&
     search([d], { diet, exclude_allergens, max_eta, min_spice, max_spice }, p)
       .length === 1

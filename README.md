@@ -109,6 +109,13 @@ HTTP clients can attach an `Idempotency-Key` of 1–128 characters to a cart edi
 
 ## Evaluation
 
+The [entity recognition and catalogue resolution report](docs/reports/ENTITIES.md) separates language quality, catalogue ranking and safety checks. Run these from the project root without a database. The second command uses Groq quota.
+
+```sh
+npx tsx evaluations/runner/entities.ts
+npx tsx --env-file-if-exists=.env.local evaluations/runner/entities.ts --live
+```
+
 The [intent classification report](docs/reports/INTENTS.md) explains supported combinations, the 52-case dataset and how to interpret the results. Both commands run without an app server or database. The optional live check uses Groq quota.
 
 ```sh

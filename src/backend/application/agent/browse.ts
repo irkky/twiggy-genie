@@ -44,7 +44,7 @@ export async function browse(
   // A new browse turn must never inherit a pending replacement action.
   s.swap = undefined;
   const previous = s.filters;
-  const next: State = { filters: s.filters, cap: s.cap };
+  const next: State = { filters: s.filters, cap: s.cap, unitCap: s.unitCap };
   const nextPreferences = applyPreferences(limits, next);
   const f: Filters = { ...next.filters };
   if (rank?.field === "spice_level" && rank.relative) {
@@ -98,7 +98,7 @@ export async function browse(
       phase: "clarify",
     };
   const budget = next.cap ?? p.budget;
-  const max_price = Math.floor(budget / q);
+  const max_price = Math.min(next.unitCap ?? Infinity, Math.floor(budget / q));
   // MCP admits at most 500 results, the full city catalogue in this dataset.
   const { dishes } = await m.call("search_restaurants", {
     ...f,
@@ -126,6 +126,7 @@ export async function browse(
       s.focus = undefined;
       s.filters = f;
       s.cap = next.cap;
+      s.unitCap = next.unitCap;
       s.browse = { rank: sort, bounds, seen };
       s.topic = "offers";
     }
@@ -157,6 +158,7 @@ export async function browse(
   s.topic = "offers";
   s.filters = f;
   s.cap = next.cap;
+  s.unitCap = next.unitCap;
   s.qty = q;
   const top = options[0];
   const intro = sort

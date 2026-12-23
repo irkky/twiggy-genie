@@ -15,6 +15,7 @@ const hundreds: Record<string, number> = {
   do: 2,
   teen: 3,
   chaar: 4,
+  char: 4,
   paanch: 5,
 };
 const tens: Record<string, number> = {
@@ -46,7 +47,7 @@ export function prepare(original: string) {
   const normalized = original.normalize("NFC").trim().replace(/\s+/g, " ");
   const language = detectLanguage(normalized);
   const from = normalized.match(
-    /\bfrom\s+([^,?!]+?)(?=,|[?!]|$|\s+(?:under|within|up to|without|below|in \d+ min)\b)/i,
+    /\b(?:from|at|menu of)\s+(?!most\b|least\b|home\b|\d+ (?:am|pm)\b)([^,?!]+?)(?=,|[?!]|\.?$|\s+(?:under|within|up to|without|below|in \d+ min)\b)/i,
   );
   const restaurant = from?.[1]?.trim();
   const raw = from
@@ -55,6 +56,34 @@ export function prepare(original: string) {
   const t = normalize(
     hindiRequest(
       raw
+        .replace(/[०-९]/g, (n) => String(n.charCodeAt(0) - 2406))
+        .replace(/आध[ाे] घंट[ाे]/gu, "30 minutes")
+        .replace(/प्याज़?|प्याज/gu, "onion")
+        .replace(/लहसुन/gu, "garlic")
+        .replace(/बहुत तीख[ाी]/gu, "spicy")
+        .replace(
+          /दो (?=बड़े|बड़ी|पिज्जा|कॉफी|थाली|सलाद|रोल|बिरयानी|मसाला|वड़े|लोग)/gu,
+          "two ",
+        )
+        .replace(/बड़[ेीा]/gu, "large")
+        .replace(/लोगों? के लिए|लोग के लिए/gu, "people")
+
+        .replace(
+          /\b(?:rs\.?|inr)\s*(\d+(?:\.\d+)?)k\b/gi,
+          (_, n) => "rs " + Number(n) * 1000,
+        )
+        .replace(/₹\s*(\d+(?:\.\d+)?)k\b/gi, (_, n) => "rs " + Number(n) * 1000)
+        .replace(
+          /\b(?:option|choice|number)\s+(one|two|three)\b/gi,
+          (_, n) =>
+            ["first", "second", "third"][
+              ["one", "two", "three"].indexOf(n.toLowerCase())
+            ],
+        )
+        .replace(
+          /\b(?:option|choice|number)\s*#?([1-3])\b/gi,
+          (_, n) => ["", "first", "second", "third"][Number(n)],
+        )
         .replace(/₹\s*([\d,]+)(?=\s*(?:से कम|के अंदर|तक|में))/gu, "$1")
         .replace(/₹\s*([\d,]+)/g, "rs $1")
         .replace(/\b(?:INR|Rs\.?)\s*(?=\d)/gi, "rs ")
@@ -65,7 +94,33 @@ export function prepare(original: string) {
       /\b(?:biryani[sz]|biriyani|biryaniy|briyani|biryaani)\b/g,
       "biryani",
     )
-    .replace(/\b(roll|pizza|burger)s\b/g, "$1")
+    .replace(/\b(?:ek|one) (?:hour|ghanta)\b/g, "60 minutes")
+    .replace(
+      /\b(?:ek|do|teen|chaar|paanch) (?:ghante|hours?)\b/g,
+      (_, word) => String(hundreds[word] * 60) + " minutes",
+    )
+    .replace(/\b(?:aadha|adha|aadhe) ghant[ae]\b/g, "30 minutes")
+    .replace(/\b(?:aadha|half) (?:hr|hour)\b/g, "30 minutes")
+    .replace(/\b(?:pyaaz|pyaz|pyaaj|onions?)\b/g, "onion")
+    .replace(/\b(?:lehsun|lahsun)\b/g, "garlic")
+    .replace(/\b(onion|garlic) (?:nahi|nahin|mat dalna)\b/g, "without $1")
+    .replace(
+      /\b(?:extra|very|bahut|bohot) (?:spicy|teekha|tikha|teekhi)\b/g,
+      "spicy",
+    )
+    .replace(/\b(?:sambhar|sambar)\b/g, "sambar")
+    .replace(/\b(?:gol ?gappas?|puchka|panipuri)\b/g, "pani puri")
+    .replace(/\b(?:kadhai|karahi)\b/g, "kadai")
+    .replace(/\b(?:dosai|dhosas?)\b/g, "dosa")
+    .replace(
+      /\b(?:ek|do|teen|char|chaar|paanch) (?=(?:large |regular |small |masala |paneer |cold )?(?:coffee|pizza|roll|burger|thali|people|paratha|samosa|idli|dosa|biryani|plate|salad|upma|chicken|rajma|vada|pasta|paneer|serving))/g,
+      (v) => String(hundreds[v.trim()]) + " ",
+    )
+    .replace(/\b(?:samose|samosas)\b/g, "samosa")
+    .replace(
+      /\b(roll|pizza|burger|coffee|salad|paratha|thali|brownie|naan)s\b/g,
+      "$1",
+    )
     .replace(/\b(?:same as before|same as last time)\b/g, "same as last")
     .replace(
       /^(?:mera |meri )?(?:cart|basket|bag) (?:show|dikhao|dikha do)$/,
@@ -112,6 +167,7 @@ export function prepare(original: string) {
       /\b(\d+)\s*(?:hours?|hrs?|ghante)\b/g,
       (_, count) => String(Number(count) * 60) + " minutes",
     )
+    .replace(/\b(\d+)\s*(?:rupaye|rupay|rupee|bucks)\b/g, "$1 rupees")
     .replace(/\b(?:half an hour|aadhe ghante)\b/g, "30 minutes")
     .replace(/\b(?:in|within) (?:an|one) hour\b/g, "within 60 minutes")
     .replace(

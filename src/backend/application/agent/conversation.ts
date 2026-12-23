@@ -258,6 +258,24 @@ export function clarify(turn: Understanding, choices?: number) {
   }
   const issue = turn.issues[0];
   switch (issue) {
+    case "unresolved target":
+      return "Which exact dish or portion should I look up? Your cart is unchanged.";
+    case "scope":
+    case "inexact constraint":
+      return "What exact amount should I use? For a budget, is it per item or for the whole order?";
+    case "servings":
+      return "How many portions should I add for your group?";
+    case "location":
+      return "Please select the delivery city first, then tell me what to find.";
+    case "schedule":
+      return "I can only help with immediate orders. Would you like to browse now?";
+    case "identifier":
+      return "Please select an item from the displayed menu or open Orders to choose your own order.";
+    case "unsupported customization":
+    case "unverified ingredient":
+      return "I can’t verify that ingredient or customization from the menu. Which other dish should I check?";
+    case "restaurant":
+      return "Which restaurant should I use?";
     case "missing goal":
       return "What should I do next? Please name the dish or ask to review your cart.";
     case "missing target":

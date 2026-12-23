@@ -1,3 +1,4 @@
+import { resolveCatalogue } from "../catalogue-resolution";
 import type { Objective } from "../nlu/classify";
 import type { State, MCP } from "./agent-types";
 import type { Food } from "../../../shared/types/food";
@@ -105,11 +106,18 @@ export async function sequence(
       }
       if (!["add", "search", "recommend", "restaurants"].includes(n.id))
         continue;
-      const scope: State = { cap: s.cap, filters: s.filters };
+      const scope: State = {
+        cap: s.cap,
+        filters: s.filters,
+        unitCap: s.unitCap,
+      };
       applyPreferences(n.limits, scope);
       const adding = n.id === "add";
       const qty = n.parsed.action.quantity ?? 1;
-      const max = Math.floor(((scope.cap ?? p.budget) - total) / qty);
+      const max = Math.min(
+        scope.unitCap ?? Infinity,
+        Math.floor(((scope.cap ?? p.budget) - total) / qty),
+      );
       let candidates: Food[];
       if (adding && !target) {
         const prev = nodes[i - 1];
@@ -128,10 +136,10 @@ export async function sequence(
           cuisine: n.entities.cuisine,
           restaurant_id: restaurant,
           max_price: max,
-          limit: 500,
+          limit: 120,
         });
         if (
-          found.dishes.length >= 500 &&
+          found.dishes.length >= 120 &&
           nodes.some((node) => node.id === "add")
         )
           return stop(
@@ -159,7 +167,14 @@ export async function sequence(
           ),
         );
       if (adding) {
-        if (candidates.length !== 1) {
+        const term = target ?? nodes[i - 1]?.entities.dish;
+        const linked = term
+          ? resolveCatalogue(term, candidates, {
+              variant: n.entities.serving ?? nodes[i - 1]?.entities.serving,
+            })
+          : undefined;
+        if (linked?.selected) candidates = [linked.selected];
+        if (!linked?.selected) {
           s.options = candidates.slice(0, 3);
           s.topic = "offers";
           s.qty = qty;

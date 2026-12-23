@@ -1,6 +1,7 @@
 import { followUp, names } from "./actions";
 import { constraints, unsupportedExclusion } from "./constraints";
 import { browsing, cartIntent, ordinal, ranking } from "./dialogue";
+import { possibleDish } from "./lexical";
 import { prepare } from "./normalize";
 import { isPreferenceSearch } from "./coverage";
 
@@ -44,7 +45,21 @@ export function parseTurn(original: string, budgetReply = false) {
         : /\b(these|those|options|them)\b/.test(t)
           ? "choices"
           : undefined;
-  const named = t.match(names)?.[1];
+  const restaurantReference =
+    /\b(?:(?:the|that|this|same) restaurant (?:you (?:showed|mentioned)|from before)|that restaurant|same restaurant)\b/i.test(
+      original,
+    );
+  const orderId = original.match(
+    /\border\s*(?:id\s*)?#?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{8})\b/i,
+  )?.[1];
+  const catalogueId = original
+    .match(/\b(?:d\d{4}|r\d{3})\b/i)?.[0]
+    .toUpperCase();
+  const numericChoice = /^(?:option |choice |number |#)[1-9]\d*$/.test(t)
+    ? Number(t.match(/\d+/)?.[0])
+    : undefined;
+  const fuzzy = possibleDish(limits.description);
+  const named = fuzzy?.text ?? t.match(names)?.[1];
   const cuisine = t.match(
     /\b(south indian|north indian|chinese|street food|healthy|seafood|desserts?|sweet)\b/,
   )?.[0];
@@ -53,6 +68,41 @@ export function parseTurn(original: string, budgetReply = false) {
   )?.[1];
   const negated = negative.test(t) || /नहीं|मत /.test(original);
   const issues: string[] = [...limits.conflicts];
+  if (
+    orderId ||
+    catalogueId ||
+    /\b(?:dish|order|restaurant)\s*(?:id\b\s*[:#]?|#)\s*\w+/i.test(original)
+  )
+    issues.push("identifier");
+  if (/\b(?:deliver|send|ship)(?: it)? to (?!me\b)/i.test(original))
+    issues.push("location");
+  if (
+    /\b(?:small|medium|large|regular|combo|special|full)\b.+\b(?:small|medium|large|regular|combo|special|full)\b/.test(
+      t,
+    ) &&
+    !t.includes(" and ")
+  )
+    issues.push("serving");
+  if (
+    /\b(?:fourth|fifth|sixth|seventh|eighth|ninth|tenth|(?:[4-9]|\d{2,})(?:st|nd|rd|th))\b/.test(
+      t,
+    )
+  )
+    issues.push("missing choice");
+  if (numericChoice && numericChoice > 3) issues.push("missing choice");
+  if (
+    /\b(?:each|per (?:item|plate|dish)|apiece)\b/.test(t) &&
+    /\b(?:total|combined|altogether)\b/.test(t)
+  )
+    issues.push("scope");
+  if (limits.servingCounts.length > 1 || limits.servingCounts.includes("0"))
+    issues.push("servings");
+  if (
+    limits.servingCounts.length &&
+    /\b(?:order|add|get me)\b/.test(t) &&
+    action.quantity == null
+  )
+    issues.push("servings");
   const question = ask.test(t);
   const blocked = injection.test(input.normalized) || outside.test(t);
   const intents: IntentName[] = [];
@@ -107,12 +157,15 @@ export function parseTurn(original: string, budgetReply = false) {
     named ||
     cuisine ||
     input.restaurant ||
+    restaurantReference ||
     limits.diet ||
     limits.spicy ||
     limits.mild ||
     limits.amount != null ||
+    (limits.exclude.length > 0 &&
+      /\b(find|suggest|show|recommend)\b/.test(t)) ||
     limits.minutes != null ||
-    /\b(dinner|lunch|breakfast|snack|recommend|suggest|bhook|food|more options|what else|show more|something else|menu)\b/.test(
+    /\b(dinner|lunch|breakfast|snack|meal|recommend|suggest|bhook|food|more options|what else|show more|something else|menu)\b/.test(
       t,
     )
   );
@@ -122,6 +175,7 @@ export function parseTurn(original: string, budgetReply = false) {
   const primary = intents[0] ?? "unknown";
   if (
     serving &&
+    !/^make (?:it|that|this) (?:large|regular|special|combo)[.! ]*$/.test(t) &&
     (!named ||
       rank ||
       action.edit ||
@@ -146,6 +200,17 @@ export function parseTurn(original: string, budgetReply = false) {
     )
   )
     issues.push("multiple choices");
+  // Never turn a recognized substring of an unfamiliar dish into an order.
+  if (primary === "add" && named && !fuzzy) {
+    const remainder = limits.description
+      .replace(names, " ")
+      .replace(/\b(?:no|without|avoid|exclude)\b[^,.!?]+/g, " ")
+      .replace(
+        /\b(?:order|add|get|me|my|please|i|want|a|an|the|to|cart|from|restaurantname|regular|special|combo|large|quantity|servings?|plates?|veg|vegetarian|nonveg|jain|spicy|mild|light|only|each|per|item|dish|within|under|in|that|this|arrives?|minutes?|take|kar|do|ek|teen|one|two|three|four|five|six|seven|eight|nine|ten|for|office|first|second|third|rupees|rs|and)\b/g,
+        " ",
+      );
+    if (/[\p{L}\p{M}]/u.test(remainder)) issues.push("unresolved target");
+  }
   const quantity = action.quantity;
   if (
     /\b(?:\d+|one|two|three|four|five)\s+(?:or|to)\s+(?:\d+|one|two|three|four|five)\b/.test(
@@ -191,7 +256,7 @@ export function parseTurn(original: string, budgetReply = false) {
     limits.minutes === 0 ||
     quantity === 0 ||
     (quantity != null && quantity > 99) ||
-    /\d\.\d|(?:^|\s|₹)-\d|\d+\s*[-–]\s*\d+/.test(original) ||
+    /\d\.\d(?!\d*k)|(?:^|\s|₹)-\d|\d+\s*[-–]\s*\d+/.test(original) ||
     !Number.isSafeInteger(limits.amount ?? 0) ||
     !Number.isSafeInteger(limits.minutes ?? 0)
   )
@@ -252,6 +317,7 @@ export function parseTurn(original: string, budgetReply = false) {
     !more &&
     !menu &&
     !input.restaurant &&
+    !restaurantReference &&
     !cuisine &&
     (primary === "unknown" ||
       (["search", "add"].includes(primary) &&
@@ -264,6 +330,11 @@ export function parseTurn(original: string, budgetReply = false) {
   return {
     ...input,
     canonical: t,
+    orderId,
+    catalogueId,
+    restaurantReference,
+    numericChoice,
+    fuzzy,
     primary,
     secondary: intents.slice(1),
     limits,

@@ -126,6 +126,8 @@ export function classify(parts: Part[], ctx: SearchContext) {
     const { id, parsed: p, link } = node;
     const prev = nodes[i - 1];
     const issues = node.issues;
+    if (p.fuzzy && multi && nodes.some((n) => n.execution === "write"))
+      issues.push("unresolved target");
     if (!node.supported) issues.push("unsupported");
     if (node.status === "negated" && (node.execution !== "read" || multi))
       issues.push("negated action");

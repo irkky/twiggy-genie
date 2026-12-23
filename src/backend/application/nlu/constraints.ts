@@ -1,6 +1,6 @@
 import { risks } from "../../../shared/constants/dietary";
 
-const allergens: Record<(typeof risks)[number], RegExp> = {
+export const allergens: Record<(typeof risks)[number], RegExp> = {
   peanut: /\b(peanuts?|groundnuts?|moongfali|mungfali)\b/,
   tree_nut: /\b(tree nuts?|cashews?|almonds?|nuts?)\b/,
   dairy: /\b(dairy|milk|doodh)\b/,
@@ -40,8 +40,16 @@ export function unsupportedExclusion(text: string) {
 }
 
 export function constraints(t: string) {
+  const people =
+    /\b(?:for )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen|char|chaar|paanch)\s+(?:people|persons?|guests?|diners?|servings?|logon?|log|pax)\b/g;
+  const servingCounts = [...t.matchAll(people)].map((m) => m[1]);
+  const perItem = /\b(each|apiece|per (?:dish|item|piece|plate)|har ek)\b/.test(
+    t,
+  );
   const minutes = [...t.matchAll(/\b(\d+)\s*min(?:ute)?s?\b/g)];
-  let description = t.replace(/\b\d+\s*min(?:ute)?s?\b/g, " ");
+  let description = t
+    .replace(people, " ")
+    .replace(/\b\d+\s*min(?:ute)?s?\b/g, " ");
   const money =
     /(?:\b(?:under|below|within|budget(?: of| is)?|less than|cheaper than|no more than|up to|max(?:imum)?|upto|at most|not over|no higher than)\s*(?:rs\.?|inr)?\s*(\d+)|\b(\d+)\s*(?:ke andar|se kam|rupees?|rs\b))/g;
   const budgets = [...description.matchAll(money)];
@@ -89,6 +97,7 @@ export function constraints(t: string) {
   const exclude = risks.filter((k) =>
     clauses.some((x) => exclusion.test(x) && allergens[k].test(x)),
   );
+
   const conflicts = [
     ...((veg || jain) && nonVeg ? ["diet"] : []),
     ...(mild && spicy ? ["spice"] : []),
@@ -101,6 +110,10 @@ export function constraints(t: string) {
   ];
   return {
     description: description.trim(),
+    servingCounts,
+    perItem,
+    amounts: budgets.map((m) => Number(m[1] ?? m[2])),
+    durations: minutes.map((m) => Number(m[1])),
     amount,
     strict,
     minutes: minutes.length ? Number(minutes[0][1]) : undefined,

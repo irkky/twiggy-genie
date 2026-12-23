@@ -1,3 +1,5 @@
+import { recognize } from "./recognize";
+import type { Mention } from "./entity";
 import { classify, type Objective } from "./classify";
 import { segment } from "./segments";
 import { graph, registry } from "./registry";
@@ -201,7 +203,10 @@ async function resolveSingle(
   };
 }
 
-export type Understanding = Single & { objectives: Objective[] };
+export type Understanding = Single & {
+  mentions: Mention[];
+  objectives: Objective[];
+};
 export async function resolveTurn(
   parsed: Parsed,
   context: Readonly<SearchContext>,
@@ -212,6 +217,35 @@ export async function resolveTurn(
   const parts = segment(parsed.original, parsed);
   const objectives = classify(parts, ctx);
   const first = objectives[0];
+  const mentions = objectives.flatMap((node, i) => {
+    const start = parsed.original.indexOf(node.segment);
+    const found = recognize(
+      node,
+      i,
+      start >= 0 && parsed.original.lastIndexOf(node.segment) === start
+        ? start
+        : undefined,
+    );
+    for (const m of found) {
+      if (m.issues.length) node.issues.unshift(...m.issues);
+      if (
+        m.kind === "location" &&
+        m.value !== ctx.city.toLowerCase() &&
+        m.value !== "office" &&
+        m.value !== "home"
+      )
+        node.issues.push("location");
+      if (
+        m.kind === "time" &&
+        !["today", "आज"].includes(String(m.value)) &&
+        node.execution === "write"
+      )
+        node.issues.push("schedule");
+    }
+    if (found.filter((m) => m.kind === "restaurant").length > 1)
+      node.issues.push("restaurant");
+    return found;
+  });
   const issues = objectives.flatMap((o) => o.issues);
   if (!graph.safeParse(objectives).success) issues.push("invalid sequence");
   if (injection.test(parsed.normalized) && !issues.includes("unsupported"))
@@ -241,7 +275,18 @@ export async function resolveTurn(
     if (single.inferred?.query && !first.targets.length)
       first.targets = [single.inferred.query];
     first.issues = single.issues;
-    return { ...single, objectives };
+    return {
+      ...single,
+      objectives,
+      mentions: single.inferred
+        ? recognize(
+            first,
+            0,
+            parsed.original.indexOf(first.segment),
+            single.inferred,
+          )
+        : mentions,
+    };
   }
   let source: Source = "local",
     outcome: Single["provider"] = "skipped";
@@ -309,6 +354,12 @@ export async function resolveTurn(
     normalized: parsed.normalized,
     language: parsed.language,
     objectives,
+    mentions:
+      source === "hybrid"
+        ? objectives.flatMap((n, i) =>
+            recognize(n, i, undefined, (n.parsed as Single).inferred),
+          )
+        : mentions,
     primary: first.id,
     secondary: objectives.slice(1).map((o) => o.id),
     issues,

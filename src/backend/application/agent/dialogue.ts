@@ -28,12 +28,19 @@ export function browseIntent(
     (!!named &&
       !list &&
       !s.options?.some((x) => x.name.toLowerCase().includes(named)));
+  const namedComparison =
+    !!named &&
+    /^the /.test(t) &&
+    (s.options?.filter((d) => d.name.toLowerCase().includes(named)).length ??
+      0) > 1;
   const compare =
     rank &&
     ((cart && !/\b(than|instead)\b/.test(t)) ||
       (!explicitSearch &&
         !!s.options?.length &&
-        (list || (!rank.relative && !more && s.topic !== "cart"))));
+        (list ||
+          namedComparison ||
+          (!rank.relative && !more && s.topic !== "cart"))));
   const edit =
     /\b(replace|swap|switch|remove|make it|increase|decrease)\b/.test(t);
   const browse =

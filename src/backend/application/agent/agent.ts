@@ -1,3 +1,4 @@
+import { lookup, presented, relatedOptions } from "./link";
 import { sequence } from "./sequence";
 import { affirm as yes } from "../nlu/parse";
 import { browseIntent } from "./dialogue";
@@ -195,6 +196,27 @@ export async function respond(
   const { cart: intent, index } = turn;
   const c = snapshot ?? (await cart());
   const named = turn.entities.dish;
+  const contextual = presented(turn, s);
+  const contextualResult = await relatedOptions(turn, contextual, s, c, m, p);
+  if (contextualResult) return say(contextualResult.text, contextualResult);
+  if (
+    turn.reference === "focus" &&
+    named &&
+    !turn.fuzzy &&
+    /\b(?:this|that) /.test(t) &&
+    !s.options?.some((d) => d.name.toLowerCase().includes(named))
+  )
+    return say("Which displayed dish do you mean?", { phase: "clarify" });
+  if (
+    turn.index != null &&
+    named &&
+    contextual &&
+    !contextual.name.toLowerCase().includes(named)
+  )
+    return say(
+      "That position refers to a different dish. Which one did you mean?",
+      { phase: "clarify" },
+    );
   const plan = browseIntent(t, s, c, named);
   if (intent === "history") {
     const last = (await m.call("get_order_history")).orders[0];
@@ -266,7 +288,7 @@ export async function respond(
       t,
     );
   if (
-    plan.browse ||
+    (plan.browse && !turn.restaurant) ||
     (nextFilter && !/\b(order|add|replace|remove|swap)\b/.test(t))
   ) {
     const result = await browse(t, plan, s, c, p, m, named, turn.limits);
@@ -381,6 +403,8 @@ export async function respond(
   if (
     named &&
     !turn.entities.serving &&
+    !turn.fuzzy &&
+    !turn.restaurant &&
     !edit &&
     !pick &&
     s.options?.length &&
@@ -390,12 +414,14 @@ export async function respond(
       d.name.toLowerCase().includes(named),
     );
     if (
-      choices.length === 1 &&
+      contextual &&
+      choices.includes(contextual) &&
+      (choices.length === 1 || turn.reference === "focus") &&
       (t === named ||
         t === "the " + named ||
         /\b(add|order|take|have)\b/.test(t))
     )
-      return select(choices[0], quantity ?? s.qty ?? 1);
+      return select(contextual, quantity ?? s.qty ?? 1);
   }
   if (
     s.options?.length &&
@@ -430,6 +456,15 @@ export async function respond(
         },
       );
     const d = s.options[n];
+    if (
+      d &&
+      turn.entities.serving &&
+      !d.name.toLowerCase().endsWith("(" + turn.entities.serving + ")")
+    )
+      return say(
+        "That option is a different size. Which portion should I find?",
+        { phase: "clarify" },
+      );
     if (!d)
       return say("Which of the listed dishes would you like?", {
         phase: "clarify",
@@ -546,11 +581,7 @@ export async function respond(
     c.total +
     (replace ? replace.quantity * replace.price : 0);
   if (!s.swap && c.items.length) f.restaurant_id = c.items[0].restaurant_id;
-  const { dishes } = await m.call("search_restaurants", {
-    ...f,
-    max_price: Math.floor(room / q),
-    limit: turn.entities.serving ? 500 : 60,
-  });
+
   const dishTerm = s.swap
     ? f.query
     : (named ??
@@ -559,20 +590,44 @@ export async function respond(
     dishTerm && !/^(desserts?|sweet)$/.test(dishTerm)
       ? dishTerm.replace(/biryanis/g, "biryani")
       : undefined;
-  s.options = distinct(
-    dishes.filter(
-      (x) =>
-        x.id !== s.swap &&
-        (!exact || x.name.toLowerCase().includes(exact)) &&
-        (!turn.entities.serving ||
-          x.name.toLowerCase().endsWith("(" + turn.entities.serving + ")")),
-    ),
+  const maxPrice = Math.min(s.unitCap ?? Infinity, Math.floor(room / q));
+  const result = await lookup(
+    m,
+    turn,
+    { ...f, max_price: maxPrice },
+    exact ?? turn.inferred?.query,
+    s,
+    replace?.restaurant_id,
   );
+  if (result.places?.length)
+    return say("Which restaurant did you mean? " + result.places.join(", "), {
+      phase: "clarify",
+    });
+  const wantsChange =
+    (action.swap || turn.primary === "add") && !/show|suggest|dikhao/.test(t);
+  s.options =
+    wantsChange && result.status === "ambiguous"
+      ? result.foods.slice(0, 3)
+      : distinct(result.foods);
+  if (
+    s.options.length &&
+    wantsChange &&
+    (((exact || turn.inferred?.query) && !result.selected) ||
+      (turn.restaurant && !exact))
+  ) {
+    return say("Which dish and portion did you mean? Your cart is unchanged.", {
+      foods: s.options,
+      phase: "clarify",
+    });
+  }
   if (!s.options.length) {
     const alternatives = await m.call("get_recommendations", {
       diet: f.diet,
       exclude_allergens: f.exclude_allergens,
-      max_price: Math.floor(Math.min(room, s.cap ?? p.budget) / q),
+      max_price: Math.min(
+        s.unitCap ?? Infinity,
+        Math.floor(Math.min(room, s.cap ?? p.budget) / q),
+      ),
       max_eta: f.max_eta,
       restaurant_id: f.restaurant_id,
       min_spice: f.min_spice,
@@ -603,7 +658,7 @@ export async function respond(
         /\border\b|get me|hata|^add |kar do/.test(t))) &&
     !/show|suggest|dikhao/.test(t)
   )
-    return select(top, q);
+    return select(result.selected ?? top, q);
   return say(suggestion(s.options, q, hi), {
     foods: s.options,
     phase: "suggest",
