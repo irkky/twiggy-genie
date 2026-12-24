@@ -1,3 +1,8 @@
+import {
+  addressLabel,
+  destination,
+  savedSchema,
+} from "../../../shared/schemas/saved";
 import { transaction } from "../../infrastructure/database/transaction";
 import { context, dissolve } from "../cart/cart-session";
 import { allowed } from "../../domain/policies/dietary-policy";
@@ -9,10 +14,31 @@ export async function account(
   body: Record<string, unknown>,
 ) {
   return transaction(async (c) => {
-    const { p, row, host, owner, group, touch, hp } = await context(c, uid);
+    const {
+      p,
+      saved: stored,
+      row,
+      host,
+      owner,
+      group,
+      touch,
+      hp,
+    } = await context(c, uid);
     if (action === "profile") {
       check(!group, "Finish or leave the group before changing your profile.");
-      const data = profileSchema.parse(body);
+
+      const data = body.destination
+        ? profileSchema.parse({
+            ...p,
+            lat: undefined,
+            lng: undefined,
+            ...destination.parse(body.destination),
+          })
+        : profileSchema.parse(body);
+      const saved = savedSchema.parse(stored ?? {});
+      if (body.saveAs !== undefined)
+        saved.addresses[addressLabel.parse(body.saveAs)] =
+          destination.parse(data);
       const { rows } = await c.query(
         "select record from dishes join items on items.dish=dishes.id where owner=$1",
         [uid],
@@ -22,7 +48,10 @@ export async function account(
           (data.city === p.city && rows.every((x) => allowed(x.record, data))),
         "Clear incompatible cart items before changing this profile.",
       );
-      await c.query("update profiles set data=$2 where uid=$1", [uid, data]);
+      await c.query("update profiles set data=$2 where uid=$1", [
+        uid,
+        { ...data, saved },
+      ]);
       await touch();
       return data;
     }

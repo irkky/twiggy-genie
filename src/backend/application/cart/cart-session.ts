@@ -18,7 +18,7 @@ export async function context(
     uid,
   ]);
   check(u, "Unknown account.", 401);
-  const p: Profile = u.data;
+  const { saved, ...p }: Profile & { saved?: unknown } = u.data;
   await c.query("insert into carts(owner) values ($1) on conflict do nothing", [
     uid,
   ]);
@@ -48,8 +48,12 @@ export async function context(
   const host = owner === uid;
   const hp: Profile = host
     ? p
-    : (await c.query("select data from profiles where uid=$1", [owner])).rows[0]
-        .data;
+    : (
+        await c.query(
+          "select data-'saved' as data from profiles where uid=$1",
+          [owner],
+        )
+      ).rows[0].data;
   const { foods, rests, find } = await new CatalogueRepository(c).load(
     hp,
     owner,
@@ -96,6 +100,7 @@ export async function context(
   }
   return {
     uid,
+    saved,
     p,
     owner,
     host,

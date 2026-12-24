@@ -35,7 +35,9 @@ Open [localhost:3000](http://localhost:3000). For the optimized local build, sto
 
 ### Test access
 
-- Open a fresh private window for an isolated, passwordless demo. It starts in Bengaluru with a vegetarian profile and a ₹500 budget. Use the location or profile button to change the defaults.
+- Open a fresh private window for an isolated, passwordless demo. It starts in Bengaluru with a vegetarian profile and a ₹500 budget. Use the location button to save Home or Work and select the active delivery address. The profile button opens food preferences, order history, favourites, chat memory and voice settings.
+- Open dish details to save a dish or its restaurant. Guest saves stay in the temporary demo account. Sign in before saving to keep favourites and addresses across devices. Favourites are separate from order-based recommendations. A saved item outside the current eligible menu remains listed but unavailable.
+- In Profile → Genie memory, review temporary cuisine and spice preferences and the count of learned dish names. “Review reset in chat” prepares the reset request for you to send. Spoken replies are opt-in for the current tab.
 - For a persistent test login, select **Sign in or register → Create account**. Use a unique test email and a password of eight or more characters. Configure preferences after registration. The demo cart stays separate.
 - Try “Order something spicy under ₹300 in 30 minutes, no peanuts”, “make it two”, then “checkout”. The assistant will ask for a new preview when needed. Only simulated orders are created.
 - Try “Find dosa under” followed by “300”. Genie keeps the dish while asking for the missing budget. Ask “Which one is better?”, “Show my cart”, then “Go back to those dosas” to resume the search.

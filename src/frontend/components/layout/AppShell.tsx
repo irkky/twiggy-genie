@@ -1,4 +1,5 @@
 "use client";
+import "@/frontend/styles/profile.css";
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChatCircleDots } from "@phosphor-icons/react/dist/csr/ChatCircleDots";
@@ -27,15 +28,19 @@ import { Button } from "@/frontend/components/ui/Button";
 import { Sheet } from "@/frontend/components/ui/Sheet";
 import {
   ProfilePanel,
-  Account,
-} from "@/frontend/features/authentication/Account";
+  sections,
+  initials,
+} from "@/frontend/features/authentication/ProfilePanel";
+import { SaveButton } from "@/frontend/features/authentication/Saved";
+import { useVoiceSettings } from "@/frontend/features/chat/voiceSettings";
+import { Account } from "@/frontend/features/authentication/Account";
 import { History } from "@/frontend/features/chat/ChatHistory";
 import { Group } from "@/frontend/features/groups/Group";
 import { Playground } from "@/frontend/features/playground/MCPPlayground";
 import { Basket } from "@/frontend/features/cart/Basket";
 import { Checkout } from "@/frontend/features/checkout/Checkout";
 import { OrderCard } from "@/frontend/features/orders/OrderCard";
-import { Detail } from "@/frontend/features/catalogue/Food";
+import { Detail, Grid } from "@/frontend/features/catalogue/Food";
 import { Explore } from "@/frontend/features/catalogue/Explore";
 import { Mark } from "@/frontend/components/illustrations/BrandMark";
 import { Chat } from "@/frontend/features/chat/Chat";
@@ -47,7 +52,7 @@ const nav = {
 };
 export function Home() {
   const qc = useQueryClient();
-  const { page, sheet, notice, selected } = useUI();
+  const { page, sheet, notice, selected, restaurant } = useUI();
   const user = useQuery({
     queryKey: ["user"],
     queryFn: async () => {
@@ -102,6 +107,9 @@ export function Home() {
     return () => s.close();
   }, [active, qc]);
   useEffect(() => {
+    useVoiceSettings.setState({
+      hi: localStorage.getItem("twig-lang") === "hi-IN",
+    });
     document.documentElement.dataset.theme =
       localStorage.getItem("twig-theme") || "light";
     if (!ready) return;
@@ -120,7 +128,7 @@ export function Home() {
     sync();
     window.addEventListener("hashchange", sync);
     if (qs.has("profile")) {
-      show("Preferences");
+      show("Food preferences");
       history.replaceState(null, "", "/");
     }
     const saved = localStorage.getItem("twig-thread");
@@ -138,7 +146,7 @@ export function Home() {
       return () => clearTimeout(t);
     }
   }, [notice]);
-  const who = user.data || { name: "Guest", profile: start };
+  const who: User = user.data || { name: "Guest", profile: start };
   const profile = who.profile;
   const error = user.error || catalog.error || basket.error || orders.error;
   const menu = catalog.data?.dishes || [];
@@ -175,7 +183,10 @@ export function Home() {
             ))}
           </nav>
           <div className="topRight">
-            <button className="location" onClick={() => show("Preferences")}>
+            <button
+              className="location"
+              onClick={() => show("Saved addresses")}
+            >
               <MapPin weight="fill" />
               {profile.city}
               <CaretDown weight="bold" />
@@ -197,9 +208,13 @@ export function Home() {
             <button
               className="icon avatar"
               aria-label="Profile and preferences"
-              onClick={() => show("Preferences")}
+              onClick={() => show("Profile")}
             >
-              <UserCircle size={30} />
+              {who.email ? (
+                <b>{initials(who.name)}</b>
+              ) : (
+                <UserCircle size={30} />
+              )}
             </button>
             <button
               className="icon mobileCart"
@@ -253,10 +268,16 @@ export function Home() {
               )}
             </section>
           )}
+          <button
+            className="devlink mobileDeveloper"
+            onClick={() => show("MCP Playground")}
+          >
+            <Code /> MCP Playground
+          </button>
         </main>
         <aside>
           {wide}
-          <button className="prefs" onClick={() => show("Preferences")}>
+          <button className="prefs" onClick={() => show("Food preferences")}>
             <span className="between">
               <b>Food preferences</b>
               <SlidersHorizontal />
@@ -282,8 +303,14 @@ export function Home() {
       {!sheet && alert}
       {sheet && (
         <Sheet title={sheet} close={() => show("")}>
-          {sheet === "Preferences" ? (
-            <ProfilePanel user={who} />
+          {sections.includes(sheet) ? (
+            <ProfilePanel
+              key={sheet}
+              user={who}
+              section={sheet}
+              orders={list}
+              menu={menu}
+            />
           ) : sheet === "Your cart" ? (
             wide
           ) : sheet === "Account" ? (
@@ -294,8 +321,27 @@ export function Home() {
             <Playground profile={profile} />
           ) : sheet === "Review order" && cart ? (
             <Checkout key={cart.version} cart={cart} />
+          ) : sheet === "Restaurant menu" ? (
+            <div className="stack">
+              <h3>
+                {menu.find((d) => d.restaurant_id === restaurant)?.restaurant}
+              </h3>
+              <Grid
+                foods={menu.filter((d) => d.restaurant_id === restaurant)}
+                cart={cart}
+              />
+            </div>
           ) : selected ? (
-            <Detail d={selected} cart={cart} />
+            <Detail d={selected} cart={cart}>
+              <div className="choiceChips">
+                <SaveButton kind="dish" id={selected.id} saved={who.saved} />
+                <SaveButton
+                  kind="restaurant"
+                  id={selected.restaurant_id}
+                  saved={who.saved}
+                />
+              </div>
+            </Detail>
           ) : null}
           {alert}
         </Sheet>

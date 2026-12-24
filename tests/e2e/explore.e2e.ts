@@ -5,7 +5,7 @@ test("Open the playground, call MCP, browse and navigate back", async ({
 }) => {
   await page.goto("/");
   await page.locator(".dish").first().waitFor();
-  await page.getByText("MCP Playground").click();
+  await page.getByRole("button", { name: "MCP Playground" }).click();
   await page.getByText("Generate token").click();
   await page.getByRole("combobox", { name: "Tool" }).selectOption("get_menu");
   await page.getByText("Run tool").click();

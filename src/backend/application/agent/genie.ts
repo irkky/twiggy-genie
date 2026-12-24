@@ -61,7 +61,7 @@ export function chatStream(
         try {
           // Interpret a read-only snapshot without holding a row lock or a database connection.
           const load = await pool.query(
-            "select p.data,c.state,c.id from profiles p left join conversations c on c.uid=p.uid and c.id=$2 where p.uid=$1",
+            "select p.data-'saved' as data,c.state,c.id from profiles p left join conversations c on c.uid=p.uid and c.id=$2 where p.uid=$1",
             [uid, cid ?? null],
           );
           const row = load.rows[0];
@@ -142,7 +142,7 @@ export function chatStream(
           const {
             rows: [current],
           } = await lock.query(
-            "select c.state,p.data from conversations c join profiles p on c.uid=p.uid where c.uid=$1 and c.id=$2 for update of c",
+            "select c.state,p.data-'saved' as data from conversations c join profiles p on c.uid=p.uid where c.uid=$1 and c.id=$2 for update of c",
             [uid, cid],
           );
           check(current, "Conversation unavailable.");

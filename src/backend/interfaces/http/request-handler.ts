@@ -1,3 +1,5 @@
+import { changeSaved } from "../../application/profile/saved";
+import { loadState } from "../../application/agent/state";
 import { cityWeather } from "../../infrastructure/weather";
 import { cities } from "../../../shared/constants/cities";
 import { transcribe } from "../../infrastructure/ai/transcribe";
@@ -87,10 +89,27 @@ export async function handle(req: Request) {
       const {
         rows: [user],
       } = await pool.query(
-        'select u.name,p.data as profile from profiles p join "user" u on p.uid=u.id where uid=$1',
+        `select u.name,case when u.email<>u.id||'@demo.invalid' then u.email end as email,
+          p.data-'saved' as profile,p.data->'saved' as saved from profiles p join "user" u on p.uid=u.id where uid=$1`,
         [uid],
       );
       return json(user);
+    }
+    if (path === "profile/saved" && post)
+      return json(await changeSaved(uid, body));
+    if (area === "conversations" && id && sub === "memory" && get) {
+      const {
+        rows: [row],
+      } = await pool.query(
+        "select c.state,p.data->>'city' as city from conversations c join profiles p on p.uid=c.uid where c.uid=$1 and c.id=$2",
+        [uid, z.uuid().parse(id)],
+      );
+      check(row, "Conversation unavailable.", 404);
+      const state = loadState(row.state, row.city, Date.now());
+      return json({
+        taste: state.taste,
+        nicknames: state.learning?.aliases.length ?? 0,
+      });
     }
     if (path === "profile" && req.method === "PATCH")
       return json(await account(uid, "profile", body));

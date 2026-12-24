@@ -107,7 +107,15 @@ export function Grid({ foods, cart }: { foods: Food[]; cart?: Cart }) {
     </div>
   );
 }
-export function Detail({ d, cart }: { d: Food; cart?: Cart }) {
+export function Detail({
+  d,
+  cart,
+  children,
+}: {
+  d: Food;
+  cart?: Cart;
+  children?: React.ReactNode;
+}) {
   const { add, busy, update } = useShop();
   const [q, qty] = useState(1);
   const credit = photoCredit(d);
@@ -129,6 +137,7 @@ export function Detail({ d, cart }: { d: Food; cart?: Cart }) {
       <small>
         Catalogue information only. Kitchen cross-contact is unknown.
       </small>
+      {!sw && children}
       {credit && (
         <small className="photoCredit">
           Photo by{" "}

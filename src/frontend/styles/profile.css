@@ -1,0 +1,198 @@
+.profileCard,
+.accountList {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  border-radius: 18px;
+}
+.profileCard {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  background: var(--ink);
+  color: var(--milk);
+  overflow-wrap: anywhere;
+}
+.profileCard .eyebrow {
+  font-size: 11px;
+  letter-spacing: 1.4px;
+}
+.profileCard small {
+  color: inherit;
+}
+.profileCard .btn {
+  background: var(--milk);
+  color: var(--ink);
+}
+.identity,
+.profileStats,
+.savedRow,
+.savedRow > button:first-child,
+.choiceChips,
+.choiceChips > *,
+.saveHeart {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.identity {
+  overflow-wrap: anywhere;
+}
+.monogram {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #ffb696;
+  color: #193e2c;
+  font-size: 20px;
+  font-weight: 800;
+}
+.monogram svg {
+  font-size: 34px;
+}
+.avatar b {
+  font-size: 14px;
+}
+.profileStats {
+  border-top: 1px dashed currentColor;
+  padding-top: 13px;
+  gap: 0;
+}
+.profileStats button {
+  flex: 1;
+  font-size: 14px;
+}
+.profileStats button + button {
+  border-left: 1px solid currentColor;
+}
+.profileStats b {
+  font-size: 18px;
+  margin-right: 4px;
+}
+.profileStats button:hover {
+  text-decoration: underline;
+}
+.accountList {
+  padding: 0 16px;
+}
+.accountLink,
+.savedRow {
+  width: 100%;
+  min-height: 67px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.accountLink {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 32px minmax(0, 1fr) 18px;
+  gap: 12px;
+  text-align: left;
+}
+.accountLink + .accountLink,
+.savedRow + .savedRow {
+  border-top: 1px solid var(--rule);
+}
+.accountLink svg:first-child {
+  background: var(--milk);
+  border-radius: 50%;
+  padding: 7px;
+  width: 34px;
+  height: 34px;
+}
+.accountLink svg:last-child {
+  font-size: 16px;
+}
+.accountLink:hover,
+.savedRow button:hover {
+  color: var(--link);
+}
+.accountList small,
+.reorderRow b {
+  display: block;
+  font-size: 13px;
+}
+.reorderRow div {
+  min-width: 0;
+}
+.reorderRow b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choiceChips {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choiceChips > * {
+  cursor: pointer;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 9px 13px;
+  gap: 7px;
+  border-radius: 24px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.choiceChips label {
+  text-transform: capitalize;
+}
+.choiceChips button[aria-pressed="true"],
+.choiceChips label:has(:checked) {
+  background: var(--ink);
+  color: var(--milk);
+}
+.choiceChips input[type="checkbox"] {
+  accent-color: var(--pop);
+  margin: 0;
+}
+.savedRow > button:first-child {
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+}
+.savedRow .photo {
+  width: 46px;
+  aspect-ratio: 1;
+  flex: none;
+}
+.savedRow .saveHeart {
+  padding: 10px;
+  color: var(--pop);
+}
+.savedRow .icon {
+  flex: none;
+}
+.sheet .gridFood {
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+}
+.sheet .pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sheet .pair label {
+  min-width: 0;
+}
+.mobileDeveloper {
+  display: none;
+}
+@media (max-width: 970px) {
+  .mobileDeveloper {
+    display: flex;
+    justify-content: center;
+    padding: 14px;
+    margin: auto;
+  }
+}
+@media (max-width: 380px) {
+  .sheet .pair {
+    grid-template-columns: 1fr;
+  }
+  .accountList {
+    padding: 0 12px;
+  }
+  .savedRow {
+    gap: 5px;
+  }
+}

@@ -410,8 +410,8 @@ export function Chat({
           "Simulated orders · No real payments",
           "डेमो ऑर्डर · कोई असली भुगतान नहीं",
         )}{" "}
-        <button onClick={() => show("Account")}>
-          {user.name === "Guest"
+        <button onClick={() => show(user.email ? "Profile" : "Account")}>
+          {!user.email
             ? tr("Sign in or register", "लॉग इन या पंजीकरण")
             : user.name}
         </button>

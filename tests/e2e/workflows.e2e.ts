@@ -67,6 +67,14 @@ test("authenticate and persist preferences", async ({ page }) => {
   await page.getByText("Save preferences").click();
   await expect(page.locator(".prefs")).toContainText("jain");
   await page.locator(".avatar").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(email);
+  await dialog.getByText("Account settings").click();
+  await dialog.getByLabel("Display name").fill("Genie Tester");
+  await dialog.getByText("Save name").click();
+  await expect(
+    dialog.getByRole("heading", { name: "Genie Tester" }),
+  ).toBeVisible();
   await Promise.all([
     page.waitForEvent("load"),
     page.getByText("Sign out", { exact: true }).click(),

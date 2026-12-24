@@ -53,4 +53,12 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "My favourites" }),
   ).toBeVisible();
+  await page.locator("aside .cartItem button[aria-label^='Remove']").click();
+  await expect(page.locator("aside .cartItem")).toHaveCount(0);
+  await page.locator(".avatar").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Reorder", exact: true })
+    .click();
+  await expect(page.getByRole("dialog").locator(".cartItem")).toHaveCount(1);
 });

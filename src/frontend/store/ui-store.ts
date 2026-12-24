@@ -6,6 +6,7 @@ export type UI = {
   sheet: string;
   notice: string;
   selected?: Food;
+  restaurant?: string;
   thread?: string;
   messages: Message[];
   prefill: string;

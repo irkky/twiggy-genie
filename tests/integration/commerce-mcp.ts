@@ -520,6 +520,25 @@ async function testDialoguePersistence() {
       await fetch(root + "/api/conversations/" + cid, { headers: headers(t) })
     ).json();
   assert.deepEqual(await history(other), []);
+  const memory = root + "/api/conversations/" + cid + "/memory";
+  assert.equal((await fetch(memory, { headers: headers(other) })).status, 404);
+  assert.deepEqual(
+    await (await fetch(memory, { headers: headers(token) })).json(),
+    { nicknames: 0 },
+  );
+  const save = async (id: string) =>
+    fetch(root + "/api/profile/saved", {
+      method: "POST",
+      headers: headers(token),
+      body: JSON.stringify({ kind: "dish", id, save: true }),
+    });
+  assert.equal((await save("unknown")).status, 400);
+  await save(ids[0]);
+  assert.equal((await (await save(ids[0])).json()).favourites.length, 1);
+  const profile = async (t: string) =>
+    (await fetch(root + "/api/profile", { headers: headers(t) })).json();
+  assert.equal((await profile(other)).saved, null);
+  assert.equal((await profile(token)).profile.saved, undefined);
   assert((await turn("clear cart", 3, crypto.randomUUID(), other)).error);
   const key = crypto.randomUUID();
   const choice = await turn("the second one", 3, key);
@@ -528,6 +547,16 @@ async function testDialoguePersistence() {
   assert.equal((await history(token)).length, 8);
   const call = await connectMcp(token);
   assert.equal((await call("view_cart")).cart.items[0].quantity, 1);
+  const move = await fetch(root + "/api/profile", {
+    method: "PATCH",
+    headers: headers(token),
+    body: JSON.stringify({
+      destination: { city: "Delhi", address: "1 Test Road" },
+      saveAs: "Home",
+    }),
+  });
+  assert.equal(move.status, 400);
+  assert.equal((await profile(token)).saved.addresses.Home, undefined);
   await call("clear_cart");
   const stale = await turn("yes", 4);
   assert(!stale.msg?.order && stale.msg?.phase === "blocked");

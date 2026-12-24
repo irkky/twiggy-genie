@@ -1,3 +1,8 @@
+import {
+  useVoiceSettings,
+  toggleLanguage,
+  toggleSpeech,
+} from "./voiceSettings";
 import { useEffect, useRef, useState } from "react";
 import {
   appendSpeech,
@@ -50,8 +55,7 @@ function meter(stream: MediaStream) {
 }
 
 export function useVoice(draft: string, update: (value: string) => void) {
-  const [hi, setHi] = useState(false);
-  const [speech, setSpeech] = useState(false);
+  const { hi, speech } = useVoiceSettings();
   const [phase, phaseTo] = useState<Phase>("idle");
   const [analyser, setAnalyser] = useState<AnalyserNode>();
   const [interim, setInterim] = useState("");
@@ -64,13 +68,10 @@ export function useVoice(draft: string, update: (value: string) => void) {
   const [error, setError] = useState("");
   const active = useRef<Capture | null>(null);
   const mounted = useRef(false);
-  const enabled = useRef(false);
+
   const lang = hi ? "hi-IN" : "en-IN";
   useEffect(() => {
     mounted.current = true;
-    const frame = requestAnimationFrame(() =>
-      setHi(localStorage.getItem("twig-lang") === "hi-IN"),
-    );
     const close = () => {
       active.current?.cancel();
       window.speechSynthesis?.cancel();
@@ -78,34 +79,19 @@ export function useVoice(draft: string, update: (value: string) => void) {
     window.addEventListener("pagehide", close);
     return () => {
       mounted.current = false;
-      cancelAnimationFrame(frame);
       window.removeEventListener("pagehide", close);
       close();
     };
   }, []);
-  function toggleLanguage() {
-    window.speechSynthesis?.cancel();
-    localStorage.setItem("twig-lang", hi ? "en-IN" : "hi-IN");
-    setHi(!hi);
-    setError("");
-  }
-  function toggleSpeech() {
-    if (!window.speechSynthesis)
-      return fail(
-        hi
-          ? "इस ब्राउज़र में आवाज़ उपलब्ध नहीं है।"
-          : "Speech playback isn’t supported here.",
-      );
-    if (speech) window.speechSynthesis.cancel();
-    else window.speechSynthesis.getVoices();
-    enabled.current = !speech;
-    setSpeech(!speech);
-  }
+  useEffect(() => {
+    useVoiceSettings.setState({ recording: phase !== "idle" });
+    return () => useVoiceSettings.setState({ recording: false });
+  }, [phase]);
   function speak(text: string) {
     if (
       !mounted.current ||
       active.current ||
-      !enabled.current ||
+      !useVoiceSettings.getState().speech ||
       !window.speechSynthesis
     )
       return;
@@ -405,7 +391,10 @@ export function useVoice(draft: string, update: (value: string) => void) {
   }[phase];
   return {
     hi,
-    toggleLanguage,
+    toggleLanguage: () => {
+      toggleLanguage();
+      setError("");
+    },
     speech,
     toggleSpeech,
     speak,

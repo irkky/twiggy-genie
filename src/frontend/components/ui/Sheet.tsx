@@ -25,6 +25,7 @@ export function Sheet({
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content
+          key={title}
           className="sheet"
           aria-describedby={undefined}
           onCloseAutoFocus={(e) => {
