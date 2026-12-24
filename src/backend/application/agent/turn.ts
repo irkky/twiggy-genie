@@ -217,6 +217,7 @@ export async function runTurn(
     ) => {
       if (
         (turn.source === "hybrid" ||
+          turn.fuzzy ||
           prepared.compose ||
           prepared.personal?.retrieval) &&
         ![

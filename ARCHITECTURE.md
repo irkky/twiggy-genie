@@ -129,6 +129,10 @@ The backend accepts the same chat request from the composer or an edited voice t
 
 `shared/constants/food-search.ts` maps regional terms to canonical names and descriptive cues to dish families. The search service combines literal matches and attribute relevance before the result limit. Explicit sort orders take priority. Chat stores a bounded set of tags and optional keywords in the search frame. It ranks eligible families with the existing personalization scores and returns up to three distinct options. Expanding an alias never grants write access.
 
+`shared/constants/dish-terms.ts` supplies a common dish vocabulary for catalogue and chat search. Corrections use bounded edit distance with adjacent transpositions and a phonetic key for Romanized spellings. The token matcher rejects ties and requires all corrected tokens to occur in one known dish term. Fuzzy turns can only call read tools.
+
+`domain/catalogue/bm25.ts` treats each eligible dish family as one document so duplicate portions and restaurants do not inflate term frequency. BM25 uses k1 = 1.2 and b = 0.75. Its bounded score ranks candidates within literal, semantic and approximate match groups. Explicit price, rating and ETA sorts still take priority.
+
 The six city menus contain 500 records each. A single city-scoped recommendation read covers the current dataset. The offline retrieval evaluation uses original menu prices and preparation times as an ETA proxy, a ₹500 cap and a peanut exclusion. Recheck coverage and the 500-row limit before scaling the catalogue or adding embeddings.
 
 ## Conversation turns

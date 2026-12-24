@@ -126,8 +126,14 @@ export function withoutTags(text: string, tags: Attribute[]) {
 export function matchesAttribute(name: string, tag: Attribute) {
   return lexicon[tag][1].test(name.toLowerCase());
 }
+export function searchName(d: { name: string }) {
+  return d.name
+    .toLowerCase()
+    .replace(/ \((regular|large|special|combo)\)$/, "")
+    .replace(/[()]/g, "");
+}
 export function relevance(d: { name: string; cuisine: string }, r: Retrieval) {
-  const name = d.name.toLowerCase().split(" (")[0];
+  const name = searchName(d);
   if (r.cuisine && !d.cuisine.toLowerCase().includes(r.cuisine)) return 0;
   if (
     r.keyword &&

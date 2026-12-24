@@ -58,6 +58,8 @@ Try “Mujhe golgappe dikhao”, “something crispy and tangy” or “movie ni
 
 Run `node --import tsx evaluations/runner/retrieval.ts` to compare literal and hybrid catalogue search offline. On 22 curated queries across six cities, 79 of 132 cases had an eligible target under the test profile. Hybrid search ranked a relevant match first in 79 cases and literal search in 9. The remaining 53 searches returned no matches. This measures the curated vocabulary. Unseen slang and ambiguous descriptions can still require clarification.
 
+Search also understands spelling and pronunciation variants such as “biryni”, “panir”, “dossaa” and “paani poori”. BM25 ranks matching names within the eligible menu. An approximate order request needs a dish selection before the cart can change. Run `node --import tsx evaluations/runner/spelling.ts` for the separate six-city spelling and false-match checks.
+
 Set `GROQ_API_KEY` on the server and restart. The default `GROQ_MODEL` is `openai/gpt-oss-120b`. Groq can interpret unfamiliar food requests and phrase suggestions in English, Hindi and Hinglish. Try “Aaj kuch chatpata ho jaye” followed by “Under ₹200”. Cravings influence ranking. The app checks limits, supplies menu facts and controls cart actions and confirmation.
 
 Set `GROQ_REPLIES=false` to keep interpretation and use local wording. Without a key or during an outage, the local parser handles common requests and asks for clarification when needed. The chat trace distinguishes interpretation, generated wording and local fallback, including timeouts and rate limits. The checked-in evaluation covers local mode.
