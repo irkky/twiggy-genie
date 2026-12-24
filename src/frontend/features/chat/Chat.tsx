@@ -98,6 +98,7 @@ export function Chat({
   }, [messages, busy, chatting]);
   async function send(prompt: string) {
     if (!ready || busy || voice.active || !prompt.trim()) return;
+    voice.clearReview();
     const next: Message[] = [...messages, { role: "user", text: prompt }];
     set({ messages: next });
     B(true);
@@ -282,6 +283,15 @@ export function Chat({
           <div className="voiceStatus" role="status">
             {voice.analyser && <Waveform analyser={voice.analyser} />}
             <span>{voice.status}</span>
+            {voice.correction && (
+              <button
+                className="link"
+                type="button"
+                onClick={voice.applyCorrection}
+              >
+                {voice.correction.name}?
+              </button>
+            )}
             {voice.active && (
               <button className="link" onClick={voice.cancel}>
                 {tr("Cancel", "रद्द करें")}
@@ -305,7 +315,10 @@ export function Chat({
             "Try “Something spicy under ₹300, no peanuts”",
             "लिखें “₹300 से कम में कुछ तीखा, बिना मूंगफली के”",
           )}
-          onChange={(e) => T(e.target.value)}
+          onChange={(e) => {
+            voice.clearReview();
+            T(e.target.value);
+          }}
           onKeyDown={(e) => {
             if (
               e.key === "Enter" &&

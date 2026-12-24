@@ -7,6 +7,11 @@ const formats = new Map([
   ["audio/ogg", "ogg"],
   ["audio/wav", "wav"],
 ]);
+// Public menu vocabulary only. No user history, commands or sample amounts.
+const hints = {
+  en: "Indian food, Hindi and English. Mujhe kuch chatpata dikhao, kam mirch, bina moongfali, rupaye ke andar. Masala dosa, idli sambar, paneer butter masala, biryani, chole bhature, dal makhani, pav bhaji, golgappe, khichdi, gulab jamun, rasmalai.",
+  hi: "भारतीय खाना, कम मिर्च, बिना मूंगफली, रुपये के अंदर। मसाला डोसा, इडली सांभर, कड़ाही पनीर, बिरयानी, छोले भटूरे, दाल मखनी, पाव भाजी, गोलगप्पे, खिचड़ी, गुलाब जामुन, रसमलाई।",
+};
 const maximum = 2_000_000;
 
 // Read a bounded binary body. Never persist recordings or log provider responses.
@@ -52,7 +57,10 @@ export async function transcribe(req: Request) {
   const body = new FormData();
   body.set("file", new Blob(chunks, { type }), "voice." + ext);
   body.set("model", "whisper-large-v3-turbo");
-  body.set("language", language);
+  // Let multilingual Whisper detect code-switching in English/Hinglish mode.
+  if (language === "hi") body.set("language", language);
+  body.set("prompt", hints[language]);
+  body.set("temperature", "0");
   body.set("response_format", "verbose_json");
   try {
     const result = await fetch(
@@ -73,19 +81,28 @@ export async function transcribe(req: Request) {
       .object({
         text: z.string(),
         segments: z
-          .array(z.object({ no_speech_prob: z.number().optional() }))
+          .array(
+            z.object({
+              no_speech_prob: z.number().optional(),
+              avg_logprob: z.number().optional(),
+            }),
+          )
           .optional(),
       })
       .parse(await result.json());
     const text = data.text.trim();
     check(
       text.length > 0 &&
+        text !== hints[language] &&
         !data.segments?.every((s) => (s.no_speech_prob ?? 0) > 0.8),
       "No speech detected.",
       422,
     );
     check(text.length <= 1500, "Please record a shorter message.", 413);
-    return { text };
+    const review = data.segments?.some(
+      (s) => (s.avg_logprob ?? 0) < -1 || (s.no_speech_prob ?? 0) > 0.6,
+    );
+    return review ? { text, review: true } : { text };
   } catch (e) {
     if (e instanceof Problem) throw e;
     throw new Problem("Voice transcription unavailable.", 503);

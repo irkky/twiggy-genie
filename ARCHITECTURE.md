@@ -100,7 +100,11 @@ The authenticated `GET /api/weather?city=Bengaluru` route and the agent share a 
 
 The composer sends an optional language code (en or hi) with each chat turn. Hindi requests map common food and action phrases to the same agent logic. Hindi replies are formatted before streaming and saving. History preserves the original user input.
 
-POST /api/voice accepts a raw audio body up to 2 MB. It requires an authenticated session or demo token, validates the language and audio type, and rate limits uploads. The server forwards the clip to Groq Whisper and returns text. The application does not store audio. The client uses a single stream for recording and visualization. Dictation only edits a draft and never invokes the chat or checkout endpoint.
+`POST /api/voice` accepts up to 2 MB of audio with an authenticated session or demo token. It validates language and format and rate limits uploads. A single Whisper request includes static food vocabulary. English mode allows language detection for mixed Hindi and English. Hindi mode pins Hindi. The server rejects silence and exact prompt echoes and can add an optional `review` flag for uncertain segments. Audio is never stored by the app.
+
+The client uses one stream for recording and visualization. Browser dictation keeps the latest interim transcript when interrupted. Cancellation discards incoming results. Both input paths offer optional local dish corrections using the shared phonetic matcher and common split-word variants. Incomplete phrases stay editable and users can append another recording. Only explicit Send enters chat. Playback formatting affects the device voice only.
+
+Voice tests use mocked Whisper responses, browser dictation, media events and speech synthesis. They verify draft handling and formatting. Real microphone accuracy and device voice quality require separate listening tests.
 
 ## Entity recognition and catalogue resolution
 

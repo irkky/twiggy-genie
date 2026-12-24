@@ -93,3 +93,153 @@ test("denied permission preserves the draft and shows a recovery path", async ({
   await expect(page.getByText(/Allow microphone access/)).toBeVisible();
   await expect(page.getByLabel("Message Genie")).toHaveValue("my draft");
 });
+
+test("interrupted browser dictation keeps interim words, resumes and offers opt-in phonetic corrections", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "MediaRecorder", { value: undefined });
+    let n = 0;
+    class FakeRecognition {
+      onresult!: (e: { results: unknown[] }) => void;
+      onend!: () => void;
+      onerror!: (e: { error: string }) => void;
+      start() {
+        n++;
+        const transcript = [
+          "dosa under...",
+          "300",
+          "mujhe panir dikhao",
+          "discard this",
+        ][n - 1];
+        this.onresult({
+          results: [Object.assign([{ transcript }], { isFinal: n !== 1 })],
+        });
+      }
+      stop() {
+        if (n === 1) this.onerror({ error: "network" });
+        else this.onend();
+      }
+      abort() {
+        this.onend();
+      }
+    }
+    Object.defineProperty(window, "SpeechRecognition", {
+      value: FakeRecognition,
+    });
+  });
+  await page.goto("/");
+  const input = page.getByLabel("Message Genie");
+  const start = page.getByLabel("Voice input");
+  const stop = page.getByLabel("Stop recording");
+  await input.fill("Show me");
+  await start.click();
+  await expect(page.locator(".voiceStatus")).toContainText("dosa under...");
+  await stop.click();
+  await expect(input).toHaveValue("Show me dosa under...");
+  await expect(page.locator(".voiceStatus")).toContainText("incomplete");
+  await start.click();
+  await stop.click();
+  await expect(input).toHaveValue("Show me dosa under 300");
+  await input.clear();
+  await start.click();
+  await stop.click();
+  await expect(input).toHaveValue("mujhe panir dikhao");
+  await page.getByRole("button", { name: "paneer?" }).click();
+  await expect(input).toHaveValue("mujhe paneer dikhao");
+  await start.click();
+  await page.locator(".voiceStatus").getByText("Cancel").click();
+  await expect(input).toHaveValue("mujhe paneer dikhao");
+  await expect(page.locator(".assistant")).toHaveCount(0);
+  await page.getByLabel("Send message").click();
+  await expect(page.locator(".assistant .dish").first()).toContainText(
+    /paneer/i,
+  );
+  await expect(page.getByLabel("Open cart")).toHaveText("");
+});
+
+test("lost microphone salvages the last chunk and a low-confidence response stays editable", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const track = { onended: null as null | (() => void), stop() {} };
+    navigator.mediaDevices.getUserMedia = async () =>
+      ({
+        getTracks: () => [track],
+        getAudioTracks: () => [track],
+      }) as unknown as MediaStream;
+    class Recorder {
+      static isTypeSupported() {
+        return true;
+      }
+      state = "inactive";
+      ondataavailable!: (e: { data: Blob }) => void;
+      onstop!: () => void;
+      start() {
+        this.state = "recording";
+        window.addEventListener("disconnect-test", () => track.onended?.(), {
+          once: true,
+        });
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable({ data: new Blob(["mock clip"]) });
+        queueMicrotask(() => this.onstop());
+      }
+    }
+    Object.defineProperty(window, "MediaRecorder", { value: Recorder });
+    Object.defineProperty(window, "AudioContext", { value: undefined });
+  });
+  let uploads = 0;
+  await page.route("**/api/voice?language=en", (route) =>
+    route.fulfill({
+      json:
+        ++uploads === 1
+          ? { text: "I want dosa" }
+          : { text: "under 300", review: true },
+    }),
+  );
+  await page.goto("/");
+  const mic = page.getByLabel("Voice input");
+  const input = page.getByLabel("Message Genie");
+  await mic.click();
+  await expect(page.getByLabel("Stop recording")).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("disconnect-test")));
+  await expect(input).toHaveValue("I want dosa");
+  await expect(page.locator(".voiceStatus")).toContainText("incomplete");
+  await mic.click();
+  await page.getByLabel("Stop recording").click();
+  await expect(input).toHaveValue("I want dosa under 300");
+  await expect(page.locator(".voiceStatus")).toContainText("unclear");
+  await input.fill("I want dosa under 200");
+  await expect(page.locator(".voiceStatus")).toHaveCount(0);
+  expect(uploads).toBe(2);
+  await expect(page.locator(".assistant")).toHaveCount(0);
+});
+
+test("the recording limit preserves the draft if browser dictation never signals end", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "MediaRecorder", { value: undefined });
+    Object.defineProperty(window, "SpeechRecognition", {
+      value: class {
+        onresult!: (e: { results: unknown[] }) => void;
+        start() {
+          this.onresult({ results: [[{ transcript: "show me dosa" }]] });
+        }
+        stop() {}
+        abort() {}
+      },
+    });
+  });
+  await page.clock.install();
+  await page.goto("/");
+  await page.getByLabel("Voice input").click();
+  await expect(page.locator(".voiceStatus")).toContainText("show me dosa");
+  await page.clock.fastForward(30001);
+  await page.clock.fastForward(1600);
+  await expect(page.getByLabel("Message Genie")).toHaveValue("show me dosa");
+  await expect(page.locator(".voiceStatus")).toContainText("incomplete");
+  await expect(page.locator(".assistant")).toHaveCount(0);
+});

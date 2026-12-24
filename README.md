@@ -52,7 +52,9 @@ Open [localhost:3000](http://localhost:3000). For the optimized local build, sto
 
 Use the language button in the chat composer to switch between English and Hindi. The choice persists in this browser. The Hindi setting requests Hindi replies. In English mode, Genie also responds to Hindi script and common Hinglish phrases. Existing messages and catalogue names stay as recorded. Hindi supports common food requests, comparisons and checkout phrases. For example, try “५०० रुपये से कम में डोसा दिखाओ” followed by “सबसे सस्ता कौन सा है?”.
 
-For dictation, open the app over HTTPS or localhost and allow microphone access. Tap the mic, speak and tap Stop. Stop or the 30-second limit sends the clip to Groq for transcription. Cancel during recording discards it. Edit the draft and press Send yourself. If transcription fails, supported browsers offer their own dictation service. The speaker uses installed browser or device voices. Enable a Hindi voice in device settings for Hindi playback.
+For dictation, use HTTPS or localhost and allow microphone access. Leave English selected for English or Hinglish. Hindi mode requests Hindi explicitly. Tap the mic and speak. Stopping, reaching 30 seconds or losing the input device sends any usable recording to Groq Whisper. Cancel while recording to discard the clip. Supported browsers offer browser dictation when transcription fails.
+
+Review the draft before pressing Send. Tap a proposed food name to apply a correction, or edit the text directly. If speech cuts off, tap the mic again to continue the draft. The speaker uses installed device voices and reads prices, ratings and delivery times aloud. Starting the mic stops playback.
 
 Try “Mujhe golgappe dikhao”, “something crispy and tangy” or “movie night snacks”, then “under ₹200”. Search uses regional names and curated dish attributes across the selected city's eligible menu. Texture, mood and occasion matches are suggestions. Only catalogue fields establish dietary eligibility and declared allergens.
 
@@ -112,7 +114,7 @@ HTTP clients can attach an `Idempotency-Key` of 1–128 characters to a cart edi
 | Ordering | City and dietary filters, distance estimates, cart edits, confirmation and simulated delivery |
 | Genie | English and Hinglish requests, multi-turn edits, streamed text, activity trace and order memory |
 | Sharing | Two-hour invites, participant subtotals, host lock and checkout |
-| Voice | English and Hindi dictation, editable transcripts, microphone waveform and optional spoken replies |
+| Voice | English, Hindi and Hinglish dictation, optional dish corrections, interrupted draft recovery and spoken replies |
 | Delivery | Five timestamp-based stages, SSE updates, polling recovery and early cancellation |
 | Design | Tailwind, customized shadcn-style Radix primitives, HyperUI commerce patterns, Motion, Phosphor, Fontsource and [Pexels photography](docs/reports/IMAGE_CREDITS.md) |
 | Hosting | Local production build. Cloud credentials and public release are user-managed |

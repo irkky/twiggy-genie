@@ -81,3 +81,32 @@ it("passes the selected locale to Whisper and rejects silence", async () => {
   expect(send.mock.calls[0][1].body.get("language")).toBe("hi");
   await expect(transcribe(audio())).rejects.toMatchObject({ status: 422 });
 });
+
+it("uses a bounded Hinglish vocabulary prompt and marks uncertain segments for review", async () => {
+  vi.stubEnv("GROQ_API_KEY", "test");
+  const fetch = vi.fn().mockResolvedValue(
+    Response.json({
+      text: "Mujhe panir dikhao",
+      segments: [{ avg_logprob: -1.3, no_speech_prob: 0.15 }],
+    }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  expect(await transcribe(audio("audio/webm", "data", "en"))).toEqual({
+    text: "Mujhe panir dikhao",
+    review: true,
+  });
+  const body = fetch.mock.calls[0][1].body as FormData;
+  expect(body.has("language")).toBe(false);
+  expect(body.get("prompt")).toMatch(/Mujhe.*paneer.*biryani/);
+  expect(body.get("prompt")).not.toMatch(/confirm|checkout|place order|\d/i);
+  expect(body.get("temperature")).toBe("0");
+  expect(fetch).toHaveBeenCalledOnce();
+});
+it("rejects a vocabulary prompt echoed back as a transcript", async () => {
+  vi.stubEnv("GROQ_API_KEY", "test");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_, req) => Response.json({ text: req.body.get("prompt") })),
+  );
+  await expect(transcribe(audio())).rejects.toMatchObject({ status: 422 });
+});
