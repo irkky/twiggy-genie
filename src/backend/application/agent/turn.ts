@@ -1,4 +1,6 @@
 import type { MCP, State } from "./agent-types";
+import { isMemory, personalRequest } from "../nlu/personal";
+import type { PersonalTurn } from "./personal";
 import { expire, type Outcome } from "./state";
 import { planTurn, transition } from "./transition";
 import { interpretMessage } from "./input";
@@ -26,13 +28,14 @@ export async function prepareTurn(
     cart: previous.topic === "cart",
   });
   const answer = command ? undefined : slotReply(text, previous);
+  const request = command || answer ? undefined : personalRequest(text);
   const input = await interpretMessage(
-    command?.query ?? answer?.query ?? text,
+    command?.query ?? answer?.query ?? request?.query ?? text,
     p,
     previous,
     m,
     send,
-    command || answer ? undefined : interpret,
+    command || answer || request ? undefined : interpret,
   );
   const plan = planTurn(
     previous,
@@ -99,7 +102,63 @@ export async function prepareTurn(
       };
     } else input.snapshot = cart;
   }
+  const { turn } = input;
+  let personal: PersonalTurn | undefined;
+  if (
+    !plan.reply &&
+    turn.validation === "valid" &&
+    turn.objectives.length === 1
+  ) {
+    const unqualified =
+      !turn.entities.dish &&
+      !turn.entities.cuisine &&
+      !turn.restaurant &&
+      !turn.action.quantity &&
+      !turn.inferred &&
+      !turn.rank;
+    const broad =
+      unqualified &&
+      turn.primary === "search" &&
+      turn.objectives[0].id === "recommend" &&
+      /\b(suggest|recommend)\b/.test(turn.canonical) &&
+      !turn.reference &&
+      !turn.limits.servingCounts.length &&
+      !turn.limits.removeBudget &&
+      !turn.limits.removeTime &&
+      !answer &&
+      !command;
+    if (request && isMemory(request.kind)) {
+      // Memory questions leave the current search and its restrictions in place.
+      plan.draft = structuredClone(previous);
+      plan.draft.awaiting = undefined;
+      plan.goal = previous.tracking?.goal ?? "information";
+      plan.suspended = previous.tracking?.suspended;
+      plan.operation = "update";
+      plan.slots = previous.tracking?.slots;
+    }
+    const more =
+      /^(?:show (?:me )?)?more(?: options| choices| dishes)?[.!? ]*$/.test(
+        turn.canonical,
+      );
+    const follow =
+      previous.topic === "offers" &&
+      previous.browse?.style &&
+      unqualified &&
+      (turn.objectives[0].id === "refine" || command?.omit || more)
+        ? previous.browse.style
+        : undefined;
+    if (request || broad || follow)
+      personal = {
+        kind: request?.kind ?? (broad ? "personal" : (follow ?? "personal")),
+        more,
+        refine: !!follow && !more && !request,
+        forWeather: /\bweather\b|मौसम/i.test(text),
+        like: request?.like,
+        at: now,
+      };
+  }
   return {
+    personal,
     previous,
     plan,
     ...input,

@@ -1,3 +1,4 @@
+import { personalReply } from "./personal";
 import { lookup, presented, relatedOptions } from "./link";
 import { sequence } from "./sequence";
 import { affirm as yes } from "../nlu/parse";
@@ -54,11 +55,11 @@ export async function executePrepared(
   const msg = await runTurn(state, prepared, m, (s, tools) =>
     dispatch(prepared, text, p, s, tools, hindi ? "hi" : language, interpret),
   );
-  if (hindi) msg.text = hindiReply(msg, state, text);
+  if (hindi && !prepared.personal) msg.text = hindiReply(msg, state, text);
   return msg;
 }
 async function dispatch(
-  { turn, snapshot, refine: filling, omitted }: Prepared,
+  { turn, personal, snapshot, refine: filling, omitted }: Prepared,
   text: string,
   p: Profile,
   s: State,
@@ -90,6 +91,19 @@ async function dispatch(
     language !== "hi" &&
     (["hi-Latn", "hinglish"].includes(detectLanguage(text)) ||
       hinglish.test(t));
+  if (personal)
+    return personalReply(
+      personal,
+      turn,
+      p,
+      s,
+      m,
+      language === "hi"
+        ? "hi"
+        : hi || /\b(?:meri|pasand|jaisa|kya|naya)\b/i.test(text)
+          ? "hinglish"
+          : "en",
+    );
   const [first, second] = turn.objectives;
   if (
     turn.objectives.length === 2 &&

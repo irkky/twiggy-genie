@@ -1,3 +1,4 @@
+import { personalDelivery } from "../../../shared/recommendations";
 import type { Cart } from "../../../shared/types/cart";
 import { check } from "../../domain/problem";
 import { cartSummary } from "./conversation";
@@ -157,8 +158,7 @@ export function cartActions(
     s.options = undefined;
     s.swap = undefined;
     const latest = (await m.call("get_order_history")).orders.find(
-      (x) =>
-        x.status === "DELIVERED" && !x.summary.group && x.summary.items.length,
+      personalDelivery,
     );
     if (!latest)
       return say(

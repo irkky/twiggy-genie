@@ -1,3 +1,5 @@
+import { isMemory } from "../nlu/personal";
+import { cityWeather } from "../../infrastructure/weather";
 import { Pool } from "pg";
 import { pool } from "../../infrastructure/database/connection";
 import { connect } from "../../interfaces/mcp/client";
@@ -71,6 +73,9 @@ export function chatStream(
             send,
             provider,
           );
+          // Do not hold the chat transaction open during external weather I/O.
+          if (prepared.personal && !isMemory(prepared.personal.kind))
+            prepared.personal.weather = await cityWeather(row.data.city);
           lock = await chatLocks.connect();
           await lock.query("BEGIN");
           if (!cid)

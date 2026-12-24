@@ -88,6 +88,14 @@ Only restaurants in the delivery city are considered. Search applies the stored 
 
 The demo uses the supplied open flag. Hours are informational. Travel is the ceiling of three minutes per Haversine kilometre. Use optional address coordinates or the city centre. The slowest dish determines prep time. There are no extra fees. The menu is small enough to rank eligible rows for one city in memory. At larger scale push search into indexed SQL and use a geographic index.
 
+### Personalized recommendations
+
+The welcome screen and agent share `src/shared/recommendations.ts`. Both derive taste from delivered personal orders among the current user’s latest 50 orders. Each dish family counts once per order. Recency, frequency, cuisine, restaurant, typical spend, spice, meal time in Asia/Kolkata and weather affect the ranking. A fresh menu supplies price, availability and ETA. Current restrictions, remaining budget and cart restaurant take priority.
+
+Explicit chat tastes live in the existing expiring dialogue state. They affect personalized searches without editing the profile. New chats derive suggestions from the saved profile and order history. Quick replies use the normal chat path. Memory and suggestion handling use read-only tools and invalidate pending checkout approval.
+
+The authenticated `GET /api/weather?city=Bengaluru` route and the agent share a per-process city cache. Only fixed city-centre coordinates and requested weather fields go to Open-Meteo. The server waits up to 1.2 seconds before proceeding without weather, caches successful results for 30 minutes and retries failures after one minute. Weather requests run outside chat transactions.
+
 ## Voice and language
 
 The composer sends an optional language code (en or hi) with each chat turn. Hindi requests map common food and action phrases to the same agent logic. Hindi replies are formatted before streaming and saving. History preserves the original user input.

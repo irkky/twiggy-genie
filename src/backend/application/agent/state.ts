@@ -1,3 +1,4 @@
+import { recommendationStyles } from "../../../shared/constants/recommendations";
 import { z } from "zod";
 import { filters, food } from "../../../shared/schemas/catalogue";
 import { tools } from "../../../shared/contracts/mcp-tools";
@@ -36,6 +37,7 @@ export const searchFrame = z.object({
   browse: z
     .object({
       rank: rank.optional(),
+      style: z.enum(recommendationStyles).optional(),
       bounds: z.array(rank.extend({ limit: z.number() })).max(8),
       seen: z.array(z.string().max(180)).max(60),
     })
@@ -121,6 +123,12 @@ const tracking = z.object({
   outcomes: z.array(outcome).max(10),
 });
 export const dialogueState = searchFrame.extend({
+  taste: z
+    .object({
+      cuisine: z.string().max(50).optional(),
+      spice: z.number().int().min(0).max(5).optional(),
+    })
+    .optional(),
   topic: z.enum(["cart", "offers"]).optional(),
   city: z.string().max(80).optional(),
   pending: z.string().max(100).optional(),

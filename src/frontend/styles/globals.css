@@ -1238,3 +1238,17 @@ input[type="checkbox"] {
     font-size: 12px;
   }
 }
+
+.thread .prompts {
+  margin: 0;
+  flex-wrap: wrap;
+}
+.thread .prompts button {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.weatherCredit {
+  color: var(--tone);
+  text-decoration: underline;
+  font-size: 13px;
+}

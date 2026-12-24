@@ -42,6 +42,12 @@ Open [localhost:3000](http://localhost:3000). For the optimized local build, sto
 - “No paneer” filters dish names. Genie cannot verify unlisted ingredients or kitchen cross-contact.
 - To try group ordering, start a group, open its link in a second browser profile in the same city, add a dish, then lock the group as host. Invitations expire after two hours.
 
+### Personalization
+
+- Try “I prefer mild food”, “Suggest something for me under ₹300”, then “Try something new”. “What are my preferences?” distinguishes your saved settings from this chat. “Forget my chat preferences” clears the chat’s taste hints. Edit the profile to change saved settings.
+- After a personal delivery, ask “What do I usually order?”, “Show my favourites” or “Similar to my last order”. Genie’s picks and quick replies adapt to your history and the time in India. Suggestions leave the cart unchanged.
+- Optional [Open-Meteo weather](https://open-meteo.com/en/docs) uses public city-centre coordinates. Set `WEATHER_DISABLED=true` to turn it off. Suggestions still work if the provider is unavailable. Review the [service terms](https://open-meteo.com/en/terms) before commercial use.
+
 ### Optional AI
 
 Use the language button in the chat composer to switch between English and Hindi. The choice persists in this browser. The Hindi setting requests Hindi replies. In English mode, Genie also responds to Hindi script and common Hinglish phrases. Existing messages and catalogue names stay as recorded. Hindi supports common food requests, comparisons and checkout phrases. For example, try “५०० रुपये से कम में डोसा दिखाओ” followed by “सबसे सस्ता कौन सा है?”.

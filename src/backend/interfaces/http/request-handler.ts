@@ -1,3 +1,5 @@
+import { cityWeather } from "../../infrastructure/weather";
+import { cities } from "../../../shared/constants/cities";
 import { transcribe } from "../../infrastructure/ai/transcribe";
 import { orderEvents } from "../events/order-events";
 import { readJSON, errorResponse } from "../../errors/error-handler";
@@ -75,6 +77,12 @@ export async function handle(req: Request) {
       .max(128)
       .optional()
       .parse(req.headers.get("idempotency-key") ?? undefined);
+    if (path === "weather" && get) {
+      const city = z
+        .enum(Object.keys(cities) as [string, ...string[]])
+        .parse(url.searchParams.get("city"));
+      return json({ weather: await cityWeather(city) });
+    }
     if (path === "profile" && get) {
       const {
         rows: [user],

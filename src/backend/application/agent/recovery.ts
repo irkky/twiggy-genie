@@ -2,15 +2,12 @@ import type { Food, Filters } from "../../../shared/types/food";
 import type { Profile } from "../../../shared/types/profile";
 import { allowed } from "../../domain/policies/dietary-policy";
 import { search } from "../../domain/catalogue/search";
+import { familyName } from "../../../shared/recommendations";
 import type { MCP, State } from "./agent-types";
 import { included } from "./preferences";
 
 export function family(x: Food) {
-  return (
-    x.restaurant_id +
-    " " +
-    x.name.replace(/ \((Combo|Special|Regular|Large)\)$/, "")
-  );
+  return x.restaurant_id + " " + familyName(x);
 }
 
 export function distinct(list: Food[]) {

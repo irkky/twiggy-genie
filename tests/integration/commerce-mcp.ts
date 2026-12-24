@@ -152,6 +152,45 @@ async function conversationSession() {
     },
   };
 }
+async function testPersonalization() {
+  const a = await conversationSession();
+  const b = await conversationSession();
+  const before = (await a.mcp("view_cart")).cart;
+  await a.chat("I love South Indian food");
+  assert.match(
+    (await a.chat("What are my preferences?")).text,
+    /south indian/i,
+  );
+  assert.doesNotMatch(
+    (await b.chat("What are my preferences?")).text,
+    /south indian/i,
+  );
+  const picks = await a.chat("Suggest something for me under ₹300 no peanuts");
+  assert(picks.foods?.length);
+  assert(
+    picks.foods.every(
+      (d) => d.open && d.price < 300 && !d.allergens.includes("peanut"),
+    ),
+  );
+  assert.deepEqual(picks.trace, [
+    "get_order_history",
+    "view_cart",
+    "get_recommendations",
+  ]);
+  const next = await a.chat("Try something new");
+  assert(
+    next.foods?.every((d) => d.price < 300 && !d.allergens.includes("peanut")),
+  );
+  assert.equal((await a.mcp("view_cart")).cart.version, before.version);
+  a.newChat();
+  assert.doesNotMatch(
+    (await a.chat("What are my preferences?")).text,
+    /south indian/i,
+  );
+  console.log(
+    "Chat preferences, user isolation and read-only recommendations passed.",
+  );
+}
 async function testConversationRefinements() {
   const { chat, mcp, newChat } = await conversationSession();
   await chat("Kuch spicy khana hai", "en");
@@ -487,6 +526,7 @@ async function testDialoguePersistence() {
 async function main() {
   await testDialoguePersistence();
   await testResolution();
+  await testPersonalization();
   await testConversationRefinements();
   await testCompound();
   await testConversation();

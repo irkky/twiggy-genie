@@ -10,5 +10,6 @@ export type Message = {
   preview?: Cart;
   order?: Order;
   mode?: string;
+  weather?: boolean;
   phase?: string;
 };

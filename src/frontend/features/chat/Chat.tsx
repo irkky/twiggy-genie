@@ -6,9 +6,6 @@ import { ArrowRight } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { Microphone } from "@phosphor-icons/react/dist/csr/Microphone";
 import { ClockCounterClockwise } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
-import { Fire } from "@phosphor-icons/react/dist/csr/Fire";
-import { Leaf } from "@phosphor-icons/react/dist/csr/Leaf";
-import { CookingPot } from "@phosphor-icons/react/dist/csr/CookingPot";
 import { Sparkle } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { SpeakerHigh } from "@phosphor-icons/react/dist/csr/SpeakerHigh";
 import { SpeakerSlash } from "@phosphor-icons/react/dist/csr/SpeakerSlash";
@@ -19,7 +16,8 @@ import type { Cart } from "@/shared/types/cart";
 import type { Message } from "@/shared/types/message";
 import type { Order } from "@/shared/types/order";
 import { useUI, go, set, show, fail, fresh } from "@/frontend/store/ui-store";
-import { base, photo } from "@/frontend/utils/food-images";
+import { QuickReplies } from "./QuickReplies";
+import { usePicks } from "./usePicks";
 import type { User } from "@/frontend/features/authentication/profile";
 import { Button } from "@/frontend/components/ui/Button";
 import { OrderCard } from "@/frontend/features/orders/OrderCard";
@@ -29,33 +27,6 @@ import { Genie } from "@/frontend/components/illustrations/Genie";
 import { Mark } from "@/frontend/components/illustrations/BrandMark";
 import { useVoice } from "./useVoice";
 import { Waveform } from "./Waveform";
-function picks(menu: Food[], budget: number) {
-  const hour = Number(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Kolkata",
-      hour: "2-digit",
-      hourCycle: "h23",
-    }).format(new Date()),
-  );
-  const names =
-    hour >= 5 && hour < 11
-      ? ["Masala Dosa", "Idli Sambar", "Aloo Paratha"]
-      : hour >= 16 && hour < 19
-        ? ["Pav Bhaji", "Chilli Paneer", "Pani Puri"]
-        : hour >= 23 || hour < 5
-          ? ["Masala Dosa", "Chilli Paneer", "Gulab Jamun"]
-          : ["Kadai Paneer", "Mysore Masala Dosa", "Veg Hakka Noodles"];
-  const options = menu.filter((d) => d.open && d.price <= budget && photo(d));
-  const out: Food[] = [];
-  for (const d of [
-    ...names.map((n) => options.find((d) => base(d) === n)),
-    ...options,
-  ]) {
-    if (d && !out.some((x) => base(x) === base(d))) out.push(d);
-    if (out.length === 3) break;
-  }
-  return out;
-}
 export function Chat({
   menu,
   cart,
@@ -81,7 +52,34 @@ export function Chat({
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const chatting = messages.length > 0;
-  const foods = picks(menu, user.profile.budget);
+  const { picks, meal, weather, returning } = usePicks(
+    ready && !chatting,
+    user.profile,
+    orders,
+    menu,
+    cart,
+  );
+  const foods = picks.map((pick) => pick.dish);
+  const replies = (
+    <QuickReplies
+      last={messages.at(-1)}
+      returning={returning}
+      meal={meal}
+      weather={picks.some((x) => x.seasonal) ? weather : null}
+      budget={Math.min(300, user.profile.budget)}
+      hi={hi}
+      send={send}
+      disabled={!ready || busy || voice.active || !!text.trim()}
+    />
+  );
+  const weatherLabel =
+    weather === "rain"
+      ? tr("Rainy", "बारिश")
+      : weather === "hot"
+        ? tr("Hot", "गर्मी")
+        : weather === "cold"
+          ? tr("Cold", "ठंड")
+          : null;
   const latest = orders.find(
     (x) => !["CANCELLED", "DELIVERED"].includes(x.status),
   );
@@ -187,9 +185,22 @@ export function Chat({
               <span>{tr("craving", "खाने")}</span> {tr("today?", "का मन है?")}
             </h1>
             <p>
-              {tr(
-                "Tell me your mood, budget or what’s off the menu.",
-                "अपनी पसंद, बजट या परहेज़ बताइए।",
+              {user.name !== "Guest" &&
+                tr("Hi, ", "नमस्ते ") + user.name.split(" ")[0] + "! "}
+              {picks.some((x) => x.familiar)
+                ? tr(
+                    "Your picks include a dish you’ve ordered before.",
+                    "आपकी पसंद में पहले मँगाया हुआ खाना भी है।",
+                  )
+                : tr(
+                    "Tell me your mood, budget or what’s off the menu.",
+                    "अपनी पसंद, बजट या परहेज़ बताइए।",
+                  )}
+              {weatherLabel && (
+                <>
+                  <br />
+                  {weatherLabel} · {user.profile.city} · <WeatherCredit />
+                </>
               )}
             </p>
           </div>
@@ -208,6 +219,7 @@ export function Chat({
               <p lang={/[\u0900-\u097f]/.test(msg.text) ? "hi" : "en"}>
                 {msg.text}
               </p>
+              {msg.weather && <WeatherCredit />}
               {!!msg.trace?.length && (
                 <details>
                   <summary>
@@ -255,6 +267,7 @@ export function Chat({
               {stream || "Genie · " + (tool || tr("Thinking…", "सोच रहा हूँ…"))}
             </div>
           )}
+          {!busy && replies}
           <div ref={end} />
         </div>
       )}
@@ -356,41 +369,7 @@ export function Chat({
       </div>
       {!chatting && (
         <>
-          <div className="prompts">
-            <button
-              onClick={() =>
-                send(tr("Something spicy under 300", "300 रुपये से कम में कुछ तीखा"))
-              }
-            >
-              <Fire weight="fill" />
-              {tr("Spicy under ₹300", "₹300 से कम में तीखा")}
-            </button>
-            <button
-              onClick={() =>
-                send(tr("A light vegetarian lunch", "हल्का शाकाहारी खाना"))
-              }
-            >
-              <Leaf />
-              {tr("Light & fresh", "हल्का और ताज़ा")}
-            </button>
-            <button
-              onClick={() =>
-                send(
-                  orders.some((x) => x.status === "DELIVERED")
-                    ? tr("My usual", "मेरा रोज़ का खाना")
-                    : tr(
-                        "Suggest something for dinner",
-                        "रात के खाने के लिए कुछ सुझाओ",
-                      ),
-                )
-              }
-            >
-              <CookingPot />
-              {orders.some((x) => x.status === "DELIVERED")
-                ? tr("My usual", "मेरा रोज़ का खाना")
-                : tr("Dinner ideas", "रात का खाना")}
-            </button>
-          </div>
+          {replies}
           <div className="between pickTitle">
             <h2>
               <Sparkle weight="fill" /> {tr("Genie’s picks", "जीनी की पसंद")}
@@ -425,5 +404,18 @@ export function Chat({
         </button>
       </footer>
     </section>
+  );
+}
+
+function WeatherCredit() {
+  return (
+    <a
+      className="weatherCredit"
+      href="https://open-meteo.com/"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Open-Meteo
+    </a>
   );
 }

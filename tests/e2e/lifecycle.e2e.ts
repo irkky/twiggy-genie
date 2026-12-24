@@ -22,6 +22,15 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
     await expect(card).toHaveText(stage, { timeout: 44000 });
   }
   expect(connected).toBe(true);
+  await box.fill("Show my favourites");
+  await box.press("Enter");
+  await expect(page.locator(".assistant .dish").first()).toContainText(
+    /masala dosa/i,
+  );
+  await expect(page.locator(".assistant").last()).toContainText(
+    "1 of your recent personal orders",
+  );
+  await expect(page.getByLabel("Send message")).toBeEnabled();
   await box.fill("My usual");
   await box.press("Enter");
   await expect(page.locator(".assistant").last()).toContainText("recent order");
@@ -39,4 +48,9 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
   );
   await page.locator(".order").getByText("Reorder").click();
   await expect(page.getByRole("dialog").locator(".cartItem")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(
+    page.getByRole("button", { name: "My favourites" }),
+  ).toBeVisible();
 });

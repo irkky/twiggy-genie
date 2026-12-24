@@ -87,6 +87,7 @@ export function planTurn(
     const restored: State = structuredClone({
       ...g.frame,
       city: previous.city,
+      taste: previous.taste,
       topic: "offers",
     });
     if (previous.cap != null)
@@ -250,6 +251,7 @@ export function planTurn(
     return {
       draft: {
         city: previous.city,
+        taste: previous.taste,
         filters: { diet, exclude_allergens },
         omitted: previous.omitted,
         ...(previous.ref || newSearch

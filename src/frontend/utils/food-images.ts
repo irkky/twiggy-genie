@@ -1,3 +1,4 @@
+import { familyName } from "../../shared/recommendations";
 import photos from "../../../data/food-images.json";
 type Dish = { name: string };
 type Credit = {
@@ -8,9 +9,7 @@ type Credit = {
 };
 const catalogue: Readonly<Partial<Record<string, Credit>>> = photos;
 
-export function base(d: Dish) {
-  return d.name.replace(/ \((Combo|Special|Large|Regular)\)$/, "");
-}
+export const base = familyName;
 export function photoCredit(d: Dish) {
   const key = Object.hasOwn(catalogue, d.name) ? d.name : base(d);
   return Object.hasOwn(catalogue, key) ? catalogue[key] : undefined;
