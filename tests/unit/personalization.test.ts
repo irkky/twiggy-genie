@@ -6,7 +6,12 @@ import {
   familyName,
 } from "../../src/shared/recommendations";
 import { cityWeather } from "../../src/backend/infrastructure/weather";
-import { respond } from "../../src/backend/application/agent/agent";
+import { prepareTurn, runTurn } from "../../src/backend/application/agent/turn";
+import { prepareWording } from "../../src/backend/application/agent/wording";
+import {
+  executePrepared,
+  respond,
+} from "../../src/backend/application/agent/agent";
 import {
   loadState,
   persistable,
@@ -191,11 +196,14 @@ function thread(orders: Order[] = [], basket = cart, state: State = {}) {
       if (name === "get_order_history") return { orders };
       if (name === "view_cart") return { cart: basket };
       if (name === "get_recommendations") return { dishes: menu };
+      if (name === "search_restaurants")
+        return { dishes: [dosa], restaurants: [] };
       throw Error("Unexpected tool " + name);
     },
   } as MCP;
   return {
     state,
+    m,
     calls,
     provider,
     send: (text: string) => respond(text, p, state, m, () => {}, provider),
@@ -349,4 +357,131 @@ it("handles taste corrections in Hindi and Hinglish and missing weather honestly
     "can’t check the weather",
   );
   expect(a.provider).not.toHaveBeenCalled();
+});
+
+it("retains a soft preference across a budget question and subsequent refinements", async () => {
+  const a = thread();
+  expect((await a.send("Kuch chatpata under")).phase).toBe("clarify");
+  const picks = await a.send("180");
+  expect(picks.foods?.length).toBeGreaterThan(0);
+  expect(picks.foods!.every((d) => d.price < 180)).toBe(true);
+  expect(a.state.browse?.craving).toBe("tangy");
+  const next = await a.send("under 130");
+  expect(next.foods).toEqual([idli]);
+  expect(a.state.browse?.craving).toBe("tangy");
+  await a.send("Show me dosa");
+  expect(a.state.browse?.craving).toBeUndefined();
+});
+
+it("uses a single interpreted suggestion without accepting new quantities, budgets or writes", async () => {
+  const { state, m, calls } = thread();
+  const text = "I need something soothing for dinner under 150";
+  const interpret = vi.fn(async () => ({
+    query: "",
+    cuisine: "",
+    ambiguous: false,
+    craving: "comfort",
+    evidence: "soothing",
+    quantity: 5,
+    max_total: 800,
+    invitation: "Fancy trying {pick} today?",
+  }));
+  const prepared = await prepareTurn(text, p, state, m, () => {}, interpret);
+  const writer = vi.fn();
+  await prepareWording(prepared, text, "en", writer, () => {});
+  const result = await executePrepared(prepared, text, p, state, m, "en", true);
+  expect(result.mode).toBe("Groq · interpretation + reply");
+  expect(result.text).toContain("Fancy trying Idli today?");
+  expect(result.foods?.every((d) => d.price < 150)).toBe(true);
+  expect(state.qty).toBe(1);
+  expect(interpret).toHaveBeenCalledTimes(1);
+  expect(writer).not.toHaveBeenCalled();
+  expect(calls).toEqual([
+    "view_cart",
+    "get_order_history",
+    "get_recommendations",
+  ]);
+  const barred = await runTurn({}, prepared, m, async (_, tools) => {
+    await tools.call("add_to_cart", { dish_id: "D0001" });
+    throw Error("unexpected write");
+  });
+  expect(barred.phase).toBe("blocked");
+  expect(calls).not.toContain("add_to_cart");
+});
+
+it("uses a minimal writing brief and substitutes only verified menu facts", async () => {
+  const { state, m } = thread();
+  const text = "Hey Genie, show me dosa";
+  const prepared = await prepareTurn(text, p, state, m, () => {});
+  const write = vi.fn(async () => "How about {pick} today?");
+  await prepareWording(prepared, text, "en", write, () => {});
+  expect(write).toHaveBeenCalledWith(
+    {
+      language: "en",
+      goal: "search",
+      followUp: false,
+      tone: "casual",
+      preference: undefined,
+    },
+    expect.any(Function),
+  );
+  const r = await executePrepared(prepared, text, p, state, m, "en", true);
+  expect(r.mode).toBe("Groq · reply");
+  for (const part of [
+    "How about Dosa today?",
+    "Cafe",
+    "₹135",
+    "4.4/5",
+    "20 minutes",
+  ])
+    expect(r.text).toContain(part);
+});
+
+it.each([
+  "Hi",
+  "Show my cart",
+  "Checkout",
+  "Add dosa",
+  "Confirm",
+  "What are my preferences?",
+  "Show dosa and review my cart",
+])("skips generated wording for %s", async (text) => {
+  const { m, state } = thread();
+  const prepared = await prepareTurn(text, p, state, m, () => {});
+  const writer = vi.fn();
+  await prepareWording(prepared, text, "en", writer, () => {});
+  expect(writer).not.toHaveBeenCalled();
+});
+
+it("keeps the local response when generated wording includes false facts", async () => {
+  const { m, state } = thread();
+  const text = "Show me dosa";
+  const prepared = await prepareTurn(text, p, state, m, () => {});
+  await prepareWording(
+    prepared,
+    text,
+    "en",
+    async () => "How about {pick} for ₹25?",
+    () => {},
+  );
+  const r = await executePrepared(prepared, text, p, state, m, "en", true);
+  expect(r.mode).toBe("Local · invalid response");
+  expect(r.text).toContain("₹135");
+  expect(r.text).not.toContain("₹25");
+});
+
+it("keeps ranking hints subordinate to dietary and spending limits", () => {
+  const menu = [
+    dish("Bhel", { price: 151 }),
+    dish("Dabeli", { open: false }),
+    dish("Pani Puri", { allergens: ["peanut"] }),
+    dish("Chicken Chaat", { veg_type: "nonveg" }),
+    dosa,
+  ];
+  const result = recommend(menu, { ...p, allergens: ["peanut"] }, learn([]), {
+    ...breakfast,
+    budget: 150,
+    craving: "tangy",
+  });
+  expect(result.map((x) => x.dish)).toEqual([dosa]);
 });

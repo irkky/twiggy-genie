@@ -1,3 +1,4 @@
+import { cravings } from "../../../shared/constants/recommendations";
 import { intentId } from "./registry";
 import { z } from "zod";
 export type Send = (data: Record<string, unknown>) => void;
@@ -24,6 +25,26 @@ export const intent = z.strictObject({
     .describe("Omit unless a delivery time was specified"),
   spicy: z.boolean().optional(),
   ambiguous: z.boolean(),
+  craving: z
+    .enum(cravings)
+    .optional()
+    .describe(
+      "For implicit food preferences only. Omit for a named dish, cuisine or action.",
+    ),
+  evidence: z
+    .string()
+    .max(100)
+    .optional()
+    .describe(
+      "Exact short phrase supporting the craving, copied from the request.",
+    ),
+  invitation: z
+    .string()
+    .max(160)
+    .optional()
+    .describe(
+      "Optional friendly question with the literal {pick} for a read-only recommendation.",
+    ),
   comparison: z
     .enum([
       "cheapest",
@@ -90,3 +111,19 @@ export type { IntentName } from "./registry";
 export type Slot<T> =
   | { status: "missing" | "unknown" | "removed" }
   | { status: "explicit" | "inferred"; value: T };
+
+export type FailureCode =
+  | "timeout"
+  | "rate limited"
+  | "authentication"
+  | "model unavailable"
+  | "invalid response"
+  | "service unavailable"
+  | "request rejected"
+  | "network"
+  | "provider unavailable";
+export class ProviderFailure extends Error {
+  constructor(readonly code: FailureCode) {
+    super(code);
+  }
+}

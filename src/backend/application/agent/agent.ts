@@ -1,3 +1,9 @@
+import {
+  eligibleForWording,
+  replyLanguage,
+  safeInvitation,
+  suggestionText,
+} from "./wording";
 import { personalReply } from "./personal";
 import { lookup, presented, relatedOptions } from "./link";
 import { sequence } from "./sequence";
@@ -16,7 +22,6 @@ import {
   noMatch,
 } from "./conversation";
 import { hindiReply } from "./hindi";
-import { detectLanguage } from "../nlu/normalize";
 import { recovery, distinct } from "./recovery";
 import { applyPreferences } from "./preferences";
 import { followUp, names, resolveEdit, editCart } from "./follow-ups";
@@ -50,12 +55,60 @@ export async function executePrepared(
   language?: "en" | "hi",
   interpret = false,
 ) {
-  const hindi =
-    language === "hi" || (/[\u0900-\u097f]/.test(text) && !/[a-z]/i.test(text));
+  const lang = replyLanguage(text, language);
+  const hindi = lang === "hi";
+  const { turn } = prepared;
+  const invitation = eligibleForWording(prepared)
+    ? safeInvitation(turn.invitation, lang)
+    : undefined;
   const msg = await runTurn(state, prepared, m, (s, tools) =>
-    dispatch(prepared, text, p, s, tools, hindi ? "hi" : language, interpret),
+    dispatch(prepared, text, p, s, tools, hindi ? "hi" : language, invitation),
   );
   if (hindi && !prepared.personal) msg.text = hindiReply(msg, state, text);
+  if (
+    msg.phase === "clarify" &&
+    !prepared.plan.reply &&
+    turn.objectives.length === 1 &&
+    turn.issues.length === 1 &&
+    ["uncertain request", "missing preference"].includes(turn.issues[0]) &&
+    !turn.negated &&
+    ["unknown", "search"].includes(turn.primary)
+  ) {
+    const choices = state.options?.length;
+    msg.text = choices
+      ? hindi
+        ? "इनमें से किसके बारे में बताऊँ? नाम या नंबर बता दीजिए।"
+        : lang === "hinglish"
+          ? "Kaunsa wala? Naam ya number bata do."
+          : "Which one caught your eye? You can use its name or number."
+      : hindi
+        ? "कुछ हल्का खाने का मन है या भरपेट?"
+        : lang === "hinglish"
+          ? "Kuch halka khana hai ya pet bhar ke?"
+          : "Would you like a light bite or something more filling?";
+  }
+  if (
+    invitation &&
+    msg.phase === "suggest" &&
+    msg.foods?.length &&
+    !msg.order &&
+    !msg.preview
+  ) {
+    if (!prepared.personal)
+      msg.text = suggestionText(msg.foods[0], state.qty ?? 1, lang, invitation);
+    msg.mode =
+      turn.source === "hybrid"
+        ? "Groq · interpretation + reply"
+        : "Groq · reply";
+  } else if (turn.failure && interpret)
+    msg.mode =
+      (turn.source === "hybrid" ? "Groq" : "Local") + " · " + turn.failure;
+  else if (turn.source === "hybrid") msg.mode = "Groq · interpretation";
+  else if (
+    interpret &&
+    ["invalid", "ungrounded", "ambiguous"].includes(turn.provider)
+  )
+    msg.mode = "Local · " + turn.provider + " interpretation";
   return msg;
 }
 async function dispatch(
@@ -65,15 +118,10 @@ async function dispatch(
   s: State,
   m: MCP,
   language: "en" | "hi" | undefined,
-  interpret: boolean,
+  invitation?: string,
 ): Promise<Message> {
   const t = turn.inferred?.comparison ?? turn.canonical;
-  const mode =
-    turn.source === "hybrid"
-      ? "Groq"
-      : turn.provider === "unavailable" && interpret
-        ? "Local · provider unavailable"
-        : "Local";
+  const mode = "Local";
   const say = (text: string, extra: Partial<Message> = {}): Message => ({
     role: "assistant",
     text,
@@ -89,8 +137,7 @@ async function dispatch(
   }
   const hi =
     language !== "hi" &&
-    (["hi-Latn", "hinglish"].includes(detectLanguage(text)) ||
-      hinglish.test(t));
+    (replyLanguage(text, language) === "hinglish" || hinglish.test(t));
   if (personal)
     return personalReply(
       personal,
@@ -98,11 +145,9 @@ async function dispatch(
       p,
       s,
       m,
-      language === "hi"
-        ? "hi"
-        : hi || /\b(?:meri|pasand|jaisa|kya|naya)\b/i.test(text)
-          ? "hinglish"
-          : "en",
+      replyLanguage(text, language),
+      snapshot,
+      invitation,
     );
   const [first, second] = turn.objectives;
   if (
@@ -832,6 +877,7 @@ async function dispatch(
   if (
     (action.swap ||
       (turn.primary === "add" &&
+        turn.source !== "hybrid" &&
         (!turn.inferred?.query || !!named) &&
         /\border\b|get me|hata|^add |kar do/.test(t))) &&
     !/show|suggest|dikhao/.test(t)

@@ -181,6 +181,19 @@ async function testPersonalization() {
   assert(
     next.foods?.every((d) => d.price < 300 && !d.allergens.includes("peanut")),
   );
+  a.newChat();
+  const tangy = await a.chat(
+    "Aaj kuch chatpata sa ho jaye under ₹300 no peanuts",
+  );
+  assert(tangy.foods?.length);
+  assert.match(tangy.text, /ho jaye/);
+  const cheaper = await a.chat("under 200");
+  assert(cheaper.foods?.length);
+  assert(
+    cheaper.foods.every(
+      (d) => d.price < 200 && !d.allergens.includes("peanut"),
+    ),
+  );
   assert.equal((await a.mcp("view_cart")).cart.version, before.version);
   a.newChat();
   assert.doesNotMatch(

@@ -1,3 +1,5 @@
+import { canRecommend, cravingFor } from "./craving";
+import type { Craving } from "../../../shared/constants/recommendations";
 import { recognize } from "./recognize";
 import type { Mention } from "./entity";
 import { classify, type Objective } from "./classify";
@@ -7,6 +9,8 @@ import {
   intent,
   batchHints,
   type Interpreter,
+  ProviderFailure,
+  type FailureCode,
   type SearchContext,
   type Send,
 } from "./contract";
@@ -15,6 +19,9 @@ import { injection, parseTurn, type Parsed } from "./parse";
 type Source = "local" | "hybrid" | "fallback";
 type Single = Parsed & {
   source: Source;
+  craving?: Craving;
+  invitation?: string;
+  failure?: FailureCode;
   validation: "valid" | "clarify" | "unsupported";
   provider:
     | "skipped"
@@ -126,8 +133,15 @@ async function resolveSingle(
           : "valid",
     provider: "skipped",
   };
-  if (issues.length || !parsed.needsProvider) return local;
+  if (issues.length) return local;
+  const craving = cravingFor(parsed);
+  if (craving) {
+    local.craving = craving;
+    local.primary = "search";
+  }
+  if (!parsed.needsProvider) return local;
   function fallback(reason: Single["provider"]): Single {
+    if (craving) return { ...local, source: "fallback", provider: reason };
     const uncertain =
       parsed.primary === "unknown" ||
       (!parsed.entities.dish &&
@@ -157,13 +171,38 @@ async function resolveSingle(
   let raw: unknown;
   try {
     raw = await provider(parsed.original, send, ctx);
-  } catch {
-    return fallback("unavailable");
+  } catch (error) {
+    return {
+      ...fallback("unavailable"),
+      failure:
+        error instanceof ProviderFailure ? error.code : "provider unavailable",
+    };
   }
   const output = intent.safeParse(raw);
   if (!output.success) return fallback("invalid");
   const ai = output.data;
   if (ai.ambiguous) return fallback("ambiguous");
+  const evidence = ai.evidence?.trim().toLowerCase();
+  const quotedMood =
+    evidence &&
+    evidence.length >= 3 &&
+    parsed.normalized.toLowerCase().includes(evidence);
+  const specific = ai.query.trim() || ai.cuisine.trim();
+  // The model can only suggest how to rank a read. Only the parser sets hard limits.
+  if (
+    canRecommend(parsed) &&
+    !specific &&
+    (craving || (ai.craving && quotedMood))
+  ) {
+    return {
+      ...local,
+      primary: "search",
+      source: "hybrid",
+      provider: "accepted",
+      craving: craving ?? ai.craving,
+      invitation: ai.invitation,
+    };
+  }
   if (
     ai.comparison &&
     parsed.primary === "unknown" &&
@@ -202,7 +241,9 @@ async function resolveSingle(
     primary: parsed.primary === "unknown" ? "search" : parsed.primary,
     source: "hybrid",
     provider: "accepted",
+    craving: undefined,
     inferred: { query, cuisine },
+    invitation: ai.invitation,
   };
 }
 
@@ -271,7 +312,10 @@ export async function resolveTurn(
       provider,
       send,
     );
-    if (single.source === "hybrid" && first.id === "unknown") {
+    if (
+      (single.source === "hybrid" || single.craving) &&
+      first.id === "unknown"
+    ) {
       first.id = single.primary;
       Object.assign(first, registry[first.id]);
     }
@@ -291,6 +335,7 @@ export async function resolveTurn(
         : mentions,
     };
   }
+  let failure: FailureCode | undefined;
   let source: Source = "local",
     outcome: Single["provider"] = "skipped";
   const unresolved = objectives.filter(
@@ -322,7 +367,9 @@ export async function resolveTurn(
                 async () => hint,
                 send,
               );
-              return resolved.provider === "accepted" && resolved.primary === id
+              return !resolved.craving &&
+                resolved.provider === "accepted" &&
+                resolved.primary === id
                 ? resolved
                 : undefined;
             }),
@@ -341,7 +388,11 @@ export async function resolveTurn(
             outcome = "accepted";
           }
         }
-      } catch {
+      } catch (error) {
+        failure =
+          error instanceof ProviderFailure
+            ? error.code
+            : "provider unavailable";
         outcome = "unavailable";
       }
     }
@@ -368,6 +419,7 @@ export async function resolveTurn(
     issues,
     source,
     provider: outcome,
+    failure,
     validation: unsupported
       ? "unsupported"
       : issues.length

@@ -1,3 +1,5 @@
+import { prepareWording, replyLanguage } from "./wording";
+import { writeInvitation } from "../../infrastructure/ai/groq-reply";
 import { isMemory } from "../nlu/personal";
 import { cityWeather } from "../../infrastructure/weather";
 import { Pool } from "pg";
@@ -12,7 +14,7 @@ import { prepareTurn } from "./turn";
 import { loadState, persistable } from "./state";
 import { hash } from "../../infrastructure/security/digest";
 
-import type { Send } from "../nlu/contract";
+import type { Interpreter, Send } from "../nlu/contract";
 import { interpret } from "../../infrastructure/ai/groq-interpreter";
 // Do not hold a commerce pool connection while waiting for agent tool calls.
 const chatLocks = new Pool({
@@ -63,8 +65,11 @@ export function chatStream(
             "The conversation changed. Refresh before continuing.",
             409,
           );
-          const provider =
-            process.env.GROQ_API_KEY && !b.fallback ? interpret : undefined;
+          const provider: Interpreter | undefined =
+            process.env.GROQ_API_KEY && !b.fallback
+              ? (text, emit, context, segments) =>
+                  interpret(text, emit, context, segments, b.language)
+              : undefined;
           const prepared = await prepareTurn(
             b.text,
             row.data,
@@ -73,9 +78,24 @@ export function chatStream(
             send,
             provider,
           );
-          // Do not hold the chat transaction open during external weather I/O.
-          if (prepared.personal && !isMemory(prepared.personal.kind))
-            prepared.personal.weather = await cityWeather(row.data.city);
+          // Never hold a chat lock during model or weather requests.
+          const replies = process.env.GROQ_REPLIES !== "false";
+          const [weather] = await Promise.all([
+            prepared.personal && !isMemory(prepared.personal.kind)
+              ? cityWeather(row.data.city)
+              : null,
+            provider && replies
+              ? prepareWording(
+                  prepared,
+                  b.text,
+                  replyLanguage(b.text, b.language),
+                  writeInvitation,
+                  send,
+                )
+              : undefined,
+          ]);
+          if (prepared.personal) prepared.personal.weather = weather;
+          if (!replies) prepared.turn.invitation = undefined;
           lock = await chatLocks.connect();
           await lock.query("BEGIN");
           if (!cid)

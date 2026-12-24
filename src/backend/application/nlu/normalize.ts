@@ -28,7 +28,7 @@ const tens: Record<string, number> = {
 export function detectLanguage(text: string) {
   const devanagari = /[\u0900-\u097f]/.test(text);
   const roman =
-    /\b(bhai|dikhao|dikha|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana|khana|rakhna|rakho|bina|nahi|sasta|teekha|tikha|shakahari|namaste|rupaye|wala|jaldi|kam mirch|sabse)\b/i.test(
+    /\b(bhai|dikhao|dikha|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana|khana|rakhna|rakho|bina|nahi|sasta|teekha|tikha|shakahari|namaste|rupaye|wala|jaldi|kam mirch|sabse|aaj|chatpata|chatpati|bhook|khau|paise|khaun|pasand|dikhaao|yaar|kaisa|chalega|batao|meri|jaisa|kya|naya|kitna|kitni|aayega|lagega|khao|badiya)\b/i.test(
       text,
     );
   if (devanagari) return /[a-z]/i.test(text) ? "hinglish" : "hi";
@@ -90,6 +90,22 @@ export function prepare(original: string) {
         .replace(/(\d)\s*[-–]\s*minutes?/gi, "$1 minutes"),
     ),
   )
+    .replace(
+      /^how about (?=(?:something|some|a |an |food|lunch|dinner|breakfast)\b)/,
+      "suggest ",
+    )
+    .replace(
+      /^(?:what (?:can|could) i (?:get|eat|have)|what(?:'s| is) available) for (?:rs ?)?(\d{2,5})(?: rupees)?[.?! ]*$/,
+      "suggest food up to $1",
+    )
+    .replace(
+      /^(?:kitna time lagega|kitni der lagegi|kab tak aayega)[?!. ]*$/,
+      "how long for that",
+    )
+    .replace(
+      /^(?:hi|hey|hello|namaste)(?: genie)?[,! ]+(?=(?:show|find|recommend|suggest|kuch|i want|i feel)\b)/,
+      "",
+    )
     .replace(
       /\b(?:biryani[sz]|biriyani|biryaniy|briyani|biryaani)\b/g,
       "biryani",

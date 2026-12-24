@@ -1,36 +1,30 @@
+import type { PersonalTurn } from "./turn";
 import {
   learn,
   mealAt,
   recommend,
   remainingBudget,
-  type Weather,
   type Meal,
 } from "../../../shared/recommendations";
+import type { Cart } from "../../../shared/types/cart";
 import type { Message } from "../../../shared/types/message";
 import type { Profile } from "../../../shared/types/profile";
 import type { MCP, State } from "./agent-types";
-import type { PersonalRequest } from "../nlu/personal";
 import type { Understanding } from "../nlu/understand";
 import { applyPreferences, fits } from "./preferences";
 import { family } from "./recovery";
+import { suggestionText } from "./wording";
 import { invalidate } from "./state";
 
-export type PersonalTurn = {
-  kind: PersonalRequest;
-  like?: string;
-  weather?: Weather | null;
-  at: number;
-  more: boolean;
-  refine: boolean;
-  forWeather: boolean;
-};
 export async function personalReply(
-  { kind, like, weather, at, more, refine, forWeather }: PersonalTurn,
+  { kind, like, weather, at, more, refine, forWeather, craving }: PersonalTurn,
   turn: Understanding,
   p: Profile,
   s: State,
   m: MCP,
   lang: "en" | "hi" | "hinglish",
+  snapshot?: Cart,
+  invitation?: string,
 ): Promise<Message> {
   const tr = (en: string, hi: string, mix: string) =>
     lang === "hi" ? hi : lang === "hinglish" ? mix : en;
@@ -171,7 +165,7 @@ export async function personalReply(
       ),
     );
   }
-  const { cart } = await m.call("view_cart");
+  const cart = snapshot ?? (await m.call("view_cart")).cart;
   const history = [
     ...new Set([
       ...(s.browse?.seen ?? []),
@@ -184,7 +178,7 @@ export async function personalReply(
   const restaurant = cart.items[0]?.restaurant_id ?? prior?.restaurant_id;
   s.filters = { ...s.filters, restaurant_id: restaurant };
   s.topic = "offers";
-  s.browse = { seen: history, bounds: [], style: kind };
+  s.browse = { seen: history, bounds: [], style: kind, craving };
   s.alternativeFor = undefined;
   s.focus = undefined;
   s.options = [];
@@ -211,7 +205,17 @@ export async function personalReply(
     menu.filter((d) => fits(d, s, p)),
     { ...p, ...s.taste },
     taste,
-    { budget, restaurant, style, seen, meal, weather, more, forWeather },
+    {
+      budget,
+      restaurant,
+      style,
+      seen,
+      meal,
+      weather,
+      more,
+      forWeather,
+      craving,
+    },
   );
   const top = ranked[0];
   if (!top) {
@@ -301,36 +305,41 @@ export async function personalReply(
         "आपको " + d.cuisine + " पसंद है।",
         "Aapko " + d.cuisine + " pasand hai.",
       );
-    if (top.timely && lang === "en") return "A pick for " + meal + ".";
+    if (top.timely && lang === "en" && !craving)
+      return "Here’s an idea for " + meal + ".";
     if (taste.cuisines.has(d.cuisine))
       return tr(
         "You’ve ordered " + d.cuisine + " food before.",
         "आपने पहले भी " + d.cuisine + " खाना मँगाया है।",
         "Aap pehle bhi " + d.cuisine + " order kar chuke hain.",
       );
+    if (craving) return;
     return tr(
-      "This fits your ₹" + budget + " allowance.",
+      "This fits your ₹" + budget + " budget.",
       "यह ₹" + budget + " के बजट में है।",
       "Ye ₹" + budget + " ke budget mein hai.",
     );
   }
+  const fallback = tr(
+    more
+      ? "How about {pick} instead?"
+      : craving === "comfort"
+        ? "How about {pick} today?"
+        : "How does {pick} sound?",
+    more
+      ? "फिर {pick} कैसा रहेगा?"
+      : craving === "tangy"
+        ? "आज {pick} हो जाए?"
+        : "{pick} कैसा रहेगा?",
+    more
+      ? "Phir {pick} try karein?"
+      : craving === "tangy"
+        ? "Aaj {pick} ho jaye?"
+        : "{pick} kaisa rahega?",
+  );
   return {
     ...say(
-      reason() +
-        " " +
-        d.name +
-        " · " +
-        d.restaurant +
-        " · ₹" +
-        d.price +
-        " · " +
-        d.rating.toFixed(1) +
-        "/5 · " +
-        tr(
-          "about " + d.eta + " min",
-          "करीब " + d.eta + " मिनट",
-          "lagbhag " + d.eta + " min",
-        ),
+      suggestionText(d, 1, lang, invitation ?? fallback, reason()),
       "suggest",
     ),
     foods: s.options,

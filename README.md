@@ -54,7 +54,9 @@ Use the language button in the chat composer to switch between English and Hindi
 
 For dictation, open the app over HTTPS or localhost and allow microphone access. Tap the mic, speak and tap Stop. Stop or the 30-second limit sends the clip to Groq for transcription. Cancel during recording discards it. Edit the draft and press Send yourself. If transcription fails, supported browsers offer their own dictation service. The speaker uses installed browser or device voices. Enable a Hindi voice in device settings for Hindi playback.
 
-Set GROQ_API_KEY on the server and restart. The default model is `openai/gpt-oss-120b` and can be overridden with GROQ_MODEL. Groq extracts search intent through a typed function call. The application orchestrates MCP and formats responses. Common orders, edits and confirmations work without a key. Inspect the trace for the mode used. A provider error can trigger the local parser. Live provider quality has not been measured in the checked-in run.
+Set `GROQ_API_KEY` on the server and restart. The default `GROQ_MODEL` is `openai/gpt-oss-120b`. Groq can interpret unfamiliar food requests and phrase suggestions in English, Hindi and Hinglish. Try “Aaj kuch chatpata ho jaye” followed by “Under ₹200”. Cravings influence ranking. The app checks limits, supplies menu facts and controls cart actions and confirmation.
+
+Set `GROQ_REPLIES=false` to keep interpretation and use local wording. Without a key or during an outage, the local parser handles common requests and asks for clarification when needed. The chat trace distinguishes interpretation, generated wording and local fallback, including timeouts and rate limits. The checked-in evaluation covers local mode.
 
 ## Connect an MCP client
 

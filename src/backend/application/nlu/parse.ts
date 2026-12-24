@@ -18,7 +18,7 @@ const outside =
 const no = /^(no|nope|stop|cancel|nahi|nahin|नहीं)[.! ]*$/;
 export const affirm =
   /^(yes|yes please|yes place it|place order|confirm|confirm order|go ahead|haan|ha|han|हाँ|kar do|pakka)[.! ]*$/;
-const change =
+export const change =
   /\b(add|order|place|buy|remove|delete|cancel|clear|swap|replace|switch|confirm|checkout|increase|decrease|change|hata)\b/;
 const negative =
   /\b(don't|dont|do not|never|not|no|without|except|avoid|exclude|nahi|mat)\b/;
@@ -38,7 +38,7 @@ export function parseTurn(original: string, budgetReply = false) {
   const reference =
     index != null
       ? "ordinal"
-      : /\b(that(?! (?:arrives?|comes?|costs?|takes?|is|has|fits?))|this|it|same|wahi|isko)\b/.test(
+      : /\b(that(?! (?:arrives?|comes?|costs?|takes?|is|has|fits?|feels?|tastes?|sounds?|reminds?))|this|it|same|wahi|isko)\b/.test(
             t,
           )
         ? "focus"
@@ -324,9 +324,8 @@ export function parseTurn(original: string, budgetReply = false) {
         !reference &&
         !action.edit &&
         (named
-          ? limits.spicy
-          : !isPreferenceSearch(limits.description) &&
-            !/dinner|lunch|snack|breakfast/.test(t))));
+          ? primary === "search" && limits.spicy
+          : !isPreferenceSearch(limits.description))));
   return {
     ...input,
     canonical: t,

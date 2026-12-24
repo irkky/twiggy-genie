@@ -181,6 +181,8 @@ export function hindiRequest(raw: string): string {
     .trim();
   if (/कितना तीखा|कितनी तीखी/.test(t)) return "how spicy is " + mapped;
   if (/कीमत|कितने का|कितने की/.test(t)) return "how much is " + mapped;
+  if (/^(?:कितना टाइम लगेगा|कितनी देर लगेगी|कब तक आएगा)[?।! ]*$/.test(t))
+    return "how long for that";
   if (/कितनी देर|कितना समय/.test(t)) return "how long for " + mapped;
   if (/क्या इसमें|क्या इसमे|क्या ये|क्या यह|क्या इस/.test(t)) return "is it " + mapped;
   if (/^(पहला|दूसरा|तीसरा)( वाला)?[?]?$/.test(t)) return mapped;

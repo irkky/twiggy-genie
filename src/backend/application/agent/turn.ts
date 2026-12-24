@@ -1,6 +1,8 @@
 import type { MCP, State } from "./agent-types";
 import { isMemory, personalRequest } from "../nlu/personal";
-import type { PersonalTurn } from "./personal";
+import type { Weather } from "../../../shared/recommendations";
+import type { Craving } from "../../../shared/constants/recommendations";
+import type { PersonalRequest } from "../nlu/personal";
 import { expire, type Outcome } from "./state";
 import { planTurn, transition } from "./transition";
 import { interpretMessage } from "./input";
@@ -11,6 +13,17 @@ import type { Profile } from "../../../shared/types/profile";
 import type { Message } from "../../../shared/types/message";
 import type { Tool } from "../../../shared/contracts/mcp-tools";
 import { Problem } from "../../domain/problem";
+
+export type PersonalTurn = {
+  kind: PersonalRequest;
+  craving?: Craving;
+  like?: string;
+  weather?: Weather | null;
+  at: number;
+  more: boolean;
+  refine: boolean;
+  forWeather: boolean;
+};
 
 export async function prepareTurn(
   text: string,
@@ -144,12 +157,17 @@ export async function prepareTurn(
       previous.topic === "offers" &&
       previous.browse?.style &&
       unqualified &&
-      (turn.objectives[0].id === "refine" || command?.omit || more)
+      (turn.objectives[0].id === "refine" || command?.omit || more || answer)
         ? previous.browse.style
         : undefined;
-    if (request || broad || follow)
+    if (request || broad || follow || turn.craving)
       personal = {
-        kind: request?.kind ?? (broad ? "personal" : (follow ?? "personal")),
+        kind:
+          request?.kind ??
+          (broad || turn.craving ? "personal" : (follow ?? "personal")),
+        craving:
+          turn.craving ??
+          (follow && !request ? previous.browse?.craving : undefined),
         more,
         refine: !!follow && !more && !request,
         forWeather: /\bweather\b|मौसम/i.test(text),
@@ -183,6 +201,18 @@ export async function runTurn(
       tool: T,
       args: Record<string, unknown> = {},
     ) => {
+      if (
+        turn.source === "hybrid" &&
+        ![
+          "view_cart",
+          "get_menu",
+          "get_recommendations",
+          "search_restaurants",
+          "get_order_history",
+          "track_order",
+        ].includes(tool)
+      )
+        throw new Problem("Please choose a dish or review your cart first.");
       const target =
         typeof args.dish_id === "string" ? args.dish_id : undefined;
       try {

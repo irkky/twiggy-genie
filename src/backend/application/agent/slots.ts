@@ -1,3 +1,4 @@
+import { cravingFor } from "../nlu/craving";
 import { names, numbers } from "../nlu/actions";
 import { allergens } from "../nlu/constraints";
 import { prepare } from "../nlu/normalize";
@@ -88,7 +89,10 @@ export function missingSlot(t: Understanding, draft: State, now: number) {
   draft.qty =
     t.action.quantity ?? (entities.dish || kind === "dish" ? 1 : draft.qty);
   draft.options = undefined;
-  draft.browse = undefined;
+  const craving = cravingFor(t);
+  draft.browse = craving
+    ? { style: "personal", craving, seen: [], bounds: [] }
+    : undefined;
   draft.swap = undefined;
   draft.edit = undefined;
   draft.topic = "offers";

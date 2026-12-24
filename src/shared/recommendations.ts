@@ -1,4 +1,4 @@
-import type { RecommendationStyle } from "./constants/recommendations";
+import type { Craving, RecommendationStyle } from "./constants/recommendations";
 import { allowed } from "./dietary";
 import type { Cart } from "./types/cart";
 import type { Food } from "./types/food";
@@ -114,12 +114,39 @@ export type Context = {
   meal: Meal;
   weather?: Weather | null;
   style?: RecommendationStyle;
+  craving?: Craving;
   budget?: number;
   restaurant?: string;
   seen?: string[];
   more?: boolean;
   forWeather?: boolean;
 };
+// Soft boosts only. The catalogue does not verify flavour, satiety or nutrition.
+function cravingScore(
+  craving: Craving | undefined,
+  name: string,
+  d: Food,
+  budget: number,
+) {
+  switch (craving) {
+    case "tangy":
+      return /chaat|pani puri|bhel|pav bhaji|dabeli/i.test(name) ? 6 : 0;
+    case "hearty":
+      return /thali|biryani|bhature|paratha|fried rice|bowl/i.test(name)
+        ? 5
+        : 0;
+    case "comfort":
+      return /khichdi|dal |paratha|idli|curry/i.test(name) ? 5 : 0;
+    case "treat":
+      return d.cuisine === "Desserts" ? 6 : 0;
+    case "value":
+      return (-10 * d.price) / Math.max(1, budget);
+    case "quick":
+      return -d.eta / 4;
+    default:
+      return 0;
+  }
+}
 const affinity = (map: Affinity, key: string) =>
   Math.log2(1 + (map.get(key)?.weight ?? 0));
 
@@ -167,6 +194,7 @@ export function recommend(
       )
         return [];
       const score =
+        cravingScore(context.craving, family, d, budget) +
         (cuisine && d.cuisine.toLowerCase() === cuisine ? 5 : 0) +
         (spice == null
           ? 0

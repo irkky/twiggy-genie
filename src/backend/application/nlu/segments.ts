@@ -1,6 +1,6 @@
 import { prepare } from "./normalize";
 import { names } from "./actions";
-import { parseTurn } from "./parse";
+import { change, parseTurn } from "./parse";
 
 const command =
   /^(?:please )?(?:show|display|list|tell|what|can|how|find|track|search|compare|recommend|suggest|add(?:ing)?|put|remove|delete|order|place|check ?out|review|confirm|cancel|clear(?:ing)?|empty|change|replace|swap|make|do not|don['’]?t|never|no thanks|yes|actually|instead|help|history)\b/i;
@@ -11,6 +11,9 @@ const secondary =
 const modifier =
   /^(?:i am (?:vegetarian|veg|jain)|non.veg|under|below|within|without|no |avoid|except|with |extra |in |only |not |make it (?:mild|spicy)|vegetarian|spicy|mild|please$|peanut|egg|dairy|milk|gluten|soy|nut|tree nut|cashew|almond|wheat|bina |kam |delivery|budget|arriv|less than|up to|₹|\d+ min)/i;
 export function segment(text: string, whole?: ReturnType<typeof parseTurn>) {
+  const readOnly =
+    !change.test(whole?.canonical ?? prepare(text).canonical) &&
+    !/\b(?:get me|kar do)\b|हटा|जोड़|खाली/i.test(text);
   const parts: { text: string; link: string }[] = [];
   let start = 0,
     link = "";
@@ -36,6 +39,37 @@ export function segment(text: string, whole?: ReturnType<typeof parseTurn>) {
         ))
     )
       continue;
+    if (readOnly) {
+      // Descriptions of mood or time qualify a single search.
+      if (
+        /^(?:(?:i['’]m|i am|feeling) )?(?:broke|hungry|starving|on a (?:tight )?budget|in a hurry|tired|mood off hai)$/i.test(
+          left,
+        ) &&
+        /^(?:what (?:can|should|could) i (?:eat|get|have)|suggest|recommend|show me|kya khau)\b/i.test(
+          right,
+        )
+      )
+        continue;
+      if (
+        join === "after" &&
+        /^(?:a |my )?(?:long |rough |busy |bad )?(?:day|shift|work|workout|class|exam)[.?! ]*$/i.test(
+          right,
+        )
+      )
+        continue;
+      if (
+        join === "but" &&
+        /^(?:more |less )?(?:filling|comforting|hearty|tangy|affordable)[.?! ]*$/i.test(
+          right,
+        )
+      )
+        continue;
+      if (
+        /^(?:hey|hi|hello|namaste)(?: genie)?$/i.test(left) &&
+        /^(?:show|find|recommend|suggest|kuch|i want|i feel)\b/i.test(right)
+      )
+        continue;
+    }
     const objective = command.test(right) || secondary.test(next);
     // A relative clause qualifies the dish or restaurant in the same request.
     if (

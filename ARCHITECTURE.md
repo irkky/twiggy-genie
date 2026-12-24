@@ -7,7 +7,7 @@ flowchart TB
   UI[Next.js web app] -->|session| API[HTTP routes]
   UI -->|chat stream| Genie[Genie orchestrator]
   Genie -->|message and bounded context| Parser[NLU]
-  Parser -->|unresolved searches| LLM[Groq via AI SDK]
+  Parser -->|unresolved searches or suggestion wording| LLM[Groq via AI SDK]
   LLM -->|structured fields| Parser
   Parser -->|validated turn or clarification| Genie
   Genie -->|SDK paired transports| MCP[Twiggy MCP tools]
@@ -120,8 +120,10 @@ The backend accepts the same chat request from the composer or an edited voice t
 
 1. `agent/input.ts` takes the original text and calls `nlu/parse.ts`. The parser retains the input, normalizes whitespace and Unicode, and derives a separate string for matching aliases. It extracts action, search terms, quantity, preferences, references and conflicts. Restaurant spans are protected during rewrites.
 2. The agent supplies a read-only snapshot to `nlu/understand.ts`. It reads the cart only when needed for interpretation and reuses that read during routing. The snapshot limits lists to six names and truncates names and prior searches to 120 characters. It omits credentials, user IDs, addresses, full history and checkout tokens.
-3. Deterministic matches stay local. For incomplete coverage the agent can inject `groq-interpreter.ts`. This adapter uses the existing AI SDK search tool, model timeout and zero retries. The NLU module imports no model client, database, dialogue manager or MCP tools. A strict Zod schema validates suggestions. A comparison must use the allowlist. Search terms need evidence in the input. The model cannot set quantities, budgets, diet or checkout permission.
-4. The agent handles a request for clarification before commerce actions and invalidates outstanding approval. Only the original explicit affirmative can proceed against a pending preview. `agent/preferences.ts` applies current-turn constraints to existing dialogue state. The NLU layer does not persist a second copy of the conversation or its interpretation.
+3. Local rules resolve known intents. For unfamiliar requests, `groq-interpreter.ts` uses a typed search tool with bounded context. Search terms and inferred cravings need evidence from the request. Comparisons and cravings come from fixed lists. Cravings affect ranking only. Hybrid turns can call only read tools. Quantities, spending limits, diet and checkout permission remain under application control.
+4. Eligible suggestions can include a brief question from the interpreter. If interpretation was skipped, `groq-reply.ts` can instead generate one from language, tone, goal, preference and follow-up status. Only a question with approved words and one `{pick}` slot can be displayed. The app inserts the menu item, price, rating and ETA from tool results. Invalid wording falls back locally.
+5. Both paths run before the conversation lock. The shared request helper allows one retry within the original timeout for transient failures or invalid tool output. A retry drops the optional wording request. Rate limits require a short Retry-After. Wording alone has a three-second cap. Logs include the operation, failure category and attempt count. The SDK's automatic retries are disabled.
+6. The agent handles a request for clarification before commerce actions and invalidates outstanding approval. Only the original explicit affirmative can proceed against a pending preview. `agent/preferences.ts` applies current-turn constraints to existing dialogue state. The NLU layer does not persist a second copy of the conversation or its interpretation.
 
 ## Conversation turns
 
