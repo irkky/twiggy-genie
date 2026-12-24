@@ -61,4 +61,8 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
     .getByRole("button", { name: "Reorder", exact: true })
     .click();
   await expect(page.getByRole("dialog").locator(".cartItem")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.locator("aside .cartItem button[aria-label^='Remove']").click();
+  await page.locator(".homeShortcuts").getByText("Order again").click();
+  await expect(page.getByRole("dialog").locator(".cartItem")).toHaveCount(1);
 });

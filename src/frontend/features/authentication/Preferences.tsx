@@ -12,7 +12,7 @@ import { api } from "@/frontend/services/api-client";
 import { fail, fresh, set } from "@/frontend/store/ui-store";
 import { Button } from "@/frontend/components/ui/Button";
 import type { User } from "./profile";
-import { useSaved } from "./Saved";
+import { useSaved } from "./SaveButton";
 export const dietNames = {
   veg: "Vegetarian",
   jain: "Jain",

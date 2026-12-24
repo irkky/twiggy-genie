@@ -31,7 +31,11 @@ import {
   sections,
   initials,
 } from "@/frontend/features/authentication/ProfilePanel";
-import { SaveButton } from "@/frontend/features/authentication/Saved";
+import {
+  SaveButton,
+  SavedContext,
+} from "@/frontend/features/authentication/SaveButton";
+import "@/frontend/styles/discovery.css";
 import { useVoiceSettings } from "@/frontend/features/chat/voiceSettings";
 import { Account } from "@/frontend/features/authentication/Account";
 import { History } from "@/frontend/features/chat/ChatHistory";
@@ -168,7 +172,7 @@ export function Home() {
     </button>
   );
   return (
-    <>
+    <SavedContext.Provider value={who.saved}>
       <header className="top">
         <div className="wrap topInner">
           <button className="logo" onClick={() => go("Genie")}>
@@ -248,10 +252,12 @@ export function Home() {
               menu={menu}
               orders={list}
               user={who}
+              loading={catalog.isPending}
               ready={ready}
             />
           ) : page === "Explore" ? (
             <Explore
+              loading={catalog.isPending}
               dishes={menu}
               cart={cart}
               restaurants={catalog.data?.restaurants || []}
@@ -333,6 +339,11 @@ export function Home() {
               <h3>
                 {menu.find((d) => d.restaurant_id === restaurant)?.restaurant}
               </h3>
+              {restaurant && (
+                <div className="choiceChips">
+                  <SaveButton kind="restaurant" id={restaurant} />
+                </div>
+              )}
               <Grid
                 foods={menu.filter((d) => d.restaurant_id === restaurant)}
                 cart={cart}
@@ -353,6 +364,6 @@ export function Home() {
           {alert}
         </Sheet>
       )}
-    </>
+    </SavedContext.Provider>
   );
 }

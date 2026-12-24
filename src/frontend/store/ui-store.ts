@@ -5,6 +5,8 @@ export type UI = {
   page: string;
   sheet: string;
   notice: string;
+  recent: string[];
+  places: string[];
   selected?: Food;
   restaurant?: string;
   thread?: string;
@@ -14,6 +16,8 @@ export type UI = {
   prefill: string;
 };
 export const useUI = create<UI>(() => ({
+  recent: [],
+  places: [],
   page: "Genie",
   sheet: "",
   notice: "",
@@ -43,3 +47,22 @@ export const fresh = () => {
   localStorage.removeItem("twig-thread");
   go("Genie");
 };
+
+function remember(ids: string[], id: string) {
+  return [id, ...ids.filter((x) => x !== id)].slice(0, 8);
+}
+export function openDish(d: Food) {
+  set((s) => ({
+    sheet: "Dish details",
+    selected: d,
+    recent: remember(s.recent, d.id),
+    places: remember(s.places, d.restaurant_id),
+  }));
+}
+export function openMenu(id: string) {
+  set((s) => ({
+    sheet: "Restaurant menu",
+    restaurant: id,
+    places: remember(s.places, id),
+  }));
+}

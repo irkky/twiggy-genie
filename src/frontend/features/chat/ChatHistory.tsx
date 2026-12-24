@@ -11,6 +11,25 @@ import { useVoiceSettings } from "./voiceSettings";
 import type { Message } from "@/shared/types/message";
 
 type Thread = { id: string; title: string; pinned: boolean; updated: string };
+export async function resume(id: string) {
+  const { sheet, chatSession: session, messages: before } = useUI.getState();
+  const messages = await api<Message[]>("conversations/" + id);
+  if (
+    useUI.getState().sheet !== sheet ||
+    useUI.getState().sending ||
+    useUI.getState().chatSession !== session ||
+    useUI.getState().messages !== before
+  )
+    return;
+  set((s) => ({
+    messages,
+    thread: id,
+    prefill: "",
+    chatSession: s.chatSession + 1,
+  }));
+  localStorage.setItem("twig-thread", id);
+  go("Genie");
+}
 export function History() {
   const qc = useQueryClient();
   const { hi } = useVoiceSettings();
@@ -39,16 +58,7 @@ export function History() {
     }) => {
       const path = "conversations/" + id;
       if (!change) {
-        const messages = await api<Message[]>(path);
-        if (useUI.getState().sheet !== "Conversations") return;
-        set((s) => ({
-          messages,
-          thread: id,
-          prefill: "",
-          chatSession: s.chatSession + 1,
-        }));
-        localStorage.setItem("twig-thread", id);
-        go("Genie");
+        await resume(id);
         return;
       }
       if (change === "delete") {

@@ -51,6 +51,12 @@ Open [localhost:3000](http://localhost:3000). For the optimized local build, sto
 - Copy a reply or rate it helpful or unhelpful. Tap the selected thumb again to remove your rating. Feedback counts appear in `npm run eval:metrics`.
 - **History** searches titles and messages and returns up to 50 matches, pinned chats first. Rename, pin or delete a chat there. Deletion also removes its ratings.
 
+### Food discovery
+
+- Use **Explore** to filter by cuisine, delivery time, budget and spice. Select the restaurant name on a card to open its menu. Tap the heart to save a dish or **Ask Genie** to prepare a chat draft.
+- A flame shows the catalogue spice level out of five. Top rated means at least 4.8/5 and Quick delivery means an estimated 25 minutes or less. The 30-minute home section uses a separate 30-minute cutoff.
+- Home uses your remaining budget and current cart restaurant. Order again restores the last eligible personal delivery to an empty cart for review. Recently viewed dishes and restaurants are kept in memory until reload.
+
 ### Personalization
 
 - Try “I prefer mild food”, “Suggest something for me under ₹300”, then “Try something new”. “What are my preferences?” distinguishes your saved settings from this chat. “Forget my chat preferences” clears the chat’s taste hints. Edit the profile to change saved settings.

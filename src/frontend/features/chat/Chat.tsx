@@ -27,7 +27,8 @@ import type { User } from "@/frontend/features/authentication/profile";
 import { Button } from "@/frontend/components/ui/Button";
 import { OrderCard } from "@/frontend/features/orders/OrderCard";
 import { ReceiptView } from "@/frontend/features/checkout/ReceiptView";
-import { Grid } from "@/frontend/features/catalogue/Food";
+import { HomeSections } from "./HomeSections";
+import { Grid, Skeletons } from "@/frontend/features/catalogue/Food";
 import { Genie } from "@/frontend/components/illustrations/Genie";
 import { Mark } from "@/frontend/components/illustrations/BrandMark";
 import { useVoice } from "./useVoice";
@@ -38,12 +39,14 @@ export function Chat({
   orders,
   user,
   ready,
+  loading,
 }: {
   menu: Food[];
   cart?: Cart;
   orders: Order[];
   user: User;
   ready: boolean;
+  loading: boolean;
 }) {
   const { messages, thread, prefill, sending } = useUI();
   const busy = !!sending;
@@ -58,20 +61,25 @@ export function Chat({
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const chatting = messages.length > 0;
-  const { picks, meal, weather, returning } = usePicks(
+  const sections = usePicks(
     ready && !chatting,
     user.profile,
     orders,
     menu,
     cart,
   );
+  const { picks, meal, weather, returning } = sections;
   const foods = picks.map((pick) => pick.dish);
   const replies = (
     <QuickReplies
       last={messages.at(-1)}
       returning={returning}
       meal={meal}
-      weather={picks.some((x) => x.seasonal) ? weather : null}
+      weather={
+        sections.seasonal.length || picks.some((x) => x.seasonal)
+          ? weather
+          : null
+      }
       budget={Math.min(300, user.profile.budget)}
       hi={hi}
       send={send}
@@ -462,25 +470,52 @@ export function Chat({
       {!chatting && (
         <>
           {replies}
-          <div className="between pickTitle">
-            <h2>
-              <Sparkle weight="fill" /> {tr("Genie’s picks", "जीनी की पसंद")}
-            </h2>
-            <button className="link" onClick={() => go("Explore")}>
-              {tr("View all", "सभी देखें")} <ArrowRight />
-            </button>
-          </div>
-          {foods.length ? (
-            <Grid foods={foods} cart={cart} />
-          ) : !menu.length ? (
-            <p>{tr("Finding nearby dishes…", "आसपास के व्यंजन खोज रहा हूँ…")}</p>
+          {!ready || loading ? (
+            <Skeletons />
           ) : (
-            <p>
-              {tr(
-                "No featured picks match your preferences. Explore the full menu.",
-                "आपकी पसंद का व्यंजन नहीं मिला। पूरा मेन्यू देखें।",
+            <HomeSections
+              sections={sections}
+              menu={menu}
+              cart={cart}
+              hi={hi}
+              canResume={!voice.active && !text.trim()}
+            >
+              <div className="between pickTitle">
+                <h2>
+                  <Sparkle weight="fill" /> {tr("Genie’s picks", "जीनी की पसंद")}
+                </h2>
+                <button className="link" onClick={() => go("Explore")}>
+                  {tr("View all", "सभी देखें")} <ArrowRight />
+                </button>
+              </div>
+              {foods.length ? (
+                <Grid
+                  foods={foods}
+                  cart={cart}
+                  badges={
+                    new Map(
+                      picks.map((x) => [
+                        x.dish.id,
+                        x.familiar
+                          ? tr("Ordered before", "पहले मँगाया")
+                          : x.seasonal
+                            ? tr("Weather pick", "मौसम के लिए")
+                            : x.timely
+                              ? tr("Meal pick", "आज की पसंद")
+                              : "",
+                      ]),
+                    )
+                  }
+                />
+              ) : sections.inCart.length ? null : (
+                <p>
+                  {tr(
+                    "No featured picks match your preferences. Explore the full menu.",
+                    "आपकी पसंद का व्यंजन नहीं मिला। पूरा मेन्यू देखें।",
+                  )}
+                </p>
               )}
-            </p>
+            </HomeSections>
           )}
         </>
       )}

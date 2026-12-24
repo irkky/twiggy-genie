@@ -1,0 +1,266 @@
+.gridFood article {
+  position: relative;
+  container-type: inline-size;
+}
+.gridFood .cardHeart,
+.dishBadge {
+  position: absolute;
+  z-index: 1;
+  top: 9px;
+  background: var(--paper);
+  box-shadow: 0 2px 8px #0002;
+}
+.gridFood .cardHeart {
+  right: 9px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.cardHeart[aria-pressed="true"],
+.cardHeart:hover,
+.heat svg {
+  color: var(--pop);
+}
+.dishBadge {
+  left: 9px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 750;
+  pointer-events: none;
+  max-width: calc(100% - 58px);
+}
+.menuLink {
+  display: block;
+  max-width: 100%;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+.menuLink:hover,
+.askGenie:hover {
+  color: var(--link);
+}
+.metrics .heat {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 3px;
+}
+.askGenie {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 13px;
+  margin-top: 10px;
+  padding: 6px 0;
+  color: var(--tone);
+}
+.askGenie svg {
+  font-size: 16px;
+  color: var(--pop);
+}
+.gridFood .between {
+  min-height: 36px;
+}
+@container (max-width:205px) {
+  .gridFood article .metrics {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .gridFood article .metrics svg {
+    width: 13px;
+  }
+  .gridFood article .metrics span {
+    padding: 0;
+  }
+  .gridFood article .dishBadge {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  .gridFood article .price {
+    font-size: 15px;
+  }
+  .gridFood article .quantity {
+    gap: 0;
+  }
+  .gridFood article .quantity button {
+    width: 29px;
+  }
+  .gridFood article .between {
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  .gridFood article .menuLink {
+    font-size: 12px;
+  }
+}
+.cuisines,
+.recentFood > div,
+.homeShortcuts {
+  display: flex;
+  gap: 12px;
+  overflow: auto;
+  scroll-snap-type: x proximity;
+  padding: 4px 3px 8px;
+}
+.cuisines button {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  scroll-snap-align: start;
+  font-size: 13px;
+  font-weight: 700;
+  min-width: 82px;
+  flex: 1;
+}
+.cuisines svg {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  padding: 13px;
+  background: #ffd5b5;
+  color: #693016;
+}
+.cuisines button:nth-child(3n + 2) svg {
+  background: #cedebe;
+  color: #214939;
+}
+.cuisines button:nth-child(3n) svg {
+  background: #f9e0a5;
+  color: #613c1b;
+}
+.cuisines button:hover svg,
+.cuisines button[aria-pressed="true"] svg {
+  background: var(--ink);
+  color: var(--milk);
+}
+.recentFood > div {
+  margin-top: 10px;
+}
+.homeShortcuts button,
+.recentFood button {
+  scroll-snap-align: start;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  border-radius: 14px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 12px 15px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.recentFood button {
+  flex: 0 0 min(235px, 95%);
+}
+.homeShortcuts button {
+  flex: 1;
+  min-width: 0;
+}
+.homeShortcuts button:hover,
+.recentFood button:hover {
+  border-color: var(--ink);
+}
+.homeShortcuts span,
+.recentFood span {
+  min-width: 0;
+}
+.homeShortcuts small,
+.recentFood b,
+.recentFood small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.homeShortcuts small,
+.recentFood small {
+  font-size: 13px;
+  font-weight: 450;
+}
+.homeShortcuts svg,
+.recentFood svg {
+  color: var(--pop);
+  font-size: 24px;
+}
+.recentFood .photo {
+  width: 46px;
+  aspect-ratio: 1;
+  flex: none;
+}
+.homeRow,
+.homeShortcuts,
+.chat .recentFood {
+  margin-top: 32px;
+}
+.homeRow h2 {
+  margin-bottom: 18px;
+}
+.loadingFood i,
+.loadingFood .photo {
+  display: block;
+  background: var(--paper);
+  animation: foodPulse 1s ease infinite alternate;
+}
+.loadingFood i {
+  height: 14px;
+  border-radius: 5px;
+  margin-top: 10px;
+  width: 68%;
+}
+.loadingFood i:last-child {
+  width: 44%;
+}
+@keyframes foodPulse {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (max-width: 600px) {
+  .homeShortcuts {
+    flex-direction: column;
+  }
+  .homeRow .gridFood {
+    display: flex;
+    overflow: auto;
+    gap: 12px;
+    scroll-snap-type: x proximity;
+    padding-bottom: 8px;
+  }
+  .homeRow .gridFood article {
+    flex: 0 0 63%;
+    scroll-snap-align: start;
+  }
+  .homeRow h2 {
+    font-size: 21px;
+  }
+  .cuisines button {
+    min-width: 75px;
+    font-size: 12px;
+  }
+}
+@container (max-width: 155px) {
+  .gridFood article .metrics > span:first-of-type {
+    display: none;
+  }
+  .gridFood article .metrics {
+    gap: 2px;
+    white-space: nowrap;
+  }
+  .gridFood article .metrics svg {
+    width: 12px;
+  }
+  .gridFood article .heat {
+    gap: 1px;
+  }
+  .gridFood article .metrics svg:nth-of-type(2) {
+    margin-left: 4px;
+  }
+}

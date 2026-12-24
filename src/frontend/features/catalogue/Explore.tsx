@@ -5,17 +5,21 @@ import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass"
 import type { Food, Restaurant } from "@/shared/types/food";
 import type { Cart } from "@/shared/types/cart";
 import { Button } from "@/frontend/components/ui/Button";
-import { Grid } from "./Food";
+import { Categories, Recent } from "./Discovery";
+import { SaveButton } from "../authentication/SaveButton";
+import { Grid, Skeletons } from "./Food";
 export function Explore({
   dishes,
+  loading,
   cart,
   restaurants,
 }: {
   dishes: Food[];
+  loading: boolean;
   cart?: Cart;
   restaurants: Restaurant[];
 }) {
-  const [f, F] = useState({
+  const defaults = {
     search: "",
     cuisine: "",
     price: "",
@@ -26,11 +30,23 @@ export function Explore({
     restaurant: "",
     diet: "",
     open: true,
-  });
+  };
+  const [f, F] = useState(defaults);
+  const active = Object.keys(defaults).some(
+    (k) => f[k as keyof typeof f] !== defaults[k as keyof typeof defaults],
+  );
   const [panel, P] = useState(false),
     [n, N] = useState(12);
   const change = (key: string, v: string | boolean) => {
-    F({ ...f, [key]: v });
+    F({
+      ...f,
+      ...(key === "cuisine"
+        ? { restaurant: "" }
+        : key === "restaurant"
+          ? { cuisine: "" }
+          : {}),
+      [key]: v,
+    });
     N(12);
   };
   const result = dishes.filter(
@@ -73,10 +89,15 @@ export function Explore({
           <SlidersHorizontal /> Filters
         </button>
       </div>
+      <Categories
+        names={[...new Set(dishes.map((d) => d.cuisine))]}
+        current={f.cuisine}
+        choose={(c) => change("cuisine", c)}
+      />
       <div className="filters">
         {Object.entries({
           restaurant: restaurants.map((r) => r.id),
-          cuisine: [...new Set(restaurants.map((r) => r.cuisine))],
+
           sort: ["Price", "Rating", "ETA"],
           ...(panel
             ? {
@@ -125,14 +146,41 @@ export function Explore({
         restaurants
           .filter((r) => r.id === f.restaurant)
           .map((r) => (
-            <div key={r.id}>
+            <div className="bill" key={r.id}>
               <h2>{r.name}</h2>
               {r.cuisine} · {r.rating} stars · {r.open_hours} ·{" "}
               {r.is_open ? "Open" : "Closed"}
+              <div className="choiceChips">
+                <SaveButton id={r.id} kind="restaurant" />
+              </div>
             </div>
           ))}
-      <p>{result.length} dishes matching your profile</p>
-      <Grid foods={result.slice(0, n)} cart={cart} />
+      {!active && <Recent menu={dishes} />}
+      <div className="between">
+        <p role="status">
+          {loading
+            ? "Finding dishes…"
+            : result.length + " dishes matching your profile"}
+        </p>
+        {active && (
+          <button
+            className="link"
+            onClick={() => {
+              F(defaults);
+              N(12);
+            }}
+          >
+            Reset filters
+          </button>
+        )}
+      </div>
+      {loading ? (
+        <Skeletons />
+      ) : result.length ? (
+        <Grid foods={result.slice(0, n)} cart={cart} />
+      ) : (
+        <p>Try another dish or change your filters.</p>
+      )}
       {n < result.length && (
         <Button variant="outline" onClick={() => N(n + 12)}>
           Show more

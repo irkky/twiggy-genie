@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { Scales } from "@phosphor-icons/react/dist/csr/Scales";
 import type { Food } from "@/shared/types/food";
 import { price } from "@/frontend/utils/currency";
-import { set } from "@/frontend/store/ui-store";
+import { openDish } from "@/frontend/store/ui-store";
 import { Photo } from "../catalogue/Food";
 const metrics = [
   ["price", "Price", "कीमत"],
@@ -87,7 +87,7 @@ export function Comparison({
               <button
                 key={d.id}
                 className="compareDish"
-                onClick={() => set({ selected: d, sheet: "Dish details" })}
+                onClick={() => openDish(d)}
               >
                 <Photo d={d} thumbnail />
                 <b>{d.name}</b>
