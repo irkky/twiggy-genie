@@ -7,6 +7,8 @@ import { Receipt } from "@phosphor-icons/react/dist/csr/Receipt";
 import { UsersThree } from "@phosphor-icons/react/dist/csr/UsersThree";
 import { MapPin } from "@phosphor-icons/react/dist/csr/MapPin";
 import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { Moon } from "@phosphor-icons/react/dist/csr/Moon";
+import { Sun } from "@phosphor-icons/react/dist/csr/Sun";
 import { UserCircle } from "@phosphor-icons/react/dist/csr/UserCircle";
 import { Bag } from "@phosphor-icons/react/dist/csr/Bag";
 import { SlidersHorizontal } from "@phosphor-icons/react/dist/csr/SlidersHorizontal";
@@ -177,6 +179,20 @@ export function Home() {
               <MapPin weight="fill" />
               {profile.city}
               <CaretDown weight="bold" />
+            </button>
+            <button
+              className="icon themeToggle"
+              aria-label="Toggle dark mode"
+              title="Toggle dark mode"
+              onClick={() => {
+                const root = document.documentElement;
+                const theme = root.dataset.theme === "dark" ? "light" : "dark";
+                root.dataset.theme = theme;
+                localStorage.setItem("twig-theme", theme);
+              }}
+            >
+              <Moon className="moon" />
+              <Sun className="sun" />
             </button>
             <button
               className="icon avatar"

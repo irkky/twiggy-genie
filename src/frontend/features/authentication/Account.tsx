@@ -4,8 +4,6 @@ import { useForm, useWatch } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { MapPin } from "@phosphor-icons/react/dist/csr/MapPin";
-import { Moon } from "@phosphor-icons/react/dist/csr/Moon";
-import { Sun } from "@phosphor-icons/react/dist/csr/Sun";
 import { TerminalWindow } from "@phosphor-icons/react/dist/csr/TerminalWindow";
 import { cities } from "@/shared/constants/cities";
 import { diets, risks } from "@/shared/constants/dietary";
@@ -23,7 +21,6 @@ export function ProfilePanel({ user }: { user: User }) {
     formState: { isSubmitting },
   } = useForm<Profile>({ defaultValues: user.profile });
   const [lat, lng] = useWatch({ control, name: ["lat", "lng"] });
-  const [dark, D] = useState(document.documentElement.dataset.theme === "dark");
   const qc = useQueryClient();
   async function save(data: Profile) {
     try {
@@ -155,17 +152,6 @@ export function ProfilePanel({ user }: { user: User }) {
         </div>
         <Button disabled={isSubmitting}>Save preferences</Button>
       </form>
-      <Button
-        variant="outline"
-        onClick={() => {
-          document.documentElement.dataset.theme = dark ? "light" : "dark";
-          localStorage.setItem("twig-theme", dark ? "light" : "dark");
-          D(!dark);
-        }}
-      >
-        {dark ? <Sun /> : <Moon />}
-        {dark ? "Light" : "Dark"} appearance
-      </Button>
       <Button variant="outline" onClick={() => show("MCP Playground")}>
         <TerminalWindow /> MCP Playground
       </Button>

@@ -183,6 +183,10 @@ nav button:hover,
 .icon:hover {
   background: var(--rule);
 }
+[data-theme="dark"] .themeToggle .moon,
+:root:not([data-theme="dark"]) .themeToggle .sun {
+  display: none;
+}
 .avatar {
   background: var(--ink);
   color: var(--milk);
@@ -945,6 +949,15 @@ input[type="checkbox"] {
     gap: 4px;
   }
 }
+@media (791px <= width <= 880px) {
+  .topRight {
+    gap: 5px;
+  }
+  .location svg,
+  nav button svg {
+    display: none;
+  }
+}
 @media (max-width: 790px) {
   nav {
     position: fixed;
@@ -1159,6 +1172,14 @@ input[type="checkbox"] {
     padding: 10px 14px;
   }
 }
+@media (max-width: 420px) {
+  .topRight .icon {
+    width: 32px;
+  }
+  .location svg:last-child {
+    display: none;
+  }
+}
 @media (max-width: 380px) {
   .location svg {
     display: none;
@@ -1193,6 +1214,11 @@ input[type="checkbox"] {
   }
   .sheet .basket {
     padding: 12px;
+  }
+}
+@media (max-width: 350px) {
+  .logo svg {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
