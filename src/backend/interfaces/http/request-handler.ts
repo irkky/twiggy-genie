@@ -177,7 +177,7 @@ export async function handle(req: Request) {
         return json(
           (
             await pool.query(
-              "select body from messages m join conversations c on m.cid=c.id where c.id=$1 and uid=$2 order by m.id",
+              "select m.body - 'metrics' as body from messages m join conversations c on m.cid=c.id where c.id=$1 and uid=$2 order by m.id",
               [id, uid],
             )
           ).rows.map((x) => x.body),

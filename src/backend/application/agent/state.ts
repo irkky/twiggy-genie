@@ -134,7 +134,23 @@ const tracking = z.object({
   slots: z.array(slot).max(16),
   outcomes: z.array(outcome).max(10),
 });
+const fingerprint = z.string().regex(/^[0-9a-f]{64}$/);
 export const dialogueState = searchFrame.extend({
+  learning: z
+    .object({
+      aliases: z
+        .array(z.object({ key: fingerprint, dish: z.string().max(80) }))
+        .max(8),
+      miss: z
+        .object({
+          key: fingerprint,
+          until: count,
+          learnable: z.boolean(),
+          repeated: z.boolean(),
+        })
+        .optional(),
+    })
+    .optional(),
   taste: z
     .object({
       cuisine: z.string().max(50).optional(),

@@ -174,7 +174,13 @@ The five misses were unavailable menu requests. The assistant did not automatica
 | `npm run eval -- --live` | Enable provider calls against a configured server |
 | `npm run eval -- --live --resume` | Resume the provider report after interruption |
 
-Integration, browser and evaluation commands require a running app. Use BASE_URL for another origin. When testing locally with DATABASE_URL configured, the API test explicitly expires its own disposable preview. On systems without Chrome set BROWSER_CHANNEL to a supported browser channel or install Playwright Chromium and select chromium.
+### Adaptive conversation checks
+
+Run `npm run eval:quality` offline to replay four English, Hindi and Hinglish conversations against the Bengaluru catalogue. The report scores intent, expected dish or recovery, restrictions, response language cues and grounded prices and delivery estimates. It uses preparation time as a fixed ETA proxy and simulates a provider timeout. These rule-based checks do not measure subjective fluency.
+
+Run `npm run eval:metrics` with the configured database to aggregate the latest 1,000 instrumented chat replies, including test traffic. Look at repeated misses by intent, then add examples to the offline suite before changing matching rules. The report excludes chat text, user IDs and nickname hashes. A null fallback rate means no provider calls were attempted.
+
+Integration, browser and commerce evaluation commands require a running app. Use BASE_URL for another origin. When testing locally with DATABASE_URL configured, the API test explicitly expires its own disposable preview. On systems without Chrome set BROWSER_CHANNEL to a supported browser channel or install Playwright Chromium and select chromium.
 
 ## Documentation
 

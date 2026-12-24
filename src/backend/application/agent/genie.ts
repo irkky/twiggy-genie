@@ -1,3 +1,4 @@
+import { turnMeter } from "./metrics";
 import {
   eligibleForWording,
   prepareWording,
@@ -42,7 +43,9 @@ export function chatStream(
   return new Response(
     new ReadableStream({
       async start(ctrl) {
+        const meter = turnMeter();
         const send: Send = (o) => {
+          meter.observe(o.usage);
           try {
             ctrl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
           } catch {}
@@ -72,8 +75,10 @@ export function chatStream(
           );
           const provider: Interpreter | undefined =
             process.env.GROQ_API_KEY && !b.fallback
-              ? (text, emit, context, segments) =>
-                  interpret(text, emit, context, segments, b.language)
+              ? (text, emit, context, segments) => {
+                  meter.request();
+                  return interpret(text, emit, context, segments, b.language);
+                }
               : undefined;
           const prepared = await prepareTurn(
             b.text,
@@ -114,7 +119,10 @@ export function chatStream(
                 prepared,
                 b.text,
                 lang,
-                writeInvitation,
+                (brief, emit) => {
+                  meter.request();
+                  return writeInvitation(brief, emit);
+                },
                 send,
                 foods,
               );
@@ -180,7 +188,11 @@ export function chatStream(
           msg.revision = saved.tracking?.revision;
           await lock.query(
             "insert into messages(cid,body) values($1,$2),($1,$3)",
-            [cid, { role: "user", text: b.text }, msg],
+            [
+              cid,
+              { role: "user", text: b.text },
+              { ...msg, metrics: meter.snapshot(prepared, state, msg) },
+            ],
           );
           await lock.query(
             "update conversations set state=$2,updated=now() where id=$1 and uid=$3",

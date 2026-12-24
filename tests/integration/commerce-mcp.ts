@@ -539,6 +539,18 @@ async function testDialoguePersistence() {
 async function main() {
   await testDialoguePersistence();
   await testResolution();
+  const learningChat = await conversationSession();
+  const beforeLearning = (await learningChat.mcp("view_cart")).cart;
+  assert.equal((await learningChat.chat("crispylicious")).phase, "clarify");
+  assert.match((await learningChat.chat("crispylicious")).text, /I meant/i);
+  for (const text of ["I meant dosa", "show me crispylicious"]) {
+    const result = await learningChat.chat(text);
+    assert.match(result.foods?.[0]?.name ?? "", /dosa/i);
+    assert(!("metrics" in result));
+  }
+  learningChat.newChat();
+  assert.equal((await learningChat.chat("crispylicious")).phase, "clarify");
+  assert.deepEqual((await learningChat.mcp("view_cart")).cart, beforeLearning);
   await testPersonalization();
   await testConversationRefinements();
   await testCompound();

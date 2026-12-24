@@ -105,6 +105,7 @@ export function suggestionText(
 }
 
 export function eligibleForWording({
+  adapted,
   turn,
   plan,
   personal,
@@ -112,6 +113,7 @@ export function eligibleForWording({
   omitted,
 }: Prepared) {
   return (
+    !adapted &&
     !plan.reply &&
     !omitted &&
     !previous.pending &&

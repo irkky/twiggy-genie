@@ -1,3 +1,4 @@
+import { recall, remember } from "./adaptation";
 import type { MCP, State } from "./agent-types";
 import { isMemory, personalRequest } from "../nlu/personal";
 import type { Weather } from "../../../shared/recommendations";
@@ -46,13 +47,18 @@ export async function prepareTurn(
   });
   const answer = command ? undefined : slotReply(text, previous);
   const request = command || answer ? undefined : personalRequest(text);
+  const adapted =
+    command || answer || request ? undefined : recall(text, previous, now);
   const input = await interpretMessage(
-    command?.query ?? answer?.query ?? request?.query ?? text,
+    command?.query ??
+      answer?.query ??
+      request?.query ??
+      (adapted ? "show me " + adapted.dish : text),
     p,
     previous,
     m,
     send,
-    command || answer || request ? undefined : interpret,
+    command || answer || request || adapted ? undefined : interpret,
   );
   const plan = planTurn(
     previous,
@@ -189,6 +195,7 @@ export async function prepareTurn(
       };
   }
   return {
+    adapted,
     compose: undefined as ComposeSuggestion | undefined,
     personal,
     previous,
@@ -217,6 +224,7 @@ export async function runTurn(
     ) => {
       if (
         (turn.source === "hybrid" ||
+          prepared.adapted ||
           turn.fuzzy ||
           prepared.compose ||
           prepared.personal?.retrieval) &&
@@ -269,6 +277,8 @@ export async function runTurn(
     msg = { role: "assistant", phase: "blocked", text: e.message };
   }
   const next = transition(previous, turn, plan, msg, events, now);
+  remember(previous, next, turn, msg, prepared.adapted, now);
+  if (prepared.personal?.kind === "forget") delete next.learning;
   for (const k of Object.keys(state) as (keyof State)[]) delete state[k];
   Object.assign(state, next);
   return msg;

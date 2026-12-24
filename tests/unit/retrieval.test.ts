@@ -49,8 +49,10 @@ function thread() {
   const state: State = {};
   const calls: string[] = [];
   const m = {
-    call: async (name: string) => {
+    call: async (name: string, args = {}) => {
       calls.push(name);
+      if (name === "search_restaurants")
+        return { restaurants: [], dishes: search(menu, args, p) };
       if (name === "view_cart") return { cart: { items: [], total: 0 } };
       if (name === "get_order_history") return { orders: [] };
       if (name === "get_recommendations") return { dishes: menu };
@@ -239,4 +241,25 @@ it("ranks shorter name matches above restaurant text while respecting explicit s
       p,
     ),
   ).toEqual([]);
+});
+it("rechecks allergy, diet and budget before reusing a correction", async () => {
+  const { send, state, calls, provider } = thread();
+  await send("crispylicious");
+  expect((await send("I meant pani puri")).foods).toEqual([menu[0]]);
+  provider.mockClear();
+  expect((await send("crispylicious")).foods).toEqual([menu[0]]);
+  expect(provider).not.toHaveBeenCalled();
+  await send("under 100");
+  expect((await send("crispylicious")).foods ?? []).toEqual([]);
+  expect(state.learning?.aliases).toHaveLength(1);
+  expect(
+    calls.every((name) =>
+      [
+        "view_cart",
+        "search_restaurants",
+        "get_recommendations",
+        "get_order_history",
+      ].includes(name),
+    ),
+  ).toBe(true);
 });

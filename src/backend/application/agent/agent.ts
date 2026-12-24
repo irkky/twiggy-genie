@@ -1,3 +1,4 @@
+import { verified } from "./adaptation";
 import {
   eligibleForWording,
   replyLanguage,
@@ -86,6 +87,26 @@ export async function executePrepared(
         : lang === "hinglish"
           ? "Kuch halka khana hai ya pet bhar ke?"
           : "Would you like a light bite or something more filling?";
+  }
+  if (
+    state.learning?.miss?.repeated &&
+    state.learning.miss.learnable &&
+    msg.phase === "clarify"
+  ) {
+    msg.text = hindi
+      ? "मैं यह नाम नहीं समझ पाया। सही डिश बताइए, जैसे “मेरा मतलब dosa था”।"
+      : lang === "hinglish"
+        ? "Naam samajh nahi aaya. Sahi dish batao, jaise “mera matlab dosa tha”."
+        : "I’m still unsure which dish you mean. Say “I meant” followed by the dish name.";
+  }
+  if (verified(prepared.adapted, msg)) {
+    const dish = prepared.adapted.dish;
+    msg.text =
+      (hindi
+        ? "मैंने इसे " + dish + " समझा। "
+        : lang === "hinglish"
+          ? "Maine ise " + dish + " samjha. "
+          : "I understood that as " + dish + ". ") + msg.text;
   }
   const suggest =
     msg.phase === "suggest" && msg.foods?.length && !msg.order && !msg.preview;

@@ -162,6 +162,12 @@ The transition functions consume interpreted requests and observed tool outcomes
 - “My usual” shows a suggestion. “Order my usual” checks the latest delivered personal order against the live menu and current constraints. An identical cart is previewed again. A different nonempty cart is left alone. Multi-item repeats use the existing transactional `reorder` tool.
 - No follow-up can reuse a previous checkout approval after an edit. The next confirmation must refer to a fresh preview.
 
+### Conversation repair and metrics
+
+An unresolved request leaves a short-lived fingerprint in dialogue state. A repeated unknown nickname prompts a more specific question. Within five minutes, an explicit correction like “I meant dosa” can map a single unknown word to a known dish term if a fresh catalogue search returns a matching suggestion. The last eight mappings remain local to that conversation. An intervening turn clears the pending correction. Reset, forgetting preferences, city changes and 30 minutes of inactivity clear learned names. Reuse runs a read-only search under current constraints and never replays an action.
+
+The assistant message JSON stores versioned metrics in the same transaction. Streaming and history omit them. Latency runs from chat stream start through preparation of the saved reply, excluding final persistence and paced delivery. Failed transactions are absent. The fallback denominator counts turns that attempted interpretation or wording. Requests count logical calls, and token totals sum available provider usage events including reported retries. Missing usage can undercount costs. Clarifications and unavailable matches are separate from unknown requests.
+
 ## Checkout invariants
 
 1. Lock the profile and active cart. Validate every item with the current catalogue and profiles. One restaurant per cart.
