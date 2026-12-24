@@ -52,7 +52,7 @@ const nav = {
 };
 export function Home() {
   const qc = useQueryClient();
-  const { page, sheet, notice, selected, restaurant } = useUI();
+  const { page, sheet, notice, selected, restaurant, chatSession } = useUI();
   const user = useQuery({
     queryKey: ["user"],
     queryFn: async () => {
@@ -132,10 +132,16 @@ export function Home() {
       history.replaceState(null, "", "/");
     }
     const saved = localStorage.getItem("twig-thread");
+    const session = useUI.getState().chatSession;
     if (saved)
       api<Message[]>("conversations/" + saved)
         .then((messages) => {
-          if (messages.length) set({ thread: saved, messages });
+          if (
+            messages.length &&
+            useUI.getState().chatSession === session &&
+            !useUI.getState().messages.length
+          )
+            set({ thread: saved, messages });
         })
         .catch(fail);
     return () => window.removeEventListener("hashchange", sync);
@@ -237,6 +243,7 @@ export function Home() {
             </div>
           ) : page === "Genie" ? (
             <Chat
+              key={chatSession}
               cart={cart}
               menu={menu}
               orders={list}

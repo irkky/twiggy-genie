@@ -16,8 +16,9 @@ import { report } from "../../logging/logger";
 import { check, Problem } from "../../domain/problem";
 import type { Message } from "../../../shared/types/message";
 import { executePrepared } from "./agent";
-import { prepareTurn } from "./turn";
-import { loadState, persistable } from "./state";
+import { registry } from "../nlu/registry";
+import { prepareTurn, readOnlyTool } from "./turn";
+import { loadState, persistable, type State } from "./state";
 import { hash } from "../../infrastructure/security/digest";
 
 import type { Interpreter, Send } from "../nlu/contract";
@@ -28,6 +29,15 @@ const chatLocks = new Pool({
   max: 2,
   connectionTimeoutMillis: 20000,
 });
+function awaitingAction(state: State) {
+  return !!(
+    state.pending ||
+    state.approval ||
+    state.edit ||
+    state.swap ||
+    state.awaiting
+  );
+}
 export function chatStream(
   uid: string,
   b: {
@@ -36,6 +46,7 @@ export function chatStream(
     text: string;
     cid?: string;
     fallback?: boolean;
+    retry?: boolean;
     language?: "en" | "hi";
   },
 ) {
@@ -52,6 +63,12 @@ export function chatStream(
         };
         const trace: string[] = [];
         const m = await connect(uid, (t) => {
+          if (b.retry)
+            check(
+              readOnlyTool(t),
+              "Only read-only replies can be retried.",
+              409,
+            );
           trace.push(t);
           send({ tool: t });
         });
@@ -73,6 +90,22 @@ export function chatStream(
             "The conversation changed. Refresh before continuing.",
             409,
           );
+          if (b.retry) {
+            check(
+              cid && b.expectedRevision === revision && !awaitingAction(state),
+              "Retry is unavailable for this turn.",
+              409,
+            );
+            const { rows } = await pool.query(
+              "select body->>'text' as text,body->>'retryable' as retryable from messages where cid=$1 order by id desc limit 2",
+              [cid],
+            );
+            check(
+              rows[0]?.retryable === "true" && rows[1]?.text === b.text,
+              "Only the latest read-only request can be retried.",
+              409,
+            );
+          }
           const provider: Interpreter | undefined =
             process.env.GROQ_API_KEY && !b.fallback
               ? (text, emit, context, segments) => {
@@ -186,6 +219,20 @@ export function chatStream(
             );
           msg.trace = trace;
           msg.revision = saved.tracking?.revision;
+          if (
+            !msg.preview &&
+            !msg.order &&
+            !awaitingAction(saved) &&
+            !awaitingAction(prepared.previous) &&
+            (!prepared.personal || !isMemory(prepared.personal.kind)) &&
+            trace.every(readOnlyTool) &&
+            prepared.turn.objectives.every(
+              ({ id }) =>
+                registry[id].execution === "read" ||
+                ["greeting", "help", "unknown", "capability"].includes(id),
+            )
+          )
+            msg.retryable = true;
           await lock.query(
             "insert into messages(cid,body) values($1,$2),($1,$3)",
             [
@@ -196,7 +243,11 @@ export function chatStream(
           );
           await lock.query(
             "update conversations set state=$2,updated=now() where id=$1 and uid=$3",
-            [cid, saved, uid],
+            [
+              cid,
+              current.state?.pinned ? { ...saved, pinned: true } : saved,
+              uid,
+            ],
           );
           await lock.query("COMMIT");
           lock.release();

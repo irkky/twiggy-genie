@@ -6,6 +6,8 @@ export type Message = {
   text: string;
   foods?: Food[];
   revision?: number;
+  feedback?: "up" | "down";
+  retryable?: boolean;
   trace?: string[];
   preview?: Cart;
   order?: Order;

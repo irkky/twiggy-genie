@@ -1,4 +1,9 @@
 "use client";
+import "@/frontend/styles/chat.css";
+import { Comparison } from "./Comparison";
+import { Progress, Welcome, stepLabel } from "./ChatProgress";
+import { ReplyActions } from "./ReplyActions";
+import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { useState, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUp } from "@phosphor-icons/react/dist/csr/ArrowUp";
@@ -40,10 +45,11 @@ export function Chat({
   user: User;
   ready: boolean;
 }) {
-  const { messages, thread, prefill } = useUI();
+  const { messages, thread, prefill, sending } = useUI();
+  const busy = !!sending;
   const qc = useQueryClient();
   const [text, T] = useState(prefill),
-    [busy, B] = useState(false),
+    [editing, edit] = useState<{ index: number; draft: string }>(),
     [stream, S] = useState(""),
     [tool, L] = useState("");
   const voice = useVoice(text, T);
@@ -69,7 +75,7 @@ export function Chat({
       budget={Math.min(300, user.profile.budget)}
       hi={hi}
       send={send}
-      disabled={!ready || busy || voice.active || !!text.trim()}
+      disabled={!ready || busy || voice.active || !!text.trim() || !!editing}
     />
   );
   const weatherLabel =
@@ -86,6 +92,7 @@ export function Chat({
   useEffect(() => {
     if (prefill) {
       const task = requestAnimationFrame(() => {
+        edit(undefined);
         T(prefill);
         set({ prefill: "" });
         input.current?.focus();
@@ -95,22 +102,27 @@ export function Chat({
   }, [prefill]);
   useEffect(() => {
     if (chatting) end.current?.scrollIntoView({ block: "nearest" });
-  }, [messages, busy, chatting]);
-  async function send(prompt: string) {
-    if (!ready || busy || voice.active || !prompt.trim()) return;
+  }, [messages.length, busy, chatting]);
+  async function send(prompt: string, retry = false) {
+    if (!ready || useUI.getState().sending || voice.active || !prompt.trim())
+      return;
     voice.clearReview();
     const next: Message[] = [...messages, { role: "user", text: prompt }];
-    set({ messages: next });
-    B(true);
+    const token = Symbol();
+    const current = () => useUI.getState().sending === token;
+    set({ messages: next, sending: token });
+    edit(undefined);
     S("");
     L("");
     T("");
+    let complete = false;
     try {
       const r = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: prompt,
+          retry: retry || undefined,
           cid: thread,
           requestId: crypto.randomUUID?.(),
           expectedRevision: thread ? messages.at(-1)?.revision : undefined,
@@ -127,27 +139,37 @@ export function Chat({
         buf = parts.pop()!;
         for (const part of parts) {
           const x = JSON.parse(part);
+          if (!current()) return;
           if (x.error) throw Error(x.error);
           if (x.cid) {
             set({ thread: x.cid });
             localStorage.setItem("twig-thread", x.cid);
           }
-          if (x.tool) L(x.tool.replaceAll("_", " "));
+          if (x.tool) L(x.tool);
           if (x.delta) S((v) => v + x.delta);
           if (x.message) {
             S("");
-            B(false);
-            set({ messages: [...next, x.message] });
+            complete = true;
+            set((s) => ({ messages: [...s.messages, x.message] }));
             voice.speak(x.message.text);
           }
         }
       }
+      if (!complete)
+        throw Error(
+          tr(
+            "Reply interrupted. Check your cart before continuing.",
+            "जवाब अधूरा है। आगे बढ़ने से पहले कार्ट देखें।",
+          ),
+        );
     } catch (e) {
+      if (!current() || complete) return;
       fail(e);
-      T(prompt);
-      set({ messages });
+      if (!retry) T((draft) => draft || prompt);
+      set((s) => ({ messages: s.messages.slice(0, messages.length), thread }));
+      if (!thread) localStorage.removeItem("twig-thread");
     } finally {
-      B(false);
+      if (current()) set({ sending: undefined });
       await qc.invalidateQueries();
     }
   }
@@ -161,7 +183,11 @@ export function Chat({
           <i /> {tr("Genie online", "जीनी ऑनलाइन")}
         </div>
         <div className="row">
-          <button className="tiny" onClick={() => show("Conversations")}>
+          <button
+            className="tiny"
+            disabled={busy || voice.active}
+            onClick={() => show("Conversations")}
+          >
             <ClockCounterClockwise /> {tr("History", "इतिहास")}
           </button>
           <button
@@ -186,17 +212,12 @@ export function Chat({
               <span>{tr("craving", "खाने")}</span> {tr("today?", "का मन है?")}
             </h1>
             <p>
-              {user.name !== "Guest" &&
-                tr("Hi, ", "नमस्ते ") + user.name.split(" ")[0] + "! "}
-              {picks.some((x) => x.familiar)
-                ? tr(
-                    "Your picks include a dish you’ve ordered before.",
-                    "आपकी पसंद में पहले मँगाया हुआ खाना भी है।",
-                  )
-                : tr(
-                    "Tell me your mood, budget or what’s off the menu.",
-                    "अपनी पसंद, बजट या परहेज़ बताइए।",
-                  )}
+              {ready && <Welcome user={user} meal={meal} hi={hi} />}
+              {picks.some((x) => x.familiar) &&
+                tr(
+                  " You’ve ordered one of today’s picks before.",
+                  " आज की पसंद में पहले मँगाया हुआ खाना भी है।",
+                )}
               {weatherLabel && (
                 <>
                   <br />
@@ -208,33 +229,60 @@ export function Chat({
           <Genie />
         </div>
       ) : (
-        <div className="thread" aria-live="polite">
+        <div className="thread">
           {messages.map((msg, i) => (
             <div className={msg.role} key={i}>
+              {msg.role === "user" && (
+                <button
+                  className="editPrompt"
+                  title={tr("Edit message", "संदेश बदलें")}
+                  aria-label={tr("Edit message", "संदेश बदलें")}
+                  disabled={busy || voice.active}
+                  onClick={() => {
+                    edit({ index: i, draft: editing?.draft ?? text });
+                    voice.clearReview();
+                    T(msg.text);
+                    input.current?.focus();
+                    input.current?.scrollIntoView({ block: "nearest" });
+                  }}
+                >
+                  <PencilSimple />
+                </button>
+              )}
               {msg.role === "assistant" && (
                 <strong className="who">
                   <Mark />
                   Genie
                 </strong>
               )}
-              <p lang={/[\u0900-\u097f]/.test(msg.text) ? "hi" : "en"}>
+              <p
+                aria-live={
+                  msg.role === "assistant" && i === messages.length - 1
+                    ? "polite"
+                    : undefined
+                }
+                lang={/[\u0900-\u097f]/.test(msg.text) ? "hi" : "en"}
+              >
                 {msg.text}
               </p>
               {msg.weather && <WeatherCredit />}
               {!!msg.trace?.length && (
                 <details>
                   <summary>
-                    {msg.trace.length} tool{" "}
-                    {msg.trace.length === 1 ? "call" : "calls"} · {msg.mode}
+                    {tr("How Genie helped", "जीनी ने कैसे मदद की")}
                   </summary>
-                  {msg.trace.map((t, n) => (
+                  {[...new Set(msg.trace)].map((t, n) => (
                     <div key={n}>
-                      <CheckCircle /> {t}
+                      <CheckCircle /> {stepLabel(t, hi)}
                     </div>
                   ))}
                 </details>
               )}
-              {!!msg.foods?.length && <Grid foods={msg.foods} cart={cart} />}
+              {!!msg.foods?.length && (
+                <Comparison foods={msg.foods} hi={hi}>
+                  <Grid foods={msg.foods} cart={cart} />
+                </Comparison>
+              )}
               {msg.preview && <ReceiptView cart={msg.preview} />}
               {msg.order && (
                 <OrderCard
@@ -261,13 +309,24 @@ export function Chat({
                     </Button>
                   </div>
                 )}
+              {msg.role === "assistant" && (
+                <ReplyActions
+                  thread={thread}
+                  message={msg}
+                  hi={hi}
+                  disabled={busy || voice.active || !!text.trim() || !!editing}
+                  retry={
+                    msg.retryable &&
+                    i === messages.length - 1 &&
+                    messages[i - 1]?.role === "user"
+                      ? () => send(messages[i - 1].text, true)
+                      : undefined
+                  }
+                />
+              )}
             </div>
           ))}
-          {busy && (
-            <div className="assistant">
-              {stream || "Genie · " + (tool || tr("Thinking…", "सोच रहा हूँ…"))}
-            </div>
-          )}
+          {busy && <Progress stream={stream} tool={tool} hi={hi} />}
           {!busy && replies}
           <div ref={end} />
         </div>
@@ -279,6 +338,26 @@ export function Chat({
         </button>
       )}
       <div className="composer">
+        {editing && (
+          <div className="editBanner">
+            <span>
+              {tr("Editing message", "संदेश बदलें")}{" "}
+              {Math.floor(editing.index / 2) + 1} ·{" "}
+              {tr("Sends as a new turn", "नया संदेश भेजा जाएगा")}
+            </span>
+            <button
+              className="link"
+              disabled={voice.active}
+              onClick={() => {
+                T(editing.draft);
+                edit(undefined);
+                input.current?.focus();
+              }}
+            >
+              {tr("Cancel", "रद्द करें")}
+            </button>
+          </div>
+        )}
         {voice.status && (
           <div className="voiceStatus" role="status">
             {voice.analyser && <Waveform analyser={voice.analyser} />}

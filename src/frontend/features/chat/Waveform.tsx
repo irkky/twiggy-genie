@@ -3,31 +3,39 @@ import { useEffect, useRef } from "react";
 export function Waveform({ analyser }: { analyser: AnalyserNode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    let alive = true,
-      frame = 0;
-    const ctx = canvas.current?.getContext("2d");
-    if (!ctx || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const data = new Uint8Array(analyser.frequencyBinCount);
+    const el = canvas.current;
+    const ctx = el?.getContext("2d");
+    if (!el || !ctx) return;
+    const samples = new Float32Array(analyser.fftSize);
+    const peaks = new Float32Array(24);
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    ctx.fillStyle = getComputedStyle(el).color;
     function draw() {
-      if (!ctx || !alive) return;
-      analyser.getByteFrequencyData(data);
-      ctx.clearRect(0, 0, 72, 30);
-      ctx.fillStyle = "#cf371f";
-      for (let i = 0; i < 14; i++) {
-        const h = 2 + data[i] * 0.1;
-        ctx.fillRect(i * 5, 15 - h / 2, 3, h);
+      if (!ctx) return;
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const value of samples) sum += value * value;
+      const level = Math.min(1, Math.sqrt(sum / samples.length) * 6);
+      peaks.copyWithin(0, 1);
+      peaks[peaks.length - 1] = level;
+      ctx.clearRect(0, 0, 192, 60);
+      for (let i = 0; i < peaks.length; i++) {
+        const h = 4 + Math.round(50 * (reduced.matches ? level : peaks[i]));
+        ctx.fillRect(i * 8, 30 - h / 2, 5, h);
       }
-      frame = requestAnimationFrame(draw);
     }
     draw();
-    return () => {
-      alive = false;
-      cancelAnimationFrame(frame);
-    };
+    const timer = setInterval(draw, reduced.matches ? 250 : 50);
+    return () => clearInterval(timer);
   }, [analyser]);
   return (
-    <span aria-hidden="true" className="recording">
-      <canvas width="72" height="30" ref={canvas} />
+    <span className="recording" aria-hidden="true">
+      <canvas
+        ref={canvas}
+        width="192"
+        height="60"
+        style={{ width: 96, height: 30 }}
+      />
     </span>
   );
 }

@@ -1,3 +1,7 @@
+import {
+  conversations,
+  editConversation,
+} from "../../application/agent/history";
 import { changeSaved } from "../../application/profile/saved";
 import { loadState } from "../../application/agent/state";
 import { cityWeather } from "../../infrastructure/weather";
@@ -168,6 +172,7 @@ export async function handle(req: Request) {
             requestId: z.uuid().optional(),
             expectedRevision: z.number().int().nonnegative().optional(),
             fallback: z.boolean().optional(),
+            retry: z.boolean().optional(),
             language: z.enum(["en", "hi"]).optional(),
           })
           .parse(body),
@@ -177,14 +182,9 @@ export async function handle(req: Request) {
       if (id || !get) z.uuid().parse(id);
       check(!sub, "Unknown conversation operation.", 404);
       if (!id && get)
-        return json(
-          (
-            await pool.query(
-              "select id,title from conversations where uid=$1 order by updated desc limit 50",
-              [uid],
-            )
-          ).rows,
-        );
+        return json(await conversations(uid, url.searchParams.get("q") ?? ""));
+      if (id && req.method === "PATCH")
+        return json(await editConversation(uid, id, body));
       if (req.method === "DELETE") {
         await pool.query("delete from conversations where id=$1 and uid=$2", [
           id,

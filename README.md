@@ -44,6 +44,13 @@ Open [localhost:3000](http://localhost:3000). For the optimized local build, sto
 - “No paneer” filters dish names. Genie cannot verify unlisted ingredients or kitchen cross-contact.
 - To try group ordering, start a group, open its link in a second browser profile in the same city, add a dish, then lock the group as host. Invitations expire after two hours.
 
+### Chat controls
+
+- Open **Compare dishes** on a reply with multiple options. Choose price, delivery time, rating or spice to highlight the best values among those cards. The comparison uses that reply’s snapshot, so an older estimate may differ from the live menu.
+- Edit a message to load it into the composer. Sending adds a follow-up and keeps the original exchange. Cancel restores the previous draft. **Retry** repeats only the latest eligible read-only prompt in the current context. It cannot repeat cart changes, previews or confirmations.
+- Copy a reply or rate it helpful or unhelpful. Tap the selected thumb again to remove your rating. Feedback counts appear in `npm run eval:metrics`.
+- **History** searches titles and messages and returns up to 50 matches, pinned chats first. Rename, pin or delete a chat there. Deletion also removes its ratings.
+
 ### Personalization
 
 - Try “I prefer mild food”, “Suggest something for me under ₹300”, then “Try something new”. “What are my preferences?” distinguishes your saved settings from this chat. “Forget my chat preferences” clears the chat’s taste hints. Edit the profile to change saved settings.
@@ -54,7 +61,7 @@ Open [localhost:3000](http://localhost:3000). For the optimized local build, sto
 
 Use the language button in the chat composer to switch between English and Hindi. The choice persists in this browser. The Hindi setting requests Hindi replies. In English mode, Genie also responds to Hindi script and common Hinglish phrases. Existing messages and catalogue names stay as recorded. Hindi supports common food requests, comparisons and checkout phrases. For example, try “५०० रुपये से कम में डोसा दिखाओ” followed by “सबसे सस्ता कौन सा है?”.
 
-For dictation, use HTTPS or localhost and allow microphone access. Leave English selected for English or Hinglish. Hindi mode requests Hindi explicitly. Tap the mic and speak. Stopping, reaching 30 seconds or losing the input device sends any usable recording to Groq Whisper. Cancel while recording to discard the clip. Supported browsers offer browser dictation when transcription fails.
+For dictation, use HTTPS or localhost and allow microphone access. Leave English selected for English or Hinglish. Hindi mode requests Hindi explicitly. Tap the mic and speak. The waveform shows the input level when the recorder exposes audio samples. Browser dictation uses its own listening status. Stopping, reaching 30 seconds or losing the input device sends any usable recording to Groq Whisper. Cancel while recording to discard the clip. Supported browsers offer browser dictation when transcription fails.
 
 Review the draft before pressing Send. Tap a proposed food name to apply a correction, or edit the text directly. If speech cuts off, tap the mic again to continue the draft. The speaker uses installed device voices and reads prices, ratings and delivery times aloud. Starting the mic stops playback.
 
@@ -66,7 +73,7 @@ Search also understands spelling and pronunciation variants such as “biryni”
 
 Set `GROQ_API_KEY` on the server and restart. The default `GROQ_MODEL` is `openai/gpt-oss-120b`. Groq can interpret unfamiliar food requests and phrase suggestions in English, Hindi and Hinglish. Try “Aaj kuch chatpata ho jaye” followed by “Under ₹200”. Cravings influence ranking. The app checks limits, supplies menu facts and controls cart actions and confirmation.
 
-Set `GROQ_REPLIES=false` to keep interpretation and use local wording. Without a key or during an outage, the local parser handles common requests and asks for clarification when needed. The chat trace distinguishes interpretation, generated wording and local fallback, including timeouts and rate limits. The checked-in evaluation covers local mode.
+Set `GROQ_REPLIES=false` to keep interpretation and use local wording. Without a key or during an outage, the local parser handles common requests and asks for clarification when needed. “How Genie helped” describes the tools used. Provider and fallback details remain available in the API response and metrics. The checked-in evaluation covers local mode.
 
 ## Connect an MCP client
 

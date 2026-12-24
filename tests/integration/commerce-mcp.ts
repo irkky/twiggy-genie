@@ -479,6 +479,7 @@ async function testDialoguePersistence() {
     expectedRevision: number,
     requestId = crypto.randomUUID(),
     t = token,
+    retry = false,
   ) {
     const r = await fetch(root + "/api/chat", {
       method: "POST",
@@ -488,6 +489,7 @@ async function testDialoguePersistence() {
         cid,
         expectedRevision,
         requestId,
+        retry,
         fallback: true,
       }),
     });
@@ -503,6 +505,28 @@ async function testDialoguePersistence() {
   }
   const first = await turn("find dosa under 500", 0);
   assert(cid && first.msg?.foods?.length);
+  assert(first.msg.retryable);
+  assert(
+    (await turn("add the first one", 1, crypto.randomUUID(), token, true))
+      .error,
+  );
+  const edit = async (t: string, change: object) =>
+    fetch(root + "/api/conversations/" + cid, {
+      headers: headers(t),
+      method: "PATCH",
+      body: JSON.stringify(change),
+    });
+  for (const body of [
+    { title: "Private title" },
+    { pinned: true },
+    { revision: 1, feedback: "up" },
+  ])
+    assert.equal((await edit(other, body)).status, 404);
+  assert.equal((await edit(token, { title: " " })).status, 400);
+  assert.equal(
+    (await edit(token, { revision: 1, feedback: "down" })).status,
+    200,
+  );
   const ids = first.msg.foods.map((d) => d.id);
   const parallel = await Promise.all([
     turn("show my cart", 1),
@@ -520,6 +544,12 @@ async function testDialoguePersistence() {
       await fetch(root + "/api/conversations/" + cid, { headers: headers(t) })
     ).json();
   assert.deepEqual(await history(other), []);
+  assert.equal((await history(token))[1].feedback, "down");
+  assert.equal(
+    (await edit(token, { revision: 1, feedback: null })).status,
+    200,
+  );
+  assert.equal((await history(token))[1].feedback, undefined);
   const memory = root + "/api/conversations/" + cid + "/memory";
   assert.equal((await fetch(memory, { headers: headers(other) })).status, 404);
   assert.deepEqual(
@@ -543,6 +573,10 @@ async function testDialoguePersistence() {
   const key = crypto.randomUUID();
   const choice = await turn("the second one", 3, key);
   assert.equal(choice.msg?.preview?.items[0].id, ids[1]);
+  assert(!choice.msg?.retryable);
+  assert(
+    (await turn("the second one", 4, crypto.randomUUID(), token, true)).error,
+  );
   assert((await turn("the second one", 4, key)).error);
   assert.equal((await history(token)).length, 8);
   const call = await connectMcp(token);

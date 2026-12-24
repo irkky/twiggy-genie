@@ -208,6 +208,16 @@ export async function prepareTurn(
 }
 export type Prepared = Awaited<ReturnType<typeof prepareTurn>>;
 
+export function readOnlyTool(tool: string) {
+  return [
+    "view_cart",
+    "get_menu",
+    "get_recommendations",
+    "search_restaurants",
+    "get_order_history",
+    "track_order",
+  ].includes(tool);
+}
 export async function runTurn(
   state: State,
   prepared: Prepared,
@@ -228,14 +238,7 @@ export async function runTurn(
           turn.fuzzy ||
           prepared.compose ||
           prepared.personal?.retrieval) &&
-        ![
-          "view_cart",
-          "get_menu",
-          "get_recommendations",
-          "search_restaurants",
-          "get_order_history",
-          "track_order",
-        ].includes(tool)
+        !readOnlyTool(tool)
       )
         throw new Problem("Please choose a dish or review your cart first.");
       const target =

@@ -54,6 +54,7 @@ test("Hindi recording uses one stream, can be cancelled and only fills a draft",
   expect(uploads).toBe(0);
   await mic.click();
   await expect(page.getByText(/सुन रहा हूँ/)).toBeVisible();
+  await expect(page.locator(".recording canvas")).toBeVisible();
   await page.waitForTimeout(450);
   await page.getByLabel("रिकॉर्डिंग रोकें").click();
   const box = page.getByLabel("जीनी को संदेश भेजें");

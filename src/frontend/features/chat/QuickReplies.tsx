@@ -102,9 +102,28 @@ export function QuickReplies({
             tr("Which is fastest?", "सबसे जल्दी कौन सा है?"),
             ClockCounterClockwise,
           ],
+          [
+            tr("Best rated", "सबसे अच्छी रेटिंग"),
+            tr("Which is highest rated?", "सबसे अच्छी रेटिंग किसकी है?"),
+            Sparkle,
+          ],
         );
       }
+      choices.push([
+        tr("More options", "और विकल्प"),
+        tr("Show more options", "और विकल्प दिखाओ"),
+        CookingPot,
+      ]);
       choices.push(returning ? similar : novel);
+    } else if (last.phase === "alternative" && !last.preview && !last.order) {
+      choices.push(
+        [
+          tr("My preferences", "मेरी पसंद"),
+          tr("What are my preferences?", "मेरी पसंद क्या है?"),
+          Sparkle,
+        ],
+        novel,
+      );
     } else if (last.phase === "memory")
       choices.push(...(returning ? [similar, favourites, novel] : [ideas]));
   }

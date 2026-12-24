@@ -9,6 +9,8 @@ export type UI = {
   restaurant?: string;
   thread?: string;
   messages: Message[];
+  chatSession: number;
+  sending?: symbol;
   prefill: string;
 };
 export const useUI = create<UI>(() => ({
@@ -16,6 +18,7 @@ export const useUI = create<UI>(() => ({
   sheet: "",
   notice: "",
   messages: [],
+  chatSession: 0,
   prefill: "",
 }));
 export const set = useUI.setState;
@@ -30,7 +33,13 @@ export const go = (page: string) => {
 export const fail = (e: unknown) =>
   set({ notice: e instanceof Error ? e.message : String(e) });
 export const fresh = () => {
-  set({ thread: undefined, messages: [] });
+  set((s) => ({
+    thread: undefined,
+    messages: [],
+    prefill: "",
+    sending: undefined,
+    chatSession: s.chatSession + 1,
+  }));
   localStorage.removeItem("twig-thread");
   go("Genie");
 };
