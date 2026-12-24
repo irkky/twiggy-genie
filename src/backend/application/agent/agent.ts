@@ -58,7 +58,7 @@ export async function executePrepared(
   const lang = replyLanguage(text, language);
   const hindi = lang === "hi";
   const { turn } = prepared;
-  const invitation = eligibleForWording(prepared)
+  let invitation = eligibleForWording(prepared)
     ? safeInvitation(turn.invitation, lang)
     : undefined;
   const msg = await runTurn(state, prepared, m, (s, tools) =>
@@ -87,13 +87,14 @@ export async function executePrepared(
           ? "Kuch halka khana hai ya pet bhar ke?"
           : "Would you like a light bite or something more filling?";
   }
-  if (
-    invitation &&
-    msg.phase === "suggest" &&
-    msg.foods?.length &&
-    !msg.order &&
-    !msg.preview
-  ) {
+  const suggest =
+    msg.phase === "suggest" && msg.foods?.length && !msg.order && !msg.preview;
+  if (suggest && prepared.compose && msg.foods) {
+    invitation = prepared.personal
+      ? safeInvitation(turn.invitation, lang)
+      : await prepared.compose(msg.foods);
+  }
+  if (invitation && suggest && msg.foods) {
     if (!prepared.personal)
       msg.text = suggestionText(msg.foods[0], state.qty ?? 1, lang, invitation);
     msg.mode =
@@ -112,7 +113,7 @@ export async function executePrepared(
   return msg;
 }
 async function dispatch(
-  { turn, personal, snapshot, refine: filling, omitted }: Prepared,
+  { turn, personal, compose, snapshot, refine: filling, omitted }: Prepared,
   text: string,
   p: Profile,
   s: State,
@@ -148,6 +149,7 @@ async function dispatch(
       replyLanguage(text, language),
       snapshot,
       invitation,
+      compose,
     );
   const [first, second] = turn.objectives;
   if (

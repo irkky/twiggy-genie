@@ -1,3 +1,8 @@
+import {
+  matchesAttribute,
+  relevance,
+  type Retrieval,
+} from "./constants/food-search";
 import type { Craving, RecommendationStyle } from "./constants/recommendations";
 import { allowed } from "./dietary";
 import type { Cart } from "./types/cart";
@@ -115,6 +120,7 @@ export type Context = {
   weather?: Weather | null;
   style?: RecommendationStyle;
   craving?: Craving;
+  retrieval?: Retrieval;
   budget?: number;
   restaurant?: string;
   seen?: string[];
@@ -130,13 +136,13 @@ function cravingScore(
 ) {
   switch (craving) {
     case "tangy":
-      return /chaat|pani puri|bhel|pav bhaji|dabeli/i.test(name) ? 6 : 0;
     case "hearty":
-      return /thali|biryani|bhature|paratha|fried rice|bowl/i.test(name)
-        ? 5
-        : 0;
     case "comfort":
-      return /khichdi|dal |paratha|idli|curry/i.test(name) ? 5 : 0;
+      return matchesAttribute(name, craving)
+        ? craving === "tangy"
+          ? 6
+          : 5
+        : 0;
     case "treat":
       return d.cuisine === "Desserts" ? 6 : 0;
     case "value":
@@ -193,6 +199,8 @@ export function recommend(
         (!similar || last.some((x) => familyName(x) === family))
       )
         return [];
+      const match = context.retrieval ? relevance(d, context.retrieval) : 0;
+      if (context.retrieval && !match) return [];
       const score =
         cravingScore(context.craving, family, d, budget) +
         (cuisine && d.cuisine.toLowerCase() === cuisine ? 5 : 0) +
@@ -213,14 +221,25 @@ export function recommend(
           ? Math.abs(d.price - taste.average) / Math.max(taste.average, budget)
           : 0) -
         (style === "personal" && seen.includes(family) ? 2 : 0);
-      return [{ dish: d, family, score, seasonal, timely, similar, familiar }];
+      return [
+        { dish: d, family, match, score, seasonal, timely, similar, familiar },
+      ];
     })
-    .sort((a, b) => b.score - a.score || a.dish.id.localeCompare(b.dish.id));
+    .sort(
+      (a, b) =>
+        b.match - a.match ||
+        b.score - a.score ||
+        a.dish.id.localeCompare(b.dish.id),
+    );
   const unique = new Map<string, (typeof scored)[number]>();
   for (const x of scored) if (!unique.has(x.family)) unique.set(x.family, x);
   const choices = [...unique.values()];
   // Leave room for discovery alongside repeat favourites.
-  if (style === "personal" && choices.slice(0, 3).every((x) => x.familiar)) {
+  if (
+    !context.retrieval &&
+    style === "personal" &&
+    choices.slice(0, 3).every((x) => x.familiar)
+  ) {
     const novel = choices.findIndex((x) => !x.familiar);
     if (novel >= 3) choices.splice(2, 0, choices.splice(novel, 1)[0]);
   }

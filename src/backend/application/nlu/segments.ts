@@ -1,3 +1,4 @@
+import { queryTags } from "../../../shared/constants/food-search";
 import { prepare } from "./normalize";
 import { names } from "./actions";
 import { change, parseTurn } from "./parse";
@@ -40,6 +41,14 @@ export function segment(text: string, whole?: ReturnType<typeof parseTurn>) {
     )
       continue;
     if (readOnly) {
+      if (
+        whole?.retrieval &&
+        /^(and|aur|और|but)$/.test(join) &&
+        queryTags(left).length &&
+        queryTags(right).length &&
+        !command.test(right)
+      )
+        continue;
       // Descriptions of mood or time qualify a single search.
       if (
         /^(?:(?:i['’]m|i am|feeling) )?(?:broke|hungry|starving|on a (?:tight )?budget|in a hurry|tired|mood off hai)$/i.test(

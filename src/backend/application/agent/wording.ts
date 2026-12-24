@@ -1,3 +1,4 @@
+import type { Attribute } from "../../../shared/constants/food-search";
 import type { Food } from "../../../shared/types/food";
 import type { Craving } from "../../../shared/constants/recommendations";
 import { detectLanguage } from "../nlu/normalize";
@@ -17,6 +18,8 @@ export function replyLanguage(text: string, selected?: "en" | "hi"): Language {
 export type WritingBrief = {
   language: Language;
   preference?: Craving;
+  attributes?: Attribute[];
+  candidates?: Pick<Food, "name" | "price" | "rating" | "eta">[];
   goal: string;
   followUp: boolean;
   tone: "casual" | "neutral";
@@ -117,10 +120,11 @@ export function eligibleForWording({
     !turn.action.edit &&
     !turn.rank &&
     !turn.reference &&
-    !turn.fuzzy &&
+    (!turn.fuzzy || !!personal?.retrieval) &&
     turn.validation === "valid" &&
     turn.objectives.length === 1 &&
-    ["search", "recommend"].includes(turn.objectives[0].id) &&
+    (["search", "recommend"].includes(turn.objectives[0].id) ||
+      !!personal?.retrieval) &&
     (!personal || !isMemory(personal.kind))
   );
 }
@@ -133,6 +137,7 @@ export async function prepareWording(
   language: Language,
   write: Writer,
   send: Send,
+  foods?: Food[],
 ) {
   if (!eligibleForWording(prepared)) return;
   const { turn, personal } = prepared;
@@ -142,6 +147,19 @@ export async function prepareWording(
       {
         language,
         preference: personal?.craving,
+        ...(foods
+          ? {
+              attributes: personal?.retrieval?.tags,
+              candidates: foods
+                .slice(0, 3)
+                .map(({ name, price, rating, eta }) => ({
+                  name,
+                  price,
+                  rating,
+                  eta,
+                })),
+            }
+          : {}),
         goal: personal?.kind ?? turn.objectives[0].id,
         followUp: !!prepared.previous.options?.length,
         tone: /\b(bhai|yaar|hey|kuch|wanna)\b/i.test(text)

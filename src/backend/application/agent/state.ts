@@ -1,3 +1,4 @@
+import { attributes } from "../../../shared/constants/food-search";
 import {
   cravings,
   recommendationStyles,
@@ -42,6 +43,13 @@ export const searchFrame = z.object({
       rank: rank.optional(),
       style: z.enum(recommendationStyles).optional(),
       craving: z.enum(cravings).optional(),
+      retrieval: z
+        .object({
+          tags: z.array(z.enum(attributes)).max(attributes.length),
+          keyword: z.string().max(120).optional(),
+          cuisine: z.string().max(60).optional(),
+        })
+        .optional(),
       bounds: z.array(rank.extend({ limit: z.number() })).max(8),
       seen: z.array(z.string().max(180)).max(60),
     })

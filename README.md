@@ -54,6 +54,10 @@ Use the language button in the chat composer to switch between English and Hindi
 
 For dictation, open the app over HTTPS or localhost and allow microphone access. Tap the mic, speak and tap Stop. Stop or the 30-second limit sends the clip to Groq for transcription. Cancel during recording discards it. Edit the draft and press Send yourself. If transcription fails, supported browsers offer their own dictation service. The speaker uses installed browser or device voices. Enable a Hindi voice in device settings for Hindi playback.
 
+Try “Mujhe golgappe dikhao”, “something crispy and tangy” or “movie night snacks”, then “under ₹200”. Search uses regional names and curated dish attributes across the selected city's eligible menu. Texture, mood and occasion matches are suggestions. Only catalogue fields establish dietary eligibility and declared allergens.
+
+Run `node --import tsx evaluations/runner/retrieval.ts` to compare literal and hybrid catalogue search offline. On 22 curated queries across six cities, 79 of 132 cases had an eligible target under the test profile. Hybrid search ranked a relevant match first in 79 cases and literal search in 9. The remaining 53 searches returned no matches. This measures the curated vocabulary. Unseen slang and ambiguous descriptions can still require clarification.
+
 Set `GROQ_API_KEY` on the server and restart. The default `GROQ_MODEL` is `openai/gpt-oss-120b`. Groq can interpret unfamiliar food requests and phrase suggestions in English, Hindi and Hinglish. Try “Aaj kuch chatpata ho jaye” followed by “Under ₹200”. Cravings influence ranking. The app checks limits, supplies menu facts and controls cart actions and confirmation.
 
 Set `GROQ_REPLIES=false` to keep interpretation and use local wording. Without a key or during an outage, the local parser handles common requests and asks for clarification when needed. The chat trace distinguishes interpretation, generated wording and local fallback, including timeouts and rate limits. The checked-in evaluation covers local mode.

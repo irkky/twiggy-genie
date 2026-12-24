@@ -14,9 +14,13 @@ import type { Message } from "../../../shared/types/message";
 import type { Tool } from "../../../shared/contracts/mcp-tools";
 import { Problem } from "../../domain/problem";
 
+export type ComposeSuggestion = (
+  foods: NonNullable<Message["foods"]>,
+) => Promise<string | undefined>;
 export type PersonalTurn = {
   kind: PersonalRequest;
   craving?: Craving;
+  retrieval?: NonNullable<State["browse"]>["retrieval"];
   like?: string;
   weather?: Weather | null;
   at: number;
@@ -160,14 +164,23 @@ export async function prepareTurn(
       (turn.objectives[0].id === "refine" || command?.omit || more || answer)
         ? previous.browse.style
         : undefined;
-    if (request || broad || follow || turn.craving)
+    if (request || broad || follow || turn.craving || turn.retrieval)
       personal = {
         kind:
           request?.kind ??
-          (broad || turn.craving ? "personal" : (follow ?? "personal")),
+          (broad || turn.craving || turn.retrieval
+            ? "personal"
+            : (follow ?? "personal")),
+        retrieval:
+          turn.retrieval ??
+          (follow && !request && !turn.craving
+            ? previous.browse?.retrieval
+            : undefined),
         craving:
           turn.craving ??
-          (follow && !request ? previous.browse?.craving : undefined),
+          (follow && !request && !turn.retrieval
+            ? previous.browse?.craving
+            : undefined),
         more,
         refine: !!follow && !more && !request,
         forWeather: /\bweather\b|मौसम/i.test(text),
@@ -176,6 +189,7 @@ export async function prepareTurn(
       };
   }
   return {
+    compose: undefined as ComposeSuggestion | undefined,
     personal,
     previous,
     plan,
@@ -202,7 +216,9 @@ export async function runTurn(
       args: Record<string, unknown> = {},
     ) => {
       if (
-        turn.source === "hybrid" &&
+        (turn.source === "hybrid" ||
+          prepared.compose ||
+          prepared.personal?.retrieval) &&
         ![
           "view_cart",
           "get_menu",

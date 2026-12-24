@@ -1,0 +1,154 @@
+import { it, expect, vi } from "vitest";
+import { parseTurn } from "../../src/backend/application/nlu/parse";
+import { prepareTurn } from "../../src/backend/application/agent/turn";
+import { executePrepared } from "../../src/backend/application/agent/agent";
+import { prepareWording } from "../../src/backend/application/agent/wording";
+import type {
+  State,
+  MCP,
+} from "../../src/backend/application/agent/agent-types";
+import { search } from "../../src/backend/domain/catalogue/search";
+import { profileSchema } from "../../src/shared/schemas/profile";
+import type { Food } from "../../src/shared/types/food";
+const p = profileSchema.parse({
+  city: "Pune",
+  diet: "veg",
+  budget: 400,
+  allergens: ["peanut"],
+});
+function dish(name: string, extra: Partial<Food> = {}): Food {
+  return {
+    name,
+    id: name,
+    restaurant: "Cafe",
+    restaurant_id: "R001",
+    cuisine: "Street Food",
+    price: 140,
+    eta: 22,
+    rating: 4.3,
+    veg_type: "veg",
+    jain_friendly: false,
+    open: true,
+    spice_level: 2,
+    allergens: [],
+    prep_minutes: 10,
+    ...extra,
+  };
+}
+const menu = [
+  dish("Pani Puri"),
+  dish("Bhel Puri", { price: 120 }),
+  dish("Dabeli"),
+  dish("Pani Puri (Large)", { allergens: ["peanut"] }),
+  dish("Pani Puri (Special)", { open: false }),
+  dish("Fish Fry", { veg_type: "nonveg" }),
+  dish("Masala Dosa", { price: 450 }),
+  dish("Chocolate Brownie"),
+];
+function thread() {
+  const state: State = {};
+  const calls: string[] = [];
+  const m = {
+    call: async (name: string) => {
+      calls.push(name);
+      if (name === "view_cart") return { cart: { items: [], total: 0 } };
+      if (name === "get_order_history") return { orders: [] };
+      if (name === "get_recommendations") return { dishes: menu };
+      throw Error(name);
+    },
+  } as MCP;
+  const provider = vi.fn();
+  async function send(text: string) {
+    const prepared = await prepareTurn(text, p, state, m, () => {}, provider);
+    return executePrepared(prepared, text, p, state, m);
+  }
+  return { send, m, state, calls, provider };
+}
+it.each(["gol gappe", "puchka", "gupchup", "गोलगप्पे", "panipuri"])(
+  "maps %s without bypassing profile or open checks",
+  async (text) => {
+    const { send, provider } = thread();
+    expect((await send(text)).foods).toEqual([menu[0]]);
+    expect(search(menu, { query: text }, p)).toEqual([menu[0]]);
+    expect(provider).not.toHaveBeenCalled();
+  },
+);
+it("retains combined attributes across a price refinement and drops them on a fresh occasion", async () => {
+  const a = thread();
+  const m = await a.send("something crispy and tangy");
+  expect(m.foods?.map((x) => x.name).sort()).toEqual([
+    "Bhel Puri",
+    "Pani Puri",
+  ]);
+  expect((await a.send("under 140")).foods).toEqual([menu[1]]);
+  expect((await a.send("birthday treat under 300")).foods).toEqual([menu[7]]);
+});
+it("sends only filtered results to the writer, after retrieval", async () => {
+  const { m, state, calls } = thread();
+  const text = "something crunchy under 200";
+  const prepared = await prepareTurn(text, p, state, m, () => {});
+  const write = vi.fn(async () => "How about {pick} today?");
+  prepared.compose = async (foods) => {
+    expect(calls.at(-1)).toBe("get_recommendations");
+    await prepareWording(prepared, text, "en", write, () => {}, foods);
+    return prepared.turn.invitation;
+  };
+  const result = await executePrepared(prepared, text, p, state, m);
+  expect(write).toHaveBeenCalledWith(
+    expect.objectContaining({
+      candidates: result.foods!.map(({ name, price, rating, eta }) => ({
+        name,
+        price,
+        rating,
+        eta,
+      })),
+    }),
+    expect.any(Function),
+  );
+  expect(result.foods).toHaveLength(2);
+  expect(result.text).toContain("How about " + result.foods![0].name);
+});
+it("declines unrelated matches when restrictions exclude every candidate", async () => {
+  const a = thread();
+  expect((await a.send("golgappe under 100")).phase).toBe("alternative");
+  expect(search(menu, { query: "creamy paneer" }, p)).toEqual([]);
+});
+it.each([
+  "add golgappe",
+  "order crispy dosa",
+  "remove puchka",
+  "not crunchy",
+  "crispy sushi",
+  "birthday cake",
+  "change my cart to idly",
+])("doesn't expand %s into a recommendation", (text) => {
+  expect(parseTurn(text).retrieval).toBeUndefined();
+});
+
+it("keeps a named dish when adding an attribute and respects a subsequent time limit", async () => {
+  const a = thread();
+  const result = await a.send("crispy golgappe under 300");
+  expect(result.foods).toEqual([menu[0]]);
+  expect((await a.send("within 15 minutes")).phase).toBe("alternative");
+});
+it("skips wording when no candidate survived filtering", async () => {
+  const { state, m } = thread();
+  const text = "birthday treat under 100";
+  const prepared = await prepareTurn(text, p, state, m, () => {});
+  const compose = vi.fn();
+  prepared.compose = compose;
+  expect((await executePrepared(prepared, text, p, state, m)).phase).toBe(
+    "alternative",
+  );
+  expect(compose).not.toHaveBeenCalled();
+});
+it("respects explicit sorting after combining lexical and semantic matches", () => {
+  const rows = [
+    dish("Sprouts Chaat", { price: 200 }),
+    dish("Bhel Puri", { price: 90 }),
+  ];
+  expect(search(rows, { query: "chaat" }, p)[0].name).toBe("Sprouts Chaat");
+  expect(search(rows, { query: "chaat", sort: "price" }, p)[0].name).toBe(
+    "Bhel Puri",
+  );
+});

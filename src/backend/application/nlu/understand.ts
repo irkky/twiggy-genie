@@ -135,7 +135,7 @@ async function resolveSingle(
   };
   if (issues.length) return local;
   const craving = cravingFor(parsed);
-  if (craving) {
+  if (craving || parsed.retrieval) {
     local.craving = craving;
     local.primary = "search";
   }
@@ -313,7 +313,7 @@ export async function resolveTurn(
       send,
     );
     if (
-      (single.source === "hybrid" || single.craving) &&
+      (single.source === "hybrid" || single.craving || single.retrieval) &&
       first.id === "unknown"
     ) {
       first.id = single.primary;

@@ -1,4 +1,4 @@
-import type { PersonalTurn } from "./turn";
+import type { ComposeSuggestion, PersonalTurn } from "./turn";
 import {
   learn,
   mealAt,
@@ -17,7 +17,17 @@ import { suggestionText } from "./wording";
 import { invalidate } from "./state";
 
 export async function personalReply(
-  { kind, like, weather, at, more, refine, forWeather, craving }: PersonalTurn,
+  {
+    kind,
+    like,
+    weather,
+    at,
+    more,
+    refine,
+    forWeather,
+    craving,
+    retrieval,
+  }: PersonalTurn,
   turn: Understanding,
   p: Profile,
   s: State,
@@ -25,6 +35,7 @@ export async function personalReply(
   lang: "en" | "hi" | "hinglish",
   snapshot?: Cart,
   invitation?: string,
+  compose?: ComposeSuggestion,
 ): Promise<Message> {
   const tr = (en: string, hi: string, mix: string) =>
     lang === "hi" ? hi : lang === "hinglish" ? mix : en;
@@ -178,7 +189,7 @@ export async function personalReply(
   const restaurant = cart.items[0]?.restaurant_id ?? prior?.restaurant_id;
   s.filters = { ...s.filters, restaurant_id: restaurant };
   s.topic = "offers";
-  s.browse = { seen: history, bounds: [], style: kind, craving };
+  s.browse = { seen: history, bounds: [], style: kind, craving, retrieval };
   s.alternativeFor = undefined;
   s.focus = undefined;
   s.options = [];
@@ -215,6 +226,7 @@ export async function personalReply(
       more,
       forWeather,
       craving,
+      retrieval,
     },
   );
   const top = ranked[0];
@@ -256,6 +268,7 @@ export async function personalReply(
   }
   s.options = ranked.map((x) => x.dish);
   const d = top.dish;
+  if (compose) invitation = await compose(s.options);
   s.focus = d.id;
   const times = taste.dishes.get(top.family)?.count;
   const preferredCuisine =
@@ -305,6 +318,7 @@ export async function personalReply(
         "आपको " + d.cuisine + " पसंद है।",
         "Aapko " + d.cuisine + " pasand hai.",
       );
+    if (retrieval) return;
     if (top.timely && lang === "en" && !craving)
       return "Here’s an idea for " + meal + ".";
     if (taste.cuisines.has(d.cuisine))

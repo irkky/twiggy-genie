@@ -28,7 +28,7 @@ const tens: Record<string, number> = {
 export function detectLanguage(text: string) {
   const devanagari = /[\u0900-\u097f]/.test(text);
   const roman =
-    /\b(bhai|dikhao|dikha|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana|khana|rakhna|rakho|bina|nahi|sasta|teekha|tikha|shakahari|namaste|rupaye|wala|jaldi|kam mirch|sabse|aaj|chatpata|chatpati|bhook|khau|paise|khaun|pasand|dikhaao|yaar|kaisa|chalega|batao|meri|jaisa|kya|naya|kitna|kitni|aayega|lagega|khao|badiya)\b/i.test(
+    /\b(bhai|dikhao|dikha|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana|khana|rakhna|rakho|bina|nahi|sasta|teekha|tikha|shakahari|namaste|rupaye|wala|jaldi|kam mirch|sabse|aaj|chatpata|chatpati|bhook|khau|paise|khaun|pasand|dikhaao|yaar|kaisa|chalega|batao|meri|jaisa|kya|naya|kitna|kitni|aayega|lagega|khao|badiya|kurkura|kurkuri|golgappe|nashta|baarish)\b/i.test(
       text,
     );
   if (devanagari) return /[a-z]/i.test(text) ? "hinglish" : "hi";

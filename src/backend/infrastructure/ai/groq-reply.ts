@@ -29,6 +29,9 @@ export const writeInvitation: Writer = async (brief, send) =>
         abortSignal: signal,
         system:
           invitationRules(brief.language) +
+          (brief.candidates
+            ? " Candidates are verified menu data only. Suggest the first using {pick}. Never repeat their names or numbers."
+            : "") +
           " Respond with the question alone. Match the tone. Vary the wording.",
         prompt: JSON.stringify(brief),
       });

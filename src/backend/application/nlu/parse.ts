@@ -1,3 +1,9 @@
+import {
+  queryTags,
+  regionalDish,
+  withoutTags,
+  type Retrieval,
+} from "../../../shared/constants/food-search";
 import { followUp, names } from "./actions";
 import { constraints, unsupportedExclusion } from "./constraints";
 import { browsing, cartIntent, ordinal, ranking } from "./dialogue";
@@ -311,7 +317,59 @@ export function parseTurn(original: string, budgetReply = false) {
   const delivery: Slot<number> = limits.removeTime
     ? { status: "removed" }
     : slot(limits.minutes);
+  // Regional names and descriptive matches are suggestions only. Never expand a write.
+  const alias = regionalDish(input.normalized);
+  const tags = queryTags(input.normalized);
+  const descriptive =
+    tags.some(
+      (tag) => !["comfort", "tangy", "hearty", "treat"].includes(tag),
+    ) ||
+    tags.length > 1 ||
+    /cozy|cosy|monsoon|rainy day|baa?rish|बारिश|sweet treat|मिठाई/i.test(
+      input.normalized,
+    );
+  const rest = withoutTags(
+    alias ? limits.description.replace(alias[0], " ") : limits.description,
+    tags,
+  )
+    .replace(named ?? "", " ")
+    .replace(cuisine ?? "", " ")
+    .replace(
+      /\b(?:today|now|some|ideas?|snacks?|for|of|like|feel|feeling|craving|eat|eating|i'm|looking|need|give|can|you|we|have|the|party|tonight|treats?|something|please|this|after|on|really|very|style|bites?|dishes|options|khaana|khana|aaj|sa|batao|yaar|ho|jaye|aur|only|nonveg|but|or|show|me|more|with)\b/g,
+      " ",
+    );
+  const retrieval: Retrieval | undefined =
+    (alias || descriptive) &&
+    isPreferenceSearch(rest) &&
+    (primary === "unknown" || primary === "search") &&
+    !reference &&
+    !rank &&
+    !input.restaurant &&
+    !restaurantReference &&
+    !action.quantity &&
+    !action.edit &&
+    !limits.servingCounts.length &&
+    !limits.removeBudget &&
+    !limits.removeTime &&
+    !change.test(t) &&
+    !/\b(?:kar do|get me|cart|never|not|nahi|mat|don't|less)\b|नहीं|मत |ऑर्डर/.test(
+      t,
+    ) &&
+    (!negated || limits.exclude.length > 0)
+      ? {
+          tags,
+          keyword:
+            alias?.[1] ??
+            fuzzy?.query ??
+            (named && !/^(sweet|desserts?)$/.test(named) ? named : undefined),
+          cuisine:
+            cuisine?.startsWith("sweet") || cuisine === "dessert"
+              ? "desserts"
+              : cuisine,
+        }
+      : undefined;
   const needsProvider =
+    !retrieval &&
     !blocked &&
     !issues.length &&
     !more &&
@@ -328,6 +386,7 @@ export function parseTurn(original: string, budgetReply = false) {
           : !isPreferenceSearch(limits.description))));
   return {
     ...input,
+    retrieval,
     canonical: t,
     orderId,
     catalogueId,

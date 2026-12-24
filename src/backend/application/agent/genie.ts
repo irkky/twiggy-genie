@@ -1,4 +1,9 @@
-import { prepareWording, replyLanguage } from "./wording";
+import {
+  eligibleForWording,
+  prepareWording,
+  replyLanguage,
+  safeInvitation,
+} from "./wording";
 import { writeInvitation } from "../../infrastructure/ai/groq-reply";
 import { isMemory } from "../nlu/personal";
 import { cityWeather } from "../../infrastructure/weather";
@@ -80,22 +85,43 @@ export function chatStream(
           );
           // Never hold a chat lock during model or weather requests.
           const replies = process.env.GROQ_REPLIES !== "false";
-          const [weather] = await Promise.all([
-            prepared.personal && !isMemory(prepared.personal.kind)
-              ? cityWeather(row.data.city)
-              : null,
-            provider && replies
-              ? prepareWording(
-                  prepared,
-                  b.text,
-                  replyLanguage(b.text, b.language),
-                  writeInvitation,
-                  send,
-                )
-              : undefined,
-          ]);
-          if (prepared.personal) prepared.personal.weather = weather;
+          if (prepared.personal && !isMemory(prepared.personal.kind))
+            prepared.personal.weather = await cityWeather(row.data.city);
           if (!replies) prepared.turn.invitation = undefined;
+          const execute = () =>
+            executePrepared(
+              prepared,
+              b.text,
+              row.data,
+              state,
+              m,
+              b.language,
+              !!provider,
+            );
+          let retrieved: Message | undefined;
+          // Read-only semantic turns can finish retrieval and wording outside the
+          // transaction. Recheck cart, conversation and profile before saving.
+          if (
+            provider &&
+            replies &&
+            prepared.turn.provider === "skipped" &&
+            eligibleForWording(prepared)
+          ) {
+            prepared.snapshot ??= (await m.call("view_cart")).cart;
+            const lang = replyLanguage(b.text, b.language);
+            prepared.compose = async (foods) => {
+              await prepareWording(
+                prepared,
+                b.text,
+                lang,
+                writeInvitation,
+                send,
+                foods,
+              );
+              return safeInvitation(prepared.turn.invitation, lang);
+            };
+            retrieved = await execute();
+          }
           lock = await chatLocks.connect();
           await lock.query("BEGIN");
           if (!cid)
@@ -143,15 +169,7 @@ export function chatStream(
             prepared.snapshot = fresh;
           }
           send({ cid });
-          const msg: Message = await executePrepared(
-            prepared,
-            b.text,
-            row.data,
-            state,
-            m,
-            b.language,
-            !!provider,
-          );
+          const msg = retrieved ?? (await execute());
           const saved = persistable(state);
           if (row.state?.pending && row.state.pending !== saved.pending)
             await lock.query(

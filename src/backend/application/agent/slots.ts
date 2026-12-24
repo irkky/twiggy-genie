@@ -90,9 +90,16 @@ export function missingSlot(t: Understanding, draft: State, now: number) {
     t.action.quantity ?? (entities.dish || kind === "dish" ? 1 : draft.qty);
   draft.options = undefined;
   const craving = cravingFor(t);
-  draft.browse = craving
-    ? { style: "personal", craving, seen: [], bounds: [] }
-    : undefined;
+  draft.browse =
+    craving || t.retrieval
+      ? {
+          style: "personal",
+          craving,
+          retrieval: t.retrieval,
+          seen: [],
+          bounds: [],
+        }
+      : undefined;
   draft.swap = undefined;
   draft.edit = undefined;
   draft.topic = "offers";
