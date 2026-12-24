@@ -28,7 +28,7 @@ const tens: Record<string, number> = {
 export function detectLanguage(text: string) {
   const devanagari = /[\u0900-\u097f]/.test(text);
   const roman =
-    /\b(bhai|dikhao|dikha|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana|khana|bina|nahi|sasta|teekha|tikha|shakahari|namaste|rupaye|wala|jaldi|kam mirch|sabse)\b/i.test(
+    /\b(bhai|dikhao|dikha|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana|khana|rakhna|rakho|bina|nahi|sasta|teekha|tikha|shakahari|namaste|rupaye|wala|jaldi|kam mirch|sabse)\b/i.test(
       text,
     );
   if (devanagari) return /[a-z]/i.test(text) ? "hinglish" : "hi";
@@ -191,6 +191,30 @@ export function prepare(original: string) {
         )
           ? match
           : "up to " + n,
+    )
+    .replace(
+      /\b(breakfast|lunch|dinner|meal|snacks?) for (\d+|one|two|three|four|five|six|seven|eight|nine|ten)(?=$|[.,!?]| (?:under|within|below|please|with|without|in)\b)/g,
+      "$1 for $2 people",
+    )
+    .replace(
+      /^(?:actually[, ]+|bas )?(?:just |sirf )?(\d+|one|two|three|four|five|ek|do|teen|chaar|paanch)(?: hi)? (?:rakhna|rakho|kar dena)[.! ]*$/,
+      (_, n) => "make it " + (n === "do" ? "2" : n),
+    )
+    .replace(
+      /^(?:actually,? )?(?:just |only )(\d+|one|two|three|four|five) (?:please|instead)[.! ]*$/,
+      "make it $1",
+    )
+    .replace(
+      /^(?:kaun ?sa|kon ?sa) (?:better|best|achha|accha) hai[!? ]*$/,
+      "which one is better",
+    )
+    .replace(
+      /^(?:can|could) you compare (these|them|those)[?! ]*$/,
+      "compare $1",
+    )
+    .replace(
+      /^(?:show me |tell me about )?(?:that|this|wahi|wo|woh) (?:one|wala)[.!? ]*$/,
+      "tell me about that",
     )
     .replace(/\s+/g, " ")
     .trim();

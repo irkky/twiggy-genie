@@ -108,7 +108,7 @@ The agent handles supported sequences with the existing per-user MCP client. It 
 
 ## Natural language understanding
 
-The backend accepts the same chat request from the composer or an edited voice transcript. The language setting controls replies independently of the detected input language. See the [implementation report](docs/reports/NLU.md) for examples and test results.
+The backend accepts the same chat request from the composer or an edited voice transcript. Hindi mode requests Hindi replies. The agent also recognizes Hindi script and common Romanized Hindi phrases in English mode. See the [implementation report](docs/reports/NLU.md) for examples and test results.
 
 1. `agent/input.ts` takes the original text and calls `nlu/parse.ts`. The parser retains the input, normalizes whitespace and Unicode, and derives a separate string for matching aliases. It extracts action, search terms, quantity, preferences, references and conflicts. Restaurant spans are protected during rewrites.
 2. The agent supplies a read-only snapshot to `nlu/understand.ts`. It reads the cart only when needed for interpretation and reuses that read during routing. The snapshot limits lists to six names and truncates names and prior searches to 120 characters. It omits credentials, user IDs, addresses, full history and checkout tokens.
@@ -116,6 +116,10 @@ The backend accepts the same chat request from the composer or an edited voice t
 4. The agent handles a request for clarification before commerce actions and invalidates outstanding approval. Only the original explicit affirmative can proceed against a pending preview. `agent/preferences.ts` applies current-turn constraints to existing dialogue state. The NLU layer does not persist a second copy of the conversation or its interpretation.
 
 ## Conversation turns
+
+The optional fields in each version 1 search frame hold one pending question, up to twelve omitted dish names and the subject of an alternative search. A short reply can complete a search for five minutes. `slots.ts` retains parsed constraints and turns a recognized answer into a read-only search. A guest count alone never authorizes adding portions. A named resume searches the two saved frames and drops displayed choices when stricter restrictions invalidate them.
+
+`recovery.ts` uses profile-filtered MCP results to check availability, diet, declared allergens, budget, delivery and spice. Only eligible alternatives reach the user. When a profile already hides a dish, Genie cannot infer the reason for its absence. Dish-name exclusions cannot establish ingredient safety.
 
 The [dialogue state report](docs/reports/DST.md) describes version 1 of the JSONB contract. PostgreSQL binds a thread to its owner. The root fields retain the active filters, presentation order, edit target and checkout reference. A bounded tracking section adds revision, objective IDs, scoped mentions, lifecycle, recent tool results and up to two suspended searches. The tracker expires idle context after 30 minutes and displayed choices after five. The saved profile is separate.
 

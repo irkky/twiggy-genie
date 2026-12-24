@@ -58,7 +58,7 @@ function thread(inCart = false, options = menu.slice(0, 2)) {
       if (name === "view_cart") return { cart };
       if (name === "preview_order")
         return { cart, confirmation_id: "new-preview", over_budget: false };
-      if (name === "search_restaurants")
+      if (name === "search_restaurants" || name === "get_recommendations")
         return {
           restaurants: [],
           dishes: search(menu, filters.parse(args), p),
@@ -199,4 +199,119 @@ it("does not add a stale suggestion when affirming a cart review", async () => {
   expect((await send("yes")).phase).toBe("confirm");
   expect(calls).not.toContain("add_to_cart");
   expect(calls).not.toContain("place_order");
+});
+
+it("fills a strict budget after an interruption without repeating the dish", async () => {
+  const { send, state, calls } = thread(false, []);
+  expect((await send("find dosa under")).text).toMatch(/rupees/);
+  expect(calls).toHaveLength(0);
+  await send("show my cart");
+  expect((await send("go back")).text).toMatch(/rupees/);
+  expect((await send("200")).foods?.[0].name).toBe("Dosa");
+  expect(state.cap).toBe(199);
+  expect(state.awaiting).toBeUndefined();
+});
+it("keeps a dish and budget while resolving a conflicting spice preference", async () => {
+  const { send, state } = thread(false, []);
+  expect((await send("find spicy and mild dosa under 300")).text).toMatch(
+    /mild or spicy/,
+  );
+  expect((await send("mild")).foods?.[0].name).toBe("Dosa");
+  expect(state.filters).toMatchObject({ query: "dosa", max_spice: 2 });
+  expect(state.cap).toBe(299);
+});
+it("distinguishes people from portions and never interprets a slot answer as permission", async () => {
+  const { send, state, calls } = thread(true, []);
+  expect((await send("order dosa for two people")).phase).toBe("clarify");
+  expect((await send("two")).foods?.[0].name).toBe("Dosa");
+  expect(state.servings).toBe(2);
+  expect(state.qty).toBe(2);
+  expect(calls).toEqual(["view_cart", "search_restaurants"]);
+});
+it("resolves a bare demonstrative and a comparison without cart writes", async () => {
+  const { send, state, calls, provider } = thread();
+  await send("show vegetarian food under 300");
+  const top = state.options![0];
+  calls.length = 0;
+  expect((await send("Which one is better?")).text).toContain(top.name);
+  expect((await send("that one")).text).toContain(top.name);
+  await send("what's in my cart?");
+  expect((await send("go back")).foods).toHaveLength(3);
+  expect(state.focus).toBe(top.id);
+  expect(provider).not.toHaveBeenCalled();
+  expect(calls.every((x) => x === "view_cart")).toBe(true);
+});
+it("can search and rank in a single read without retaining an old checkout", async () => {
+  const { send, calls, state } = thread(true, []);
+  await send("review cart");
+  expect(state.pending).toBeDefined();
+  const reply = await send(
+    "show vegetarian food under 300 and tell me the cheapest",
+  );
+  expect(reply.foods?.[0].price).toBe(110);
+  expect(state.pending).toBeUndefined();
+  expect(calls.filter((x) => x === "search_restaurants")).toHaveLength(1);
+});
+it("preserves a named exclusion through relative and time refinements", async () => {
+  const { send, state } = thread(false, []);
+  await send("I want dinner for two under 500");
+  expect(state.servings).toBe(2);
+  await send("No paneer");
+  await send("Something less spicy");
+  const final = await send("Can it arrive within 30 minutes?");
+  expect(state.omitted).toEqual(["paneer"]);
+  expect(state.filters?.max_eta).toBe(30);
+  expect(state.cap).toBe(499);
+  expect(final.foods?.length).toBeGreaterThan(0);
+  expect(final.foods?.every((d) => d.eta <= 30 && d.spice_level < 4)).toBe(
+    true,
+  );
+});
+
+it.each([
+  ["find dosa under 100", "budget"],
+  ["find dosa within 15 minutes", "longer than 15"],
+  ["find bhel puri without peanuts", "allergen"],
+  ["find spicy dosa", "spice preference"],
+])(
+  "diagnoses %s and only offers eligible alternatives",
+  async (text, reason) => {
+    const { send } = thread(false, []);
+    const result = await send(text);
+    expect(result.text).toContain(reason);
+    expect(result.phase).toBe("alternative");
+    for (const d of result.foods ?? []) {
+      if (reason === "budget") expect(d.price).toBeLessThan(100);
+      if (reason === "allergen") expect(d.allergens).not.toContain("peanut");
+      if (reason === "longer than 15") expect(d.eta).toBeLessThanOrEqual(15);
+      if (reason === "spice preference")
+        expect(d.spice_level).toBeGreaterThanOrEqual(4);
+    }
+  },
+);
+it("uses only the missing information for allergy and dish clarifications", async () => {
+  const { send, state, provider } = thread(false, []);
+  await send("find dosa without");
+  await send("peanuts");
+  expect(state.filters).toMatchObject({
+    query: "dosa",
+    exclude_allergens: ["peanut"],
+  });
+  await send("add two");
+  expect((await send("idli")).text).toContain("budget");
+  await send("add two");
+  expect((await send("upma")).foods?.[0].name).toBe("Upma");
+  expect(state.qty).toBe(2);
+  expect(provider).not.toHaveBeenCalled();
+});
+it("keeps the most restrictive diet through a correction and a topic switch", async () => {
+  const { send, state } = thread(false, []);
+  await send("show jain dosa under 350");
+  await send("vegetarian");
+  expect(state.filters?.diet).toBe("jain");
+  await send("show idli");
+  expect(state.filters?.query).toBe("idli");
+  await send("go back to those dosas");
+  expect(state.filters).toMatchObject({ diet: "jain", query: "dosa" });
+  expect(state.cap).toBe(349);
 });

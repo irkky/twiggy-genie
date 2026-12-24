@@ -2,6 +2,7 @@ import type { MCP, State } from "./agent-types";
 import { expire, type Outcome } from "./state";
 import { planTurn, transition } from "./transition";
 import { interpretMessage } from "./input";
+import { slotReply } from "./slots";
 import { changeRequest } from "../nlu/changes";
 import type { Interpreter, Send } from "../nlu/contract";
 import type { Profile } from "../../../shared/types/profile";
@@ -24,15 +25,54 @@ export async function prepareTurn(
     query: previous.filters?.query,
     cart: previous.topic === "cart",
   });
+  const answer = command ? undefined : slotReply(text, previous);
   const input = await interpretMessage(
-    command?.query ?? text,
+    command?.query ?? answer?.query ?? text,
     p,
     previous,
     m,
     send,
-    command ? undefined : interpret,
+    command || answer ? undefined : interpret,
   );
-  const plan = planTurn(previous, input.turn, now, command?.kind);
+  const plan = planTurn(
+    previous,
+    input.turn,
+    now,
+    command?.kind,
+    command?.target,
+  );
+  if (!plan.reply && input.turn.validation === "valid") {
+    if (command?.omit) {
+      const omitted = [...new Set([...(previous.omitted ?? []), command.omit])];
+      if (omitted.length > 12) {
+        plan.operation = "clarify";
+        plan.reply = {
+          role: "assistant",
+          phase: "clarify",
+          text: "Too many excluded dishes. Reset the search to start again.",
+        };
+      } else plan.draft.omitted = omitted;
+    }
+    if (answer?.qty) plan.draft.qty = answer.qty;
+  }
+  if (
+    input.turn.objectives.length === 1 &&
+    input.turn.primary === "edit" &&
+    previous.topic === "offers" &&
+    !previous.options?.length &&
+    input.turn.action.quantity != null &&
+    !input.turn.entities.dish &&
+    !previous.edit &&
+    !previous.swap &&
+    !answer
+  ) {
+    plan.operation = "clarify";
+    plan.reply = {
+      role: "assistant",
+      phase: "clarify",
+      text: "Which dish should I change? I haven’t changed your cart.",
+    };
+  }
   if (command?.kind === "quantity" && command.quantity) {
     plan.goal = previous.tracking?.goal;
     plan.draft.qty = command.quantity;
@@ -59,7 +99,14 @@ export async function prepareTurn(
       };
     } else input.snapshot = cart;
   }
-  return { previous, plan, ...input, preparedAt: now };
+  return {
+    previous,
+    plan,
+    ...input,
+    refine: !!answer || !!command?.omit,
+    omitted: command?.omit,
+    preparedAt: now,
+  };
 }
 export type Prepared = Awaited<ReturnType<typeof prepareTurn>>;
 

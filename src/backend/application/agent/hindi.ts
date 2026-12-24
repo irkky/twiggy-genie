@@ -13,6 +13,19 @@ const status: Record<string, string> = {
 };
 export function hindiReply(msg: Message, s: State, request: string) {
   const { text, phase, preview: c, order, foods } = msg;
+  if (
+    s.awaiting &&
+    (phase === "clarify" || phase === "resume" || text.includes("plan for "))
+  )
+    return {
+      budget: "कितने रुपये तक का बजट है?",
+      delivery: "कितने मिनट में डिलीवरी चाहिए?",
+      spice: "हल्का या तीखा खाना चाहिए?",
+      diet: "खाने की कौन सी पसंद रखूँ?",
+      quantity: "कितनी प्लेट चाहिए?",
+      dish: "कौन सा व्यंजन चाहिए?",
+      allergen: "किस एलर्जेन से बचना है?",
+    }[s.awaiting.kind];
   if (phase === "sequence" || phase === "partial") return text;
   if (phase === "resume")
     return foods?.length
@@ -97,7 +110,7 @@ export function hindiReply(msg: Message, s: State, request: string) {
       c.eta +
       " मिनट में।"
     );
-  if (/exceed|above your/.test(text))
+  if (phase !== "alternative" && /exceed|above your/.test(text))
     return "यह आपके बजट से ज़्यादा है। क्या मात्रा घटाएँ?";
   if (/same restaurant/.test(text))
     return "कार्ट में दूसरे रेस्टोरेंट का खाना है। उसी रेस्टोरेंट के विकल्प दिखाऊँ?";
@@ -105,11 +118,21 @@ export function hindiReply(msg: Message, s: State, request: string) {
     return "कार्ट की कोई चीज़ आपकी पसंद या डिलीवरी समय से मेल नहीं खाती। कृपया कार्ट जाँचें।";
   if (phase === "alternative")
     return (
-      (/run out/.test(text)
-        ? "इन शर्तों पर और विकल्प नहीं मिले।"
-        : /cheaper than/.test(text)
-          ? "इससे सस्ता विकल्प नहीं मिला।"
-          : "आपकी शर्तों से मेल खाता विकल्प नहीं मिला।") +
+      (/closed/.test(text)
+        ? "अभी ये रेस्टोरेंट बंद हैं।"
+        : /allergen/.test(text)
+          ? "एलर्जेन की शर्त पर कोई विकल्प पक्का नहीं कर सका।"
+          : /remaining budget/.test(text)
+            ? "मिलते हुए विकल्प बचे हुए बजट से महँगे हैं।"
+            : /take longer/.test(text)
+              ? "डिलीवरी में ज़्यादा समय लगेगा।"
+              : /dietary preference/.test(text)
+                ? "ये विकल्प आपकी खान-पान की पसंद से मेल नहीं खाते।"
+                : /run out/.test(text)
+                  ? "इन शर्तों पर और विकल्प नहीं मिले।"
+                  : /cheaper than/.test(text)
+                    ? "इससे सस्ता विकल्प नहीं मिला।"
+                    : "आपकी शर्तों से मेल खाता विकल्प नहीं मिला।") +
       (foods?.length ? " ये दूसरे विकल्प कैसे हैं?" : " क्या बजट या समय बदलना चाहेंगे?")
     );
   if (foods?.length) {
@@ -126,7 +149,9 @@ export function hindiReply(msg: Message, s: State, request: string) {
       d.price * q +
       "। लगभग " +
       d.eta +
-      " मिनट में डिलीवरी। " +
+      " मिनट में डिलीवरी। रेटिंग " +
+      d.rating.toFixed(1) +
+      "/5। " +
       (foods.length > 1 ? "कौन सा लेंगे?" : "इसे कार्ट में जोड़ूँ?")
     );
   }

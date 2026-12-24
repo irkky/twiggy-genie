@@ -152,6 +152,63 @@ async function conversationSession() {
     },
   };
 }
+async function testConversationRefinements() {
+  const { chat, mcp, newChat } = await conversationSession();
+  await chat("Kuch spicy khana hai", "en");
+  await chat("Under 300");
+  const spicy = await chat("Veg only");
+  assert(spicy.foods && spicy.foods.length >= 2);
+  assert(
+    spicy.foods.every(
+      (d) => d.spice_level >= 4 && d.veg_type === "veg" && d.price < 300,
+    ),
+  );
+  const second = spicy.foods[1];
+  const selected = await chat("Second wala");
+  assert.equal(selected.preview?.items[0].id, second.id);
+  await chat("Make it two");
+  assert.equal(
+    (await mcp("view_cart")).cart.items[0].quantity,
+    second.price * 2 < 300 ? 2 : 1,
+  );
+  const corrected = await chat("Actually one hi rakhna");
+  assert.equal(corrected.preview?.items[0].quantity, 1);
+  await chat("clear cart");
+  newChat();
+  const original = await chat("Show me biryani");
+  const cheaper = await chat("Something cheaper");
+  const shown = cheaper.foods ?? original.foods;
+  assert(shown?.length);
+  const pick = await chat("Which one is better?");
+  assert(shown.some((d) => pick.text.includes(d.name)));
+  await chat("What's in my cart?");
+  const resumed = await chat("Go back to those biryanis");
+  assert.equal(resumed.phase, "resume", resumed.text);
+  assert.deepEqual(
+    resumed.foods?.map((d) => d.id),
+    shown.map((d) => d.id),
+  );
+  newChat();
+  await chat("I want dinner for two under 500");
+  const filtered = await chat("No paneer");
+  assert(filtered.foods?.length);
+  const mild = await chat("Something less spicy");
+  const quick = await chat("Can it arrive within 30 minutes?");
+  assert(quick.foods?.length);
+  assert(
+    quick.foods.every(
+      (d) => d.price < 500 && !/paneer/i.test(d.name) && d.eta <= 30,
+    ),
+  );
+  if (mild.foods?.length)
+    assert(
+      quick.foods.every((d) => d.spice_level < filtered.foods![0].spice_level),
+    );
+  assert.equal((await mcp("view_cart")).cart.items.length, 0);
+  console.log(
+    "Multilingual corrections, resumption and chained preferences passed.",
+  );
+}
 async function testResolution() {
   const { chat, mcp, newChat } = await conversationSession();
   const initial = (await mcp("view_cart")).cart.version;
@@ -430,6 +487,7 @@ async function testDialoguePersistence() {
 async function main() {
   await testDialoguePersistence();
   await testResolution();
+  await testConversationRefinements();
   await testCompound();
   await testConversation();
   await testRestBoundary();

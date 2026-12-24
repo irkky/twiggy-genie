@@ -39,7 +39,7 @@ export function suggestion(options: Food[], q: number, hi: boolean) {
   const d = options[0];
   if (hi)
     return (
-      `${d.name} ka total ₹${d.price * q} hai. Delivery mein lagbhag ${d.eta} minute lagenge. ` +
+      `${d.name} (${d.rating.toFixed(1)}/5) ka total ₹${d.price * q} hai. Delivery mein lagbhag ${d.eta} minute lagenge. ` +
       (options.length === 1 ? "Cart mein add karu?" : "Kaunsa add karu?")
     );
   const pick = description(d, q);
@@ -64,6 +64,7 @@ export function noMatch(
   q: number,
   s: State,
   dish?: string,
+  reason?: string,
 ) {
   const eta = s.filters?.max_eta;
   const time = eta ? ` with delivery within ${eta} minutes` : "";
@@ -72,18 +73,21 @@ export function noMatch(
     dish ??
     (s.filters?.cuisine === "Desserts" ? "a dessert" : "an exact match");
   const why =
-    room <= 0
+    reason ??
+    (room <= 0
       ? "There’s no room left in your budget for another item."
-      : `I couldn’t find ${subject} in ${city} that fits your preferences at ₹${room} or less${portions}${time}.`;
+      : `I couldn’t find ${subject} in ${city} that fits your preferences at ₹${room} or less${portions}${time}.`);
   const kept = s.swap ? " I kept the original item in your cart." : "";
   const options = s.options ?? [];
   if (options.length === 1)
     return `${why}${kept} Would ${description(options[0], q)} work instead?`;
   if (options.length)
     return `${why}${kept} Would any of these alternatives work?`;
-  const prompt = eta
-    ? "What delivery time would work for you? You can also try another dish."
-    : "What budget should I try next? You can also name another dish.";
+  const prompt = reason
+    ? "Would you like to try a different dish?"
+    : eta
+      ? "What delivery time would work for you? You can also try another dish."
+      : "What budget should I try next? You can also name another dish.";
   return `${why}${kept} ${prompt}`;
 }
 
@@ -148,6 +152,29 @@ export function answerQuestion(t: string, s: State, c: Cart, named?: string) {
     /allerg|peanut|nut|contains?|ingredients?|dairy|gluten|soy|egg|safe|milk|shellfish|wheat/.test(
       query,
     );
+  if (
+    /^(?:which (?:one )?(?:is |would be )?(?:better|best)|what would you (?:pick|recommend)|which would you (?:pick|choose))$/.test(
+      query,
+    ) &&
+    options.length
+  ) {
+    const [best] = [...options].sort(
+      (a, b) =>
+        b.rating - a.rating ||
+        a.price * quantity(a) - b.price * quantity(b) ||
+        a.eta - b.eta,
+    );
+    s.focus = s.options?.length ? best.id : undefined;
+    return (
+      (options.length === 1
+        ? "There’s one match. "
+        : "Going by rating, then price and ETA, I’d pick ") +
+      describe(best) +
+      ". It’s rated " +
+      best.rating.toFixed(1) +
+      "/5."
+    );
+  }
   const previous = s.focus;
   s.focus = undefined;
   if (!options.length)

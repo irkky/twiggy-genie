@@ -1,3 +1,5 @@
+import { stricterDiet } from "./preferences";
+import { missingSlot, questions } from "./slots";
 import type { Understanding } from "../nlu/understand";
 import type { Message } from "../../../shared/types/message";
 import type { Outcome, State, Tracking } from "./state";
@@ -50,10 +52,17 @@ export function planTurn(
   t: Understanding,
   now: number,
   command?: string,
+  target?: string,
 ): Plan {
   const draft = structuredClone(previous);
+  draft.awaiting = undefined;
   const old = previous.tracking;
-  const goal = classifyGoal(t);
+  const goal =
+    t.objectives.length > 1 && t.objectives.at(-1)?.id === "details"
+      ? "compare"
+      : t.primary === "details" && discovery(old?.goal)
+        ? old?.goal
+        : classifyGoal(t);
   const clarify = (text: string): Plan => ({
     draft,
     operation: "clarify",
@@ -63,7 +72,14 @@ export function planTurn(
     return clarify("Which dish, quantity or spending limit should I change?");
   if (command === "resume") {
     const suspended = old?.suspended ?? [];
-    const g = suspended.at(-1);
+    const index = target
+      ? suspended.findLastIndex(
+          (x) =>
+            x.frame.filters?.query?.includes(target) ||
+            x.frame.options?.some((d) => d.name.toLowerCase().includes(target)),
+        )
+      : suspended.length - 1;
+    const g = suspended[index];
     if (!g)
       return clarify(
         "There’s no recent search to resume. Which meal should I look for?",
@@ -73,6 +89,25 @@ export function planTurn(
       city: previous.city,
       topic: "offers",
     });
+    if (previous.cap != null)
+      restored.cap = Math.min(previous.cap, restored.cap ?? Infinity);
+    if (previous.unitCap != null)
+      restored.unitCap = Math.min(
+        previous.unitCap,
+        restored.unitCap ?? Infinity,
+      );
+    if (previous.omitted?.length) {
+      const omitted = [
+        ...new Set([...(restored.omitted ?? []), ...previous.omitted]),
+      ];
+      if (omitted.length > 12)
+        return clarify(
+          "Those searches have too many exclusions to combine. Please start a fresh search.",
+        );
+      restored.omitted = omitted;
+    }
+    if (restored.awaiting && restored.awaiting.until <= now)
+      restored.awaiting = undefined;
     restored.filters = {
       ...restored.filters,
       exclude_allergens: [
@@ -82,12 +117,14 @@ export function planTurn(
         ]),
       ],
     };
+    restored.filters.diet = stricterDiet(
+      restored.filters.diet,
+      previous.filters?.diet,
+    );
     if (
-      previous.filters?.diet === "jain" ||
-      (previous.filters?.diet === "veg" && restored.filters.diet !== "jain")
-    )
-      restored.filters.diet = previous.filters.diet;
-    if (
+      restored.cap !== g.frame.cap ||
+      restored.unitCap !== g.frame.unitCap ||
+      restored.omitted?.length !== g.frame.omitted?.length ||
       restored.filters.diet !== g.frame.filters?.diet ||
       restored.filters.exclude_allergens?.length !==
         (g.frame.filters?.exclude_allergens?.length ?? 0)
@@ -104,12 +141,18 @@ export function planTurn(
       operation: "resume",
       goal: g.goal,
       slots: g.slots,
-      suspended: suspended.slice(0, -1),
+      suspended: suspended.filter((_, i) => i !== index),
       reply: {
         role: "assistant",
-        text: restored.options?.length
-          ? "Here are your earlier choices. Which would you like?"
-          : "I’ve restored your search filters. What should I look for?",
+        text: restored.awaiting
+          ? questions[restored.awaiting.kind]
+          : restored.options?.length
+            ? restored.alternativeFor
+              ? "These were the alternatives to " +
+                restored.alternativeFor +
+                ". Which would you like?"
+              : "Here are your earlier choices. Which would you like?"
+            : "I’ve restored your search filters. What should I look for?",
         phase: "resume",
         foods: restored.options,
       },
@@ -137,6 +180,8 @@ export function planTurn(
     if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 1 || n > 99)
       return clarify("How many people should I plan for?");
     draft.servings = n;
+    if (!draft.qty || draft.qty === 1)
+      draft.awaiting = { kind: "quantity", until: now + freshness };
     return {
       draft,
       goal: "discover",
@@ -144,11 +189,16 @@ export function planTurn(
       reply: {
         role: "assistant",
         text:
-          "I’ll plan for " + n + " people. How many portions would you like?",
+          "I’ll plan for " +
+          n +
+          " people. " +
+          (draft.awaiting
+            ? questions.quantity
+            : "I’ll keep the " + draft.qty + " portions you requested."),
       },
     };
   }
-  if (t.validation !== "valid") return { draft };
+  if (t.validation !== "valid") return missingSlot(t, draft, now) ?? { draft };
   const diet = t.limits.diet ?? previous.filters?.diet;
   if (
     (diet === "veg" || diet === "jain") &&
@@ -159,9 +209,8 @@ export function planTurn(
       "That dish conflicts with your vegetarian filter. Would you like a vegetarian alternative?",
     );
   if (
-    previous.filters?.diet &&
-    ["veg", "jain"].includes(previous.filters.diet) &&
-    t.limits.diet === "nonveg"
+    t.limits.diet &&
+    stricterDiet(previous.filters?.diet, t.limits.diet) !== t.limits.diet
   )
     return clarify(
       "That conflicts with your dietary filter. Please check your preferences before changing it.",
@@ -177,12 +226,21 @@ export function planTurn(
     draft.servings = servings;
   const occasion = t.mentions.find((x) => x.kind === "occasion")?.value;
   if (typeof occasion === "string") draft.occasion = occasion;
+  const newSearch =
+    discovery(old?.goal) &&
+    !!old &&
+    discovery(goal) &&
+    !!t.entities.dish &&
+    !!previous.filters?.query &&
+    t.entities.dish !== previous.filters.query &&
+    /^(?:show|find|recommend|suggest|search)\b/.test(t.canonical) &&
+    !command;
   const interruption =
     discovery(old?.goal) &&
     (["cart", "history", "track", "help", "capability"].includes(t.primary) ||
       t.objectives[0]?.id === "cart") &&
     t.objectives.length === 1;
-  if (interruption && old?.goal) {
+  if ((interruption || newSearch) && old?.goal) {
     const frame = searchFrame.parse(previous);
     const suspended = [
       ...old.suspended,
@@ -193,6 +251,10 @@ export function planTurn(
       draft: {
         city: previous.city,
         filters: { diet, exclude_allergens },
+        omitted: previous.omitted,
+        ...(previous.ref || newSearch
+          ? { cap: previous.cap, unitCap: previous.unitCap }
+          : {}),
         tracking: old,
       },
       operation: "suspend",
@@ -308,10 +370,18 @@ export function transition(
     (!plan.reply && t.validation !== "valid") ||
     plan.operation === "clarify";
   const next = structuredClone(keep ? previous : plan.draft);
+  if (reset || rejected || failed) next.awaiting = undefined;
   next.city = previous.city;
   if (!next.pending || failed || ambiguous || plan.reply || rejected || reset)
     invalidate(next);
   if (next.approval) next.approval.revision = revision;
+  if (
+    reset ||
+    placed ||
+    (events.some((e) => e.tool === "search_restaurants") &&
+      msg.phase !== "alternative")
+  )
+    next.alternativeFor = undefined;
   if (failed || rejected || keep) {
     next.swap = undefined;
     next.edit = undefined;

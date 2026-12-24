@@ -4,6 +4,7 @@ import type { Message } from "../../../shared/types/message";
 import type { Food, Filters } from "../../../shared/types/food";
 import type { Understanding } from "../nlu/understand";
 import type { Resolution } from "../nlu/entity";
+import { included, applyPreferences } from "./preferences";
 import { resolveCatalogue } from "../catalogue-resolution";
 import type { MCP, State } from "./agent-types";
 
@@ -74,6 +75,7 @@ export async function lookup(
     if (restaurantId && restaurantId !== place.selected.id)
       return { foods: [], status: "unavailable" as const };
     restaurantId = place.selected.id;
+    s.filters = { ...s.filters, restaurant_id: restaurantId, query: term };
   }
   const query =
     turn.fuzzy?.query ?? term ?? (restaurant ? undefined : filters.query);
@@ -85,6 +87,7 @@ export async function lookup(
   });
   const pool = dishes.filter(
     (x) =>
+      included(x, s) &&
       x.id !== s.swap &&
       x.open &&
       (!restaurantId || x.restaurant_id === restaurantId),
@@ -147,6 +150,7 @@ export async function relatedOptions(
       / \((?:Regular|Large|Combo|Special)\)$/i,
       "",
     );
+    applyPreferences(turn.limits, s);
     const { dishes } = await m.call("search_restaurants", {
       ...s.filters,
       restaurant_id: anchor.restaurant_id,
@@ -157,6 +161,7 @@ export async function relatedOptions(
     const options = dishes
       .filter(
         (x) =>
+          included(x, s) &&
           x.open &&
           x.restaurant_id === anchor.restaurant_id &&
           (turn.restaurantReference ||
@@ -164,14 +169,22 @@ export async function relatedOptions(
               base.toLowerCase() + " (" + turn.entities.serving + ")"),
       )
       .slice(0, 3);
-    if (!options.length)
+    if (!options.length) {
+      s.options = [];
+      s.focus = undefined;
+      s.browse = undefined;
+      s.swap = undefined;
       return say(
         "That option isn’t available at " +
           anchor.restaurant +
           ". Your cart is unchanged.",
         { phase: "clarify" },
       );
+    }
     s.options = options;
+    s.filters = { ...s.filters, restaurant_id: anchor.restaurant_id };
+    s.browse = undefined;
+    s.swap = undefined;
     s.focus = undefined;
     s.topic = "offers";
     s.qty = 1;

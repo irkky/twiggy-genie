@@ -5,7 +5,7 @@ import { browseIntent } from "./dialogue";
 import { quantityChange } from "../nlu/actions";
 import { prepareTurn, runTurn, type Prepared } from "./turn";
 import type { Interpreter, Send } from "../nlu/contract";
-import { browse, distinct } from "./browse";
+import { browse } from "./browse";
 import {
   smallTalk,
   clarify,
@@ -14,6 +14,9 @@ import {
   suggestion,
   noMatch,
 } from "./conversation";
+import { hindiReply } from "./hindi";
+import { detectLanguage } from "../nlu/normalize";
+import { recovery, distinct } from "./recovery";
 import { applyPreferences } from "./preferences";
 import { followUp, names, resolveEdit, editCart } from "./follow-ups";
 import type { Profile } from "../../../shared/types/profile";
@@ -37,7 +40,7 @@ export async function respond(
   const prepared = await prepareTurn(text, p, s, m, send, interpret);
   return executePrepared(prepared, text, p, s, m, language, !!interpret);
 }
-export function executePrepared(
+export async function executePrepared(
   prepared: Prepared,
   text: string,
   p: Profile,
@@ -46,12 +49,16 @@ export function executePrepared(
   language?: "en" | "hi",
   interpret = false,
 ) {
-  return runTurn(state, prepared, m, (s, tools) =>
-    dispatch(prepared, text, p, s, tools, language, interpret),
+  const hindi =
+    language === "hi" || (/[\u0900-\u097f]/.test(text) && !/[a-z]/i.test(text));
+  const msg = await runTurn(state, prepared, m, (s, tools) =>
+    dispatch(prepared, text, p, s, tools, hindi ? "hi" : language, interpret),
   );
+  if (hindi) msg.text = hindiReply(msg, state, text);
+  return msg;
 }
 async function dispatch(
-  { turn, snapshot }: Prepared,
+  { turn, snapshot, refine: filling, omitted }: Prepared,
   text: string,
   p: Profile,
   s: State,
@@ -79,6 +86,44 @@ async function dispatch(
     s.swap = undefined;
     return say(clarify(turn, s.options?.length), { phase: "clarify" });
   }
+  const hi =
+    language !== "hi" &&
+    (["hi-Latn", "hinglish"].includes(detectLanguage(text)) ||
+      hinglish.test(t));
+  const [first, second] = turn.objectives;
+  if (
+    turn.objectives.length === 2 &&
+    ["search", "recommend"].includes(first.id) &&
+    !first.entities.restaurant &&
+    !first.parsed.fuzzy &&
+    !first.entities.serving &&
+    !turn.action.quantity &&
+    ((second.id === "compare" &&
+      second.parsed.rank &&
+      /^(?:(?:tell me|find|show me) )?(?:the )?(?:cheapest|fastest|quickest|mildest|spiciest|highest rated)(?: one)?[.!? ]*$/.test(
+        second.parsed.canonical,
+      )) ||
+      (second.id === "details" &&
+        /^compare (them|these|those)[.!? ]*$/.test(second.parsed.canonical)))
+  ) {
+    s.pending = undefined;
+    s.edit = undefined;
+    const cart = snapshot ?? (await m.call("view_cart")).cart;
+    const plan = browseIntent(t, s, cart, first.entities.dish);
+    const result = await browse(
+      t,
+      { ...plan, fresh: true, rank: second.parsed.rank },
+      s,
+      cart,
+      p,
+      m,
+      first.entities.dish,
+      first.limits,
+    );
+    if (second.id === "details" && result.foods?.length)
+      result.text = answerQuestion("compare these", s, cart) ?? result.text;
+    return say(result.text, result);
+  }
   if (turn.objectives.length > 1 || turn.primary === "capability") {
     s.pending = undefined;
     s.second = false;
@@ -97,14 +142,20 @@ async function dispatch(
     const result = await sequence(turn.objectives, p, s, m, language === "hi");
     return { ...result, mode };
   }
-  const hi = !language && hinglish.test(t);
   const greeting = smallTalk(
     language && /^(namaste|namaskar|hello bhai)[.! ]*$/.test(t) ? "hello" : t,
     p.city,
   );
   const clarification = s.edit;
   s.edit = undefined;
-  const { cart, preview, select, usual } = cartActions(p, s, m, hi, say);
+  const { cart, preview, select, usual } = cartActions(
+    p,
+    s,
+    m,
+    hi,
+    say,
+    snapshot,
+  );
   if (turn.primary === "decline") {
     s.pending = undefined;
     s.second = false;
@@ -202,6 +253,15 @@ async function dispatch(
     return say("Your cart is empty.");
   }
   const { cart: intent, index } = turn;
+  if (
+    /^(?:that|this|tell me about that|tell me about this)[.!? ]*$/.test(t) &&
+    !s.options?.length &&
+    s.topic !== "cart"
+  )
+    return say(
+      "Which dish do you mean? Ask for fresh choices or name a dish.",
+      { phase: "clarify" },
+    );
   const c = snapshot ?? (await cart());
   const named = turn.entities.dish;
   const contextual = presented(turn, s);
@@ -255,7 +315,7 @@ async function dispatch(
       };
     }
   }
-  if (intent === "review" && !plan.rank) return preview();
+  if (intent === "review" && !plan.rank) return preview(undefined, c);
   if ((intent === "inspect" || intent === "inspectPrevious") && !plan.rank) {
     s.topic = "cart";
     s.focus = undefined;
@@ -290,23 +350,79 @@ async function dispatch(
     };
     s.browse = undefined;
     return say(
-      "I’ve cleared that search limit. Your saved preferences still apply. What should I look for?",
+      "I’ve cleared that search limit. Your saved preferences still apply." +
+        (previous?.query
+          ? " Say “show more” to see more matches."
+          : " What should I look for?"),
     );
   }
-  if (approved && s.topic === "cart") return preview();
+  if (approved && s.topic === "cart") return preview(undefined, c);
   const pick = index != null;
+  if (
+    pick &&
+    !s.edit &&
+    !turn.question &&
+    !turn.rank &&
+    !turn.action.edit &&
+    !/^(?:(?:please )?(?:add|order|get me|i.ll take|choose|pick) )?(?:the )?(?:first|second|third|1st|2nd|3rd)(?: one| wala| wali| option| dish)?(?: please)?[.! ]*$/.test(
+      t,
+    )
+  ) {
+    if (contextual && /^(show|describe|tell me|explain)\b/.test(t)) {
+      s.focus = contextual.id;
+      return say(answerQuestion("tell me about that", s, c) ?? contextual.name);
+    }
+    return say("Do you want details or should I add that dish?", {
+      phase: "clarify",
+    });
+  }
   const nextFilter =
     (s.browse ||
       s.topic === "cart" ||
       (c.items.length && !s.options?.length)) &&
+    !named &&
+    !turn.entities.cuisine &&
     /^(?:only |make it |something )?(mild|spicy|vegetarian|veg|jain|light|under|within|below|no|without|avoid|up to|budget)\b/.test(
       t,
     );
   if (
+    filling ||
+    (s.topic === "offers" &&
+      !turn.restaurant &&
+      !named &&
+      !turn.entities.cuisine &&
+      (turn.primary === "refine" ||
+        (turn.primary === "search" &&
+          (turn.limits.minutes ||
+            turn.limits.diet ||
+            turn.limits.amount ||
+            turn.limits.mild ||
+            turn.limits.spicy))) &&
+      !/\b(add|order|buy|remove|replace|swap|dinner|breakfast|lunch|snack)\b/.test(
+        t,
+      )) ||
     (plan.browse && !turn.restaurant) ||
     (nextFilter && !/\b(order|add|replace|remove|swap)\b/.test(t))
   ) {
-    const result = await browse(t, plan, s, c, p, m, named, turn.limits);
+    const result = await browse(
+      t,
+      plan,
+      s,
+      c,
+      p,
+      m,
+      named,
+      turn.limits,
+      filling ? s.qty : turn.action.quantity,
+    );
+    if (result.foods?.length && !omitted && hi)
+      result.text = suggestion(result.foods, s.qty ?? 1, true);
+    if (omitted)
+      result.text =
+        "I’ll skip dishes named “" +
+        omitted +
+        "”. I can’t verify every ingredient. " +
+        result.text;
     return say(result.text, result);
   }
   const aboutCart =
@@ -334,6 +450,25 @@ async function dispatch(
       const selected = s.options?.find((d) => d.id === s.focus);
       if (selected) return select(selected, s.qty ?? 1);
     }
+    const choice = s.options?.find((x) => x.id === s.focus);
+    if (
+      hi &&
+      choice &&
+      !aboutCart &&
+      /I’d pick|That’s |Going by rating/.test(answer)
+    )
+      return say(
+        choice.name +
+          " (" +
+          choice.rating.toFixed(1) +
+          "/5) " +
+          choice.restaurant +
+          " se ₹" +
+          choice.price * (s.qty ?? 1) +
+          " mein. Delivery lagbhag " +
+          choice.eta +
+          " minute mein.",
+      );
     return say(answer);
   }
   if (
@@ -441,13 +576,21 @@ async function dispatch(
   if (
     s.options?.length &&
     !s.swap &&
-    !c.items.length &&
+    (s.topic === "offers" || !c.items.length) &&
     !pick &&
     edit &&
     quantity
   ) {
     s.qty = quantity;
-    if (s.options.length === 1) return select(s.options[0], quantity);
+    if (s.options.length === 1)
+      return say(
+        "I’ll use " +
+          quantity +
+          " × " +
+          s.options[0].name +
+          ". Say “add that” to put it in your cart.",
+        { phase: "clarify", foods: s.options },
+      );
     return say("Which dish would you like " + quantity + " of?", {
       foods: s.options,
       phase: "clarify",
@@ -616,6 +759,18 @@ async function dispatch(
     s,
     replace?.restaurant_id,
   );
+  if (
+    turn.entities.restaurant &&
+    result.status === "unavailable" &&
+    !result.places?.length
+  ) {
+    s.options = undefined;
+    s.swap = undefined;
+    return say(
+      "That restaurant is unavailable for this cart. Would you like another restaurant?",
+      { phase: "alternative" },
+    );
+  }
   if (result.places?.length)
     return say("Which restaurant did you mean? " + result.places.join(", "), {
       phase: "clarify",
@@ -638,20 +793,14 @@ async function dispatch(
     });
   }
   if (!s.options.length) {
-    const alternatives = await m.call("get_recommendations", {
-      diet: f.diet,
-      exclude_allergens: f.exclude_allergens,
-      max_price: Math.min(
-        s.unitCap ?? Infinity,
-        Math.floor(Math.min(room, s.cap ?? p.budget) / q),
-      ),
-      max_eta: f.max_eta,
-      restaurant_id: f.restaurant_id,
-      min_spice: f.min_spice,
-      max_spice: f.max_spice,
-      limit: 20,
-    });
-    s.options = distinct(alternatives.dishes.filter((x) => x.id !== s.swap));
+    const reason = await recovery(
+      m,
+      p,
+      s,
+      Math.min(room, s.cap ?? p.budget),
+      q,
+      exact ?? s.filters?.query,
+    );
     return say(
       noMatch(
         p.city,
@@ -659,11 +808,9 @@ async function dispatch(
         q,
         s,
         s.swap ? f.query?.match(names)?.[1] : named,
+        reason,
       ),
-      {
-        foods: s.options,
-        phase: "alternative",
-      },
+      { foods: s.options, phase: "alternative" },
     );
   }
   const top = s.options[0];

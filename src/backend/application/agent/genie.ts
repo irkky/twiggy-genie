@@ -1,4 +1,3 @@
-import { hindiReply } from "./hindi";
 import { Pool } from "pg";
 import { pool } from "../../infrastructure/database/connection";
 import { connect } from "../../interfaces/mcp/client";
@@ -134,7 +133,6 @@ export function chatStream(
               "delete from confirmations where uid=$1 and id::text=$2",
               [uid, row.state.pending],
             );
-          if (b.language === "hi") msg.text = hindiReply(msg, saved, b.text);
           msg.trace = trace;
           msg.revision = saved.tracking?.revision;
           await lock.query(

@@ -46,7 +46,7 @@ type EditContext = {
   action: ReturnType<typeof followUp>;
   resume?: string;
   say: (text: string, extra?: Partial<Message>) => Message;
-  preview: () => Promise<Message>;
+  preview: (change?: string, updated?: Cart) => Promise<Message>;
 };
 export async function editCart({
   p,
@@ -135,9 +135,13 @@ export async function editCart({
           s.cap +
           " limit. Your cart is unchanged.",
       );
-    await m.call("update_cart_item", { dish_id: d.id, quantity: count });
+    if (count === d.quantity) return preview(undefined, c);
+    const { cart: updated } = await m.call("update_cart_item", {
+      dish_id: d.id,
+      quantity: count,
+    });
     s.ref = d.id;
-    return preview();
+    return preview(undefined, updated);
   }
   const milder = /less spicy|milder/.test(request);
   const target = action.target?.trim().replace(/[.!?]+$/, "");

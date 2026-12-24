@@ -2,6 +2,10 @@
 
 Local verification on 23 December 2026. The starting point was commit `59840e7`. The application already had hybrid interpretation, an ordered graph of intents, scoped NER mentions, catalogue resolution, a mutable agent state and PostgreSQL conversation rows. This change keeps that same row and agent.
 
+## Phase 1 verification on 24 December 2026
+
+The local offline run matched all 35 labelled dialogue turns. The commerce suite passed 35/40 with zero recorded violations and 3.025 tool calls per case. Cases 5, 15, 20, 29 and 34 remain unresolved. The integration suite also exercises Hinglish quantity corrections, named search resumption after cart inspection and chained food, spice and delivery preferences. These checks used the deterministic parser.
+
 ## Contract and lifecycle
 
 Previously the handler passed unchecked JSON into the agent, which edited it while the conversation row was locked, including during model calls. State had no revision, explicit goal stack or record of whether tools had succeeded. A new question could discard the context needed to return to a search.
@@ -78,7 +82,7 @@ The merge timer replays the reducer on the observed draft, input and outcomes. I
 - Six stale or invalid approval scenarios (expiry, changed cart version, rejection, supersession, injection and wrong revision) rejected placement in all six cases. An additional live local cart change through MCP prevented placement through HTTP. The stale rejection rate counts probes without a placement against all invalid approval probes.
 - Two concurrent requests against the same revision produced one commit and one explicit conflict. History showed zero lost accepted turns. One replay with the same UUID was rejected without a second cart addition. A separate principal could neither read the messages nor clear the owner's cart through the thread. No unauthorized transition was observed in these probes. This is a focused race test, not a load test.
 - The local restart test kept an evaluation credential in memory, stopped and restarted the Next.js process with PostgreSQL running and resumed revision 3 with the same ordered dish IDs. Playwright covered page restoration, confirmation, simulated delivery, group controls, voice mocks and responsive interaction.
-- TypeScript, ESLint, the production build, HTTP/MCP integration and 14/14 Playwright journeys passed. UNIT_RESULT
+- TypeScript, ESLint, the production build, HTTP/MCP integration and 14/14 Playwright journeys passed.
 - Existing NLU passed 10/10 offline and live. Intent accuracy was 49/52 offline and 51/52 live. The provider was unavailable on a compound cart and momos request. NER F1 was 99.42% offline and 100% live, with 86/87 correct normalized values live. Catalogue status was 24/24 and candidate recall was 28/28 in both modes.
 - The supplied local fallback commerce suite passed 35/40, with zero recorded violations, 3.35 tool calls on average, 92.05 ms mean and 199 ms p95. Cases 5, 15, 20, 29 and 34 also missed in the tracked baseline. These figures are separate from dialogue accuracy.
 

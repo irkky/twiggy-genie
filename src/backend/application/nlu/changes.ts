@@ -13,6 +13,24 @@ type Context = {
 export function changeRequest(text: string, c: Context) {
   const t = prepare(text).canonical.replace(/[.!? ]+$/, "");
   if (injection.test(text)) return;
+  const omit = t.match(
+    /^(?:no|skip|avoid|exclude|without) (.+?)(?: please)?$/,
+  )?.[1];
+  if (
+    omit &&
+    omit.match(names)?.[0] === omit &&
+    !/\b(chicken|meat|egg|fish|peanut|milk|prawn|crab|mutton|pork|soy)\b/.test(
+      omit,
+    )
+  )
+    return { kind: "omit" as const, omit, query: "find food" };
+  const back = t.match(
+    /^(?:go |take me )?back(?: to (?:(?:those|the|my|previous|earlier) )?(.+))?$/,
+  );
+  if (back && (!back[1] || back[1].match(names)?.[0] === back[1]))
+    return { kind: "resume" as const, target: back[1], query: "show food" };
+  if (/^for (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)$/.test(t))
+    return { kind: "servings" as const, query: t + " people" };
   if (/^(?:बजट हटा दो|बजट हटाओ|बजट भूल जाओ)[।! ]*$/u.test(text.trim()))
     return { kind: "remove" as const, query: "no budget" };
   if (

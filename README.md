@@ -38,11 +38,13 @@ Open [localhost:3000](http://localhost:3000). For the optimized local build, sto
 - Open a fresh private window for an isolated, passwordless demo. It starts in Bengaluru with a vegetarian profile and a ₹500 budget. Use the location or profile button to change the defaults.
 - For a persistent test login, select **Sign in or register → Create account**. Use a unique test email and a password of eight or more characters. Configure preferences after registration. The demo cart stays separate.
 - Try “Order something spicy under ₹300 in 30 minutes, no peanuts”, “make it two”, then “checkout”. The assistant will ask for a new preview when needed. Only simulated orders are created.
+- Try “Find dosa under” followed by “300”. Genie keeps the dish while asking for the missing budget. Ask “Which one is better?”, “Show my cart”, then “Go back to those dosas” to resume the search.
+- “No paneer” filters dish names. Genie cannot verify unlisted ingredients or kitchen cross-contact.
 - To try group ordering, start a group, open its link in a second browser profile in the same city, add a dish, then lock the group as host. Invitations expire after two hours.
 
 ### Optional AI
 
-Use the language button in the chat composer to switch between English and Hindi. The choice persists in this browser. New messages use the selected language. Existing messages and catalogue names stay as recorded. Hindi supports common food requests, comparisons and checkout phrases. For example, try “५०० रुपये से कम में डोसा दिखाओ” followed by “सबसे सस्ता कौन सा है?”.
+Use the language button in the chat composer to switch between English and Hindi. The choice persists in this browser. The Hindi setting requests Hindi replies. In English mode, Genie also responds to Hindi script and common Hinglish phrases. Existing messages and catalogue names stay as recorded. Hindi supports common food requests, comparisons and checkout phrases. For example, try “५०० रुपये से कम में डोसा दिखाओ” followed by “सबसे सस्ता कौन सा है?”.
 
 For dictation, open the app over HTTPS or localhost and allow microphone access. Tap the mic, speak and tap Stop. Stop or the 30-second limit sends the clip to Groq for transcription. Cancel during recording discards it. Edit the draft and press Send yourself. If transcription fails, supported browsers offer their own dictation service. The speaker uses installed browser or device voices. Enable a Hindi voice in device settings for Hindi playback.
 

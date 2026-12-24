@@ -15,9 +15,17 @@ export async function interpretMessage(
 ) {
   const budgetReply = !!(s.options?.length === 0 && s.filters);
   const parsed = parseTurn(text, budgetReply);
+  const needsDish =
+    parsed.primary === "add" &&
+    parsed.action.quantity &&
+    /^(?:please )?(?:order|add|buy) \w+[.! ]*$/.test(parsed.canonical);
+  if (needsDish && !parsed.entities.dish && !parsed.issues.length) {
+    parsed.issues.push("missing target");
+    parsed.needsProvider = false;
+  }
   const snapshot =
     (parsed.needsProvider ||
-      parsed.index != null ||
+      (parsed.index != null && !s.options?.[parsed.index]) ||
       (parsed.primary === "affirm" && !s.pending) ||
       (parsed.primary === "add" && parsed.reference)) &&
     !parsed.issues.length

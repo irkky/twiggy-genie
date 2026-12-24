@@ -12,6 +12,23 @@ const rank = z.object({
 });
 export const searchFrame = z.object({
   filters: filters.optional(),
+  alternativeFor: z.string().max(120).optional(),
+  omitted: z.array(z.string().min(1).max(80)).max(12).optional(),
+  awaiting: z
+    .object({
+      kind: z.enum([
+        "budget",
+        "delivery",
+        "spice",
+        "diet",
+        "quantity",
+        "dish",
+        "allergen",
+      ]),
+      strict: z.boolean().optional(),
+      until: count,
+    })
+    .optional(),
   cap: count.optional(),
   unitCap: count.optional(),
   options: z.array(food).max(6).optional(),
@@ -158,6 +175,7 @@ export function expire(previous: State, city: string, now: number): State {
   s.city = city;
   if (s.tracking)
     s.tracking.suspended = s.tracking.suspended.filter((g) => g.until > now);
+  if (s.awaiting && s.awaiting.until <= now) s.awaiting = undefined;
   if (s.display && s.display.until <= now) {
     s.options = undefined;
     s.focus = undefined;

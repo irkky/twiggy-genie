@@ -1,4 +1,4 @@
-import type { Food, Filters } from "../../../shared/types/food";
+import type { Filters } from "../../../shared/types/food";
 import type { Cart } from "../../../shared/types/cart";
 import type { Profile } from "../../../shared/types/profile";
 import type { Message } from "../../../shared/types/message";
@@ -7,27 +7,10 @@ import { type browseIntent, score } from "./dialogue";
 import { description, ordinal } from "./conversation";
 import { names } from "./follow-ups";
 import type { Constraints } from "../nlu/constraints";
-import { applyPreferences } from "./preferences";
+import { applyPreferences, included } from "./preferences";
 
-function family(x: Food) {
-  return (
-    x.restaurant_id +
-    " " +
-    x.name.replace(/ \((Combo|Special|Regular|Large)\)$/, "")
-  );
-}
-
-export function distinct(list: Food[]) {
-  const seen = new Set<string>();
-  return list
-    .filter((d) => {
-      const k = family(d);
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    })
-    .slice(0, 3);
-}
+import { search } from "../../domain/catalogue/search";
+import { distinct, explain, family } from "./recovery";
 
 // Keep the search separate from the cart. Browsing an alternative never replaces a line.
 export async function browse(
@@ -39,6 +22,7 @@ export async function browse(
   m: MCP,
   named: string | undefined,
   limits: Constraints,
+  quantity?: number,
 ): Promise<Omit<Message, "role">> {
   const { source, rank, fresh, more } = plan;
   // A new browse turn must never inherit a pending replacement action.
@@ -79,7 +63,7 @@ export async function browse(
       return !/\b(mild|spicy|light|teekha|tikha|kam mirch)\b/.test(t);
     return true;
   });
-  const q = keep && s.options?.length ? (s.qty ?? 1) : 1;
+  const q = quantity ?? (keep ? (s.qty ?? 1) : 1);
   const index = ordinal(t);
   const anchor =
     index != null
@@ -101,8 +85,10 @@ export async function browse(
   const max_price = Math.min(next.unitCap ?? Infinity, Math.floor(budget / q));
   // MCP admits at most 500 results, the full city catalogue in this dataset.
   const { dishes } = await m.call("search_restaurants", {
-    ...f,
-    max_price,
+    query: f.query,
+    cuisine: f.cuisine,
+    restaurant_id: f.restaurant_id,
+    open_only: false,
     limit: 500,
   });
   const seen = more
@@ -110,8 +96,9 @@ export async function browse(
     : [];
   const skipped = new Set(seen);
   const dishTerm = f.query?.match(names)?.[1];
-  const valid = dishes.filter(
+  const valid = search(dishes, { ...f, max_price }, p).filter(
     (x) =>
+      included(x, s) &&
       !skipped.has(family(x)) &&
       (!dishTerm ||
         dishTerm !== f.query ||
@@ -121,7 +108,15 @@ export async function browse(
   if (sort) valid.sort((a, b) => score(a, sort) - score(b, sort));
   const options = distinct(valid);
   if (!options.length) {
-    if (!more && (!rank?.relative || explicitBound)) {
+    if (
+      !more &&
+      (!rank?.relative ||
+        explicitBound ||
+        limits.exclude.length ||
+        limits.diet ||
+        limits.amount ||
+        limits.minutes)
+    ) {
       s.options = [];
       s.focus = undefined;
       s.filters = f;
@@ -130,6 +125,7 @@ export async function browse(
       s.browse = { rank: sort, bounds, seen };
       s.topic = "offers";
     }
+    const cause = explain(dishes, { ...f, max_price }, p);
     const reason = more
       ? "I’ve run out of different matches"
       : rank?.relative && anchor && !explicitBound
@@ -140,15 +136,16 @@ export async function browse(
           : "I couldn’t improve on " + description(anchor, q)
         : "I couldn’t find a match";
     return {
-      text:
-        reason +
-        " within your preferences and ₹" +
-        budget +
-        " budget. " +
-        (f.query || f.cuisine || f.restaurant_id
-          ? "I can check the whole menu."
-          : "You can change the budget or delivery time.") +
-        (c.items.length ? " Your cart is unchanged." : ""),
+      text: cause
+        ? cause + " Would you like to try another dish?"
+        : reason +
+          " within your preferences and ₹" +
+          budget +
+          " budget. " +
+          (f.query || f.cuisine || f.restaurant_id
+            ? "I can check the whole menu."
+            : "You can change the budget or delivery time.") +
+          (c.items.length ? " Your cart is unchanged." : ""),
       phase: "alternative",
     };
   }
@@ -161,20 +158,24 @@ export async function browse(
   s.unitCap = next.unitCap;
   s.qty = q;
   const top = options[0];
-  const intro = sort
-    ? "For the " + sort.label + " in this search, I’d pick "
-    : more
-      ? "Another option is "
-      : "I found ";
+  const intro = limits.minutes
+    ? "Within " + limits.minutes + " minutes, I’d suggest "
+    : limits.amount
+      ? "For your budget, I’d pick "
+      : limits.diet
+        ? "For your " + limits.diet + " preference, try "
+        : sort
+          ? "For the " + sort.label + " in this search, I’d pick "
+          : more
+            ? "Another option is "
+            : "I found ";
   const detail =
-    sort?.field === "rating"
-      ? " Rated " + top.rating.toFixed(1) + "/5."
-      : sort?.field === "spice_level"
-        ? " Spice level " + top.spice_level + "/5."
-        : "";
+    sort?.field === "spice_level"
+      ? " Spice level " + top.spice_level + "/5."
+      : " Rated " + top.rating.toFixed(1) + "/5.";
   const cart = c.items.length ? " Your cart is unchanged." : "";
   const context =
-    sort && !more
+    rank && !more
       ? " I checked matches in " + p.city + " up to ₹" + budget + "."
       : "";
   return {

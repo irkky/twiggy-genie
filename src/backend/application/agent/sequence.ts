@@ -108,6 +108,7 @@ export async function sequence(
         continue;
       const scope: State = {
         cap: s.cap,
+        omitted: s.omitted,
         filters: s.filters,
         unitCap: s.unitCap,
       };
@@ -222,6 +223,12 @@ export async function sequence(
         continue;
       }
       if (n.execution === "read" && dish) {
+        applyPreferences(n.limits, s);
+        s.filters = {
+          ...s.filters,
+          query: n.entities.dish ?? n.targets[0],
+          cuisine: n.entities.cuisine,
+        };
         foods = planned.get(i)!.slice(0, 3);
         s.options = foods;
         s.topic = "offers";

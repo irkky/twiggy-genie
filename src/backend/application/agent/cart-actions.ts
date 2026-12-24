@@ -12,10 +12,11 @@ export function cartActions(
   m: MCP,
   hi: boolean,
   say: (text: string, extra?: Partial<Message>) => Message,
+  initial?: Cart,
 ) {
-  const cart = async () => (await m.call("view_cart")).cart;
-  const preview = async (change?: string) => {
-    const c = await cart();
+  const cart = async () => (initial ??= (await m.call("view_cart")).cart);
+  const preview = async (change?: string, updated?: Cart) => {
+    const c = updated ?? (await m.call("view_cart")).cart;
     if (!c.items.length)
       return say("Your cart is empty. What would you like to eat?");
     if (!c.host || (c.group && !c.locked))
@@ -71,7 +72,8 @@ export function cartActions(
       : " Shall I place the order?";
     return say(
       hi && !v.over_budget
-        ? "Total ₹" +
+        ? c.items.map((x) => x.quantity + " × " + x.name).join(", ") +
+            ". Total ₹" +
             c.total +
             " hai. Delivery mein lagbhag " +
             c.eta +
@@ -125,13 +127,13 @@ export function cartActions(
           s.cap +
           " limit. Would you like a smaller quantity?",
       );
-    if (old)
-      await m.call("replace_cart_item", {
-        dish_id: old.id,
-        replace_with: d.id,
-        quantity: q,
-      });
-    else await m.call("add_to_cart", { dish_id: d.id, quantity: q });
+    const { cart: updated } = old
+      ? await m.call("replace_cart_item", {
+          dish_id: old.id,
+          replace_with: d.id,
+          quantity: q,
+        })
+      : await m.call("add_to_cart", { dish_id: d.id, quantity: q });
     s.ref = d.id;
     return preview(
       old
@@ -145,6 +147,7 @@ export function cartActions(
             d.restaurant +
             "."
         : undefined,
+      updated,
     );
   };
   const usual = async (c: Cart, commit: boolean, quantity?: number) => {
