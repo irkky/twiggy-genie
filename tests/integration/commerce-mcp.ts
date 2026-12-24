@@ -113,6 +113,39 @@ async function testRestBoundary() {
     ).status,
     404,
   );
+  const post = (path: string, body: object) =>
+    fetch(api + "/orders" + path, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+  assert.equal((await post("/preview", { coupon: "fake" })).status, 400);
+  const coupon = "FLAT60";
+  const v = await (await post("/preview", { coupon })).json();
+  assert.equal(v.cart.total, 3 * 343 - 60);
+  const args = { confirmation_id: v.confirmation_id, accept_budget: true };
+  assert.equal((await post("", args)).status, 409);
+  const { order } = await (await post("", { ...args, coupon })).json();
+  assert.equal(order.summary.offer.discount, 60);
+  assert.equal(
+    (await post("/" + order.order_id + "/feedback", { rating: 4 })).status,
+    400,
+  );
+  await mcp("add_to_cart", { dish_id: "D0001", quantity: 6 });
+  const high = await (await post("/preview", { coupon })).json();
+  assert(high.high_value && high.cart.total <= 2000);
+  assert(
+    (
+      await (
+        await post("", {
+          ...args,
+          confirmation_id: high.confirmation_id,
+          coupon,
+          confirm_high_value: true,
+        })
+      ).json()
+    ).requires_second_confirmation,
+  );
 }
 async function conversationSession() {
   const response = await fetch(root + "/api/eval/token", {
@@ -151,6 +184,22 @@ async function conversationSession() {
       cid = undefined;
     },
   };
+}
+async function testOrderReference() {
+  const { chat, mcp } = await conversationSession();
+  async function place() {
+    await mcp("add_to_cart", { dish_id: "D0001", quantity: 1 });
+    const { confirmation_id } = await mcp("preview_order");
+    const { order } = await mcp("place_order", { confirmation_id });
+    assert(order);
+    return order.order_id;
+  }
+  const older = await place();
+  const latest = await place();
+  assert.notEqual(older, latest);
+  const result = await chat("Track order #" + older);
+  assert.equal(result.order?.order_id, older);
+  assert.deepEqual(result.trace, ["track_order"]);
 }
 async function testPersonalization() {
   const a = await conversationSession();
@@ -619,6 +668,7 @@ async function main() {
   await testCompound();
   await testConversation();
   await testRestBoundary();
+  await testOrderReference();
   assert.equal((await fetch(root + "/mcp", { method: "POST" })).status, 401);
   const a = await session(),
     b = await session();

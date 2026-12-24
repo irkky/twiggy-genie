@@ -6,7 +6,7 @@ import { Star } from "@phosphor-icons/react/dist/csr/Star";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { Minus } from "@phosphor-icons/react/dist/csr/Minus";
 import { Storefront } from "@phosphor-icons/react/dist/csr/Storefront";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import type { Food } from "@/shared/types/food";
 import type { Cart } from "@/shared/types/cart";
 import { base, photo, photoCredit } from "@/frontend/utils/food-images";
@@ -285,6 +285,7 @@ export function Quantity({
   label?: string;
   removable?: boolean;
 }) {
+  const reduced = useReducedMotion();
   return (
     <div className="quantity">
       <button
@@ -297,7 +298,12 @@ export function Quantity({
       >
         <Minus />
       </button>
-      <motion.b key={value} initial={{ opacity: 0.2 }} animate={{ opacity: 1 }}>
+      <motion.b
+        key={value}
+        initial={reduced ? false : { opacity: 0.3, y: -5, scale: 1.3 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.2 }}
+      >
         {value}
       </motion.b>
       <button

@@ -6,3 +6,4 @@ export const stages = [
   "DELIVERED",
   "CANCELLED",
 ] as const;
+export const deliverySeconds = 90;

@@ -13,6 +13,7 @@ type Params = Filters & {
   replace_with?: string;
   member?: string;
   order_id?: string;
+  coupon?: string;
   confirmation_id?: string;
   accept_budget?: boolean;
   confirm_high_value?: boolean;

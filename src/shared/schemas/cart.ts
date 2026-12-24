@@ -8,6 +8,9 @@ export const line = food.extend({
 });
 export const cart = z.object({
   items: z.array(line),
+  offer: z
+    .object({ code: z.string(), subtotal: z.number(), discount: z.number() })
+    .optional(),
   total: z.number(),
   eta: z.number(),
   budget: z.number(),

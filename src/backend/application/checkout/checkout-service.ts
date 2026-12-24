@@ -5,17 +5,21 @@ import { check } from "../../domain/problem";
 import { stage } from "../../domain/orders/order-lifecycle";
 import type { Cart } from "../../../shared/types/cart";
 import type { Order } from "../../../shared/types/order";
+import { quoteOffer } from "../../../shared/offers";
+import { transaction } from "../../infrastructure/database/transaction";
 export const HIGH_VALUE = 2000;
 export function asOrder(x: {
   id: string;
   created: Date;
   cancelled: boolean;
-  summary: Cart;
+  summary: Cart & { feedback?: Order["feedback"] };
 }): Order {
+  const { feedback, ...summary } = x.summary;
   return {
     order_id: x.id,
     created: x.created.toISOString(),
-    summary: x.summary,
+    summary,
+    ...(feedback ? { feedback } : {}),
     status: stage((Date.now() - x.created.getTime()) / 1000, x.cancelled),
   };
 }
@@ -24,6 +28,7 @@ export async function checkout(
   session: Awaited<ReturnType<typeof context>>,
   tool: "preview_order" | "place_order",
   a: {
+    coupon?: string;
     confirmation_id?: string;
     accept_budget?: boolean;
     confirm_high_value?: boolean;
@@ -34,6 +39,13 @@ export async function checkout(
   check(!group || row.locked, "Lock the group before checkout.");
   const cart = await view(true);
   check(cart.items.length, "Your cart is empty.");
+  const highValue = cart.total > HIGH_VALUE;
+  if (a.coupon !== undefined) {
+    const offer = quoteOffer(a.coupon, cart.total);
+    check(offer, "This offer isn’t available for your subtotal.");
+    cart.offer = offer;
+    cart.total -= offer.discount;
+  }
   const snapshot = hash(JSON.stringify({ cart, hp }));
   if (tool === "preview_order") {
     await c.query("delete from confirmations where uid=$1", [uid]);
@@ -48,7 +60,7 @@ export async function checkout(
       confirmation_id: v.id as string,
       expires_at: v.expires.toISOString() as string,
       over_budget: cart.total > cart.budget,
-      high_value: cart.total > HIGH_VALUE,
+      high_value: highValue,
     };
   }
   const {
@@ -66,7 +78,7 @@ export async function checkout(
     cart.total <= cart.budget || a.accept_budget,
     "Budget exceeded. Ask the user before accepting this total.",
   );
-  if (cart.total > HIGH_VALUE && (!v.challenged || !a.confirm_high_value)) {
+  if (highValue && (!v.challenged || !a.confirm_high_value)) {
     await c.query("update confirmations set challenged=true where id=$1", [
       v.id,
     ]);
@@ -88,4 +100,29 @@ export async function checkout(
   if (group) await dissolve(c, uid);
   await touch();
   return { order: asOrder(created) };
+}
+
+export function rateOrder(
+  uid: string,
+  id: string,
+  feedback: NonNullable<Order["feedback"]>,
+) {
+  return transaction(async (c) => {
+    const {
+      rows: [row],
+    } = await c.query(
+      "select * from orders where uid=$1 and id=$2 for update",
+      [uid, id],
+    );
+    check(row, "Order not found.", 404);
+    check(
+      asOrder(row).status === "DELIVERED",
+      "Only delivered orders can be rated.",
+    );
+    await c.query(
+      "update orders set summary=jsonb_set(summary,'{feedback}',$3::jsonb) where uid=$1 and id=$2",
+      [uid, id, feedback],
+    );
+    return { feedback };
+  });
 }

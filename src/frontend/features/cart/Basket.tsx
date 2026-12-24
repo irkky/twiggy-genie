@@ -9,8 +9,22 @@ import { Button } from "@/frontend/components/ui/Button";
 import { Bag } from "@/frontend/components/illustrations/Bag";
 import { useShop } from "@/frontend/hooks/useShop";
 import { Photo, Quantity } from "@/frontend/features/catalogue/Food";
-export function Basket({ cart }: { cart?: Cart }) {
-  const { update, busy } = useShop();
+import type { Food } from "@/shared/types/food";
+import { Budget } from "./Budget";
+export function Basket({ cart, menu }: { cart?: Cart; menu: Food[] }) {
+  const { update, busy, add } = useShop();
+  const extra =
+    cart?.items.length && !cart.group
+      ? menu
+          .filter(
+            (d) =>
+              d.open &&
+              d.restaurant_id === cart.items[0].restaurant_id &&
+              !cart.items.some((i) => i.id === d.id) &&
+              d.price + cart.total <= cart.budget,
+          )
+          .sort((a, b) => a.price - b.price)[0]
+      : undefined;
   const n = cart?.items.reduce((a, d) => a + d.quantity, 0) || 0;
   return (
     <section className="basket">
@@ -76,11 +90,7 @@ export function Basket({ cart }: { cart?: Cart }) {
               {price(cart.total)}
             </b>
           </div>
-          {cart.total > cart.budget && (
-            <div className="warning">
-              Above your {price(cart.budget)} budget
-            </div>
-          )}
+          <Budget cart={cart} />
           {cart.group && !cart.locked ? (
             <Button onClick={() => go("Group")}>Manage group</Button>
           ) : (
@@ -89,6 +99,19 @@ export function Basket({ cart }: { cart?: Cart }) {
                 Review order <ArrowRight />
               </Button>
             )
+          )}
+          {extra && (
+            <button
+              disabled={busy}
+              className="cartExtra"
+              onClick={() => add(extra, cart)}
+            >
+              <span>
+                <small>From the same kitchen</small>
+                <strong>{extra.name}</strong>
+              </span>
+              <b>+ {price(extra.price)}</b>
+            </button>
           )}
           {!cart.locked && (
             <button

@@ -2,7 +2,11 @@
 import { Receipt } from "@phosphor-icons/react/dist/csr/Receipt";
 import type { Order } from "@/shared/types/order";
 import { stages } from "@/shared/constants/order";
-import { show } from "@/frontend/store/ui-store";
+import { Tracking } from "./Tracking";
+import { OrderFeedback } from "./OrderFeedback";
+import { price } from "@/frontend/utils/currency";
+import { Sparkle } from "@phosphor-icons/react/dist/csr/Sparkle";
+import { show, go, set } from "@/frontend/store/ui-store";
 import { Button } from "@/frontend/components/ui/Button";
 import { useShop } from "@/frontend/hooks/useShop";
 import { ReceiptView } from "@/frontend/features/checkout/ReceiptView";
@@ -17,19 +21,26 @@ export function OrderCard({ o }: { o: Order }) {
         </b>
         <small>{new Date(o.created).toLocaleString("en-IN")}</small>
       </div>
-      <h3 aria-live="polite">{o.status.replaceAll("_", " ")}</h3>
-      {o.status !== "CANCELLED" && (
-        <div className="progress">
-          {stages.slice(0, 5).map((x, i) => (
-            <i
-              title={x}
-              key={x}
-              className={i <= stages.indexOf(o.status) ? "on" : ""}
-            />
-          ))}
-        </div>
-      )}
-      <ReceiptView cart={o.summary} />
+      <Tracking o={o} />
+      <details className="orderDetails">
+        <summary>
+          <strong>
+            {o.summary.items[0]?.restaurant} · {price(o.summary.total)}
+          </strong>{" "}
+          <small>Order details</small>
+        </summary>
+        <ReceiptView cart={o.summary} />
+      </details>
+      {o.status === "DELIVERED" && <OrderFeedback key={o.order_id} o={o} />}
+      <button
+        className="link askOrder"
+        onClick={() => {
+          set({ prefill: "Track order #" + o.order_id });
+          go("Genie");
+        }}
+      >
+        <Sparkle weight="fill" /> Ask Genie about this order
+      </button>
       <div className="row">
         {!done && stages.indexOf(o.status) < 2 && (
           <Button

@@ -7,7 +7,7 @@ test("edit and review an order on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await enter(page);
   await page.locator(".gridFood .add").first().click();
-  await page.getByLabel("Open cart").click();
+  await page.locator(".cartDock").click();
   const dlg = page.getByRole("dialog");
   await dlg.getByLabel("Increase quantity").click();
   await expect(dlg.locator(".quantity b")).toHaveText("2");
@@ -22,6 +22,15 @@ test("edit and review an order on mobile", async ({ page }) => {
   page.on("dialog", (d) => d.accept());
   await page.getByText("Cancel order", { exact: true }).click();
   await expect(page.locator(".order h3")).toHaveText("CANCELLED");
+  await page.locator(".orderDetails summary").click();
+  await expect(page.locator(".order .bill")).toBeVisible();
+  await page.getByText("Ask Genie about this order").click();
+  const draft = page.getByLabel("Message Genie");
+  await expect(draft).toHaveValue(/^Track order #/);
+  await draft.press("Enter");
+  await expect(page.locator(".assistant .order h3").last()).toHaveText(
+    "CANCELLED",
+  );
 });
 test("Genie previews an edit, places once, and restores chat", async ({
   page,

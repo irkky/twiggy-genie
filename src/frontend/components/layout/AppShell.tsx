@@ -1,5 +1,6 @@
 "use client";
 import "@/frontend/styles/profile.css";
+import "@/frontend/styles/checkout.css";
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChatCircleDots } from "@phosphor-icons/react/dist/csr/ChatCircleDots";
@@ -160,7 +161,8 @@ export function Home() {
   const profile = who.profile;
   const error = user.error || catalog.error || basket.error || orders.error;
   const menu = catalog.data?.dishes || [];
-  const wide = <Basket cart={cart} />;
+  const wide = <Basket cart={cart} menu={menu} />;
+  const count = cart?.items.reduce((n, d) => n + d.quantity, 0) ?? 0;
   const alert = notice && (
     <button
       className="notice"
@@ -232,7 +234,7 @@ export function Home() {
               onClick={() => show("Your cart")}
             >
               <Bag />
-              {!!cart?.items.length && <b>{cart.items.length}</b>}
+              {!!cart?.items.length && <b>{count}</b>}
             </button>
           </div>
         </div>
@@ -313,6 +315,15 @@ export function Home() {
           </button>
         </aside>
       </div>
+      {!sheet && cart && count > 0 && (
+        <button className="cartDock" onClick={() => show("Your cart")}>
+          <span>
+            <Bag weight="fill" /> {count} {count === 1 ? "item" : "items"} ·{" "}
+            {price(cart.total)}
+          </span>
+          <strong>View cart →</strong>
+        </button>
+      )}
       {!sheet && alert}
       {sheet && (
         <Sheet title={sheet} close={() => show("")}>

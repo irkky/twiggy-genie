@@ -22,6 +22,10 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
     await expect(card).toHaveText(stage, { timeout: 44000 });
   }
   expect(connected).toBe(true);
+  await page.getByRole("button", { name: "4 stars" }).click();
+  await page.getByLabel("Order feedback").fill("Good dosa");
+  await page.getByText("Save feedback").click();
+  await expect(page.getByText("Your rating · 4/5")).toBeVisible();
   await box.fill("Show my favourites");
   await box.press("Enter");
   await expect(page.locator(".assistant .dish").first()).toContainText(

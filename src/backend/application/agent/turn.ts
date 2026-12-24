@@ -39,6 +39,14 @@ export async function prepareTurn(
   interpret?: Interpreter,
   now = Date.now(),
 ) {
+  const requestedOrder =
+    /^track order #([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i
+      .exec(text.trim())?.[1]
+      .toLowerCase();
+  if (requestedOrder) {
+    text = "track my order";
+    interpret = undefined;
+  }
   const previous = expire(state, p.city, now);
   const command = changeRequest(text, {
     ...previous,
@@ -195,6 +203,7 @@ export async function prepareTurn(
       };
   }
   return {
+    requestedOrder,
     adapted,
     compose: undefined as ComposeSuggestion | undefined,
     personal,

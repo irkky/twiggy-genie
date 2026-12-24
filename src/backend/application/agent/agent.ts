@@ -134,7 +134,15 @@ export async function executePrepared(
   return msg;
 }
 async function dispatch(
-  { turn, personal, compose, snapshot, refine: filling, omitted }: Prepared,
+  {
+    requestedOrder,
+    turn,
+    personal,
+    compose,
+    snapshot,
+    refine: filling,
+    omitted,
+  }: Prepared,
   text: string,
   p: Profile,
   s: State,
@@ -309,7 +317,9 @@ async function dispatch(
         : "Use Clear cart to remove your items. I’ve left your cart as it is.",
     );
   if (turn.primary === "track" || turn.primary === "cancel") {
-    const o = (await m.call("get_order_history")).orders[0];
+    const o = requestedOrder
+      ? { order_id: requestedOrder }
+      : (await m.call("get_order_history")).orders[0];
     if (!o) return say("You have no orders to track yet.");
     const cancel =
       /^(?:please )?(?:cancel (?:my |the )?order|order cancel)(?: please| kar do)?[.! ]*$/.test(
@@ -321,7 +331,9 @@ async function dispatch(
     return say(
       cancel
         ? "Order cancelled."
-        : "Your latest order is " +
+        : (requestedOrder
+            ? "Order #" + o.order_id.slice(0, 8) + " is "
+            : "Your latest order is ") +
             order.status.toLowerCase().replaceAll("_", " ") +
             ".",
       { order },

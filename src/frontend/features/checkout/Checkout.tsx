@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useContext } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Cart } from "@/shared/types/cart";
 import type { Order } from "@/shared/types/order";
@@ -8,14 +8,22 @@ import { price } from "@/frontend/utils/currency";
 import { show, go, set, fail } from "@/frontend/store/ui-store";
 import { Button } from "@/frontend/components/ui/Button";
 import { ReceiptView } from "./ReceiptView";
+import { offers } from "@/shared/offers";
+import { Budget } from "../cart/Budget";
+import { SavedContext } from "../authentication/SaveButton";
 export function Checkout({ cart }: { cart: Cart }) {
   const qc = useQueryClient();
+  const addresses = useContext(SavedContext)?.addresses;
+  const [coupon, choose] = useState<string>();
   const preview = useQuery({
-    queryKey: ["preview", cart.version],
+    queryKey: ["preview", cart.version, coupon],
     queryFn: () =>
-      api<{ confirmation_id: string; cart: Cart }>("orders/preview", {}),
+      api<{ confirmation_id: string; cart: Cart }>("orders/preview", {
+        coupon,
+      }),
     retry: false,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     staleTime: 0,
     gcTime: 0,
   });
@@ -42,6 +50,11 @@ export function Checkout({ cart }: { cart: Cart }) {
         >
           Retry review
         </Button>
+        {coupon && (
+          <Button variant="outline" onClick={() => choose(undefined)}>
+            Remove offer
+          </Button>
+        )}{" "}
         {back}
       </div>
     );
@@ -54,6 +67,7 @@ export function Checkout({ cart }: { cart: Cart }) {
         order?: Order;
         requires_second_confirmation?: boolean;
       }>("orders", {
+        coupon,
         confirmation_id: v.confirmation_id,
         accept_budget: true,
         confirm_high_value: second,
@@ -70,18 +84,84 @@ export function Checkout({ cart }: { cart: Cart }) {
     }
   }
   return (
-    <div className="stack">
+    <div className="stack checkoutReview">
+      <div className="deliveryChoice">
+        <div className="between">
+          <b>Deliver to</b>
+          {!cart.group && (
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => show("Saved addresses")}
+            >
+              Manage addresses
+            </button>
+          )}
+        </div>
+        <p>{v.cart.address}</p>
+        {!cart.group &&
+          addresses &&
+          Object.entries(addresses).map(
+            ([name, d]) =>
+              d &&
+              v.cart.address.endsWith(", " + d.city) &&
+              v.cart.address !== d.address + ", " + d.city && (
+                <button
+                  className="link"
+                  key={name}
+                  disabled={busy}
+                  onClick={async () => {
+                    work(true);
+                    try {
+                      await api("profile", { destination: d }, "PATCH");
+                      await Promise.all(
+                        ["user", "cart", "menu"].map((key) =>
+                          qc.invalidateQueries({ queryKey: [key] }),
+                        ),
+                      );
+                    } catch (e) {
+                      fail(e);
+                    } finally {
+                      work(false);
+                    }
+                  }}
+                >
+                  Set {name} as default · {d.address}
+                </button>
+              ),
+          )}
+      </div>
+      <label>
+        Demo offer
+        <select
+          disabled={busy || second}
+          value={coupon ?? ""}
+          onChange={(e) => choose(e.target.value || undefined)}
+        >
+          <option value="">No offer</option>
+          {offers.map((o) => (
+            <option
+              key={o.code}
+              disabled={cart.total < o.minimum}
+              value={o.code}
+            >
+              {o.code} · {o.label} on {price(o.minimum)}+
+            </option>
+          ))}
+        </select>
+      </label>
       <ReceiptView cart={v.cart} />
+      <Budget cart={v.cart} />
       <p>Simulated delivery. No payment will be taken.</p>
       {v.cart.total > v.cart.budget && (
         <b>This exceeds your default budget of {price(v.cart.budget)}.</b>
       )}
       {second && (
         <p role="alert">
-          This order exceeds ₹2,000. Confirm once more to continue.
+          The subtotal exceeds ₹2,000. Confirm once more to continue.
         </p>
       )}
-      <Button disabled={busy} onClick={place}>
+      <Button disabled={busy || preview.isFetching} onClick={place}>
         {busy
           ? "Placing order…"
           : second

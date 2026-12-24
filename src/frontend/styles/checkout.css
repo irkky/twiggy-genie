@@ -1,0 +1,274 @@
+.basket:has(.budgetMeter) {
+  gap: 12px;
+}
+.budgetMeter {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.budgetMeter progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 7px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--milk);
+  margin-top: 6px;
+}
+.budgetMeter progress::-webkit-progress-bar {
+  background: var(--milk);
+}
+.budgetMeter progress::-webkit-progress-value {
+  background: currentColor;
+  border-radius: 6px;
+  transition: width 0.25s;
+}
+.budgetMeter progress::-moz-progress-bar {
+  background: currentColor;
+}
+.budgetMeter[data-over="true"],
+.savings,
+.orderRating button[type="button"] {
+  color: var(--link);
+}
+.cartExtra,
+.deliveryChoice,
+.deliveryClock {
+  background: var(--milk);
+  padding: 12px;
+  border-radius: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cartExtra,
+.deliveryClock,
+.orderStatus,
+.askOrder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cartExtra {
+  justify-content: space-between;
+  font-size: 14px;
+}
+.cartExtra b {
+  flex-shrink: 0;
+}
+.cartExtra strong,
+.orderDetails summary small,
+.deliveryClock b {
+  display: block;
+}
+.cartExtra:hover {
+  outline: 1px solid var(--ink);
+}
+.deliveryChoice p {
+  margin-block: 6px;
+}
+.deliveryChoice button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.deliveryChoice .between,
+.order .row {
+  flex-wrap: wrap;
+}
+.checkoutReview label {
+  min-width: 0;
+}
+.checkoutReview select {
+  width: 100%;
+  max-width: 100%;
+}
+.cartDock {
+  display: none;
+}
+@media (max-width: 970px) {
+  body:has(.cartDock) {
+    --dock-edge: calc(12px + env(safe-area-inset-bottom));
+  }
+  .cartDock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: fixed;
+    z-index: 4;
+    bottom: var(--dock-edge);
+    width: min(92%, 520px);
+    inset-inline: 0;
+    margin: auto;
+    padding: 0 16px;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: 0 4px 15px #0002;
+  }
+  body:has(.cartDock) .columns {
+    padding-bottom: calc(var(--dock-edge) + 82px);
+  }
+  body:has(.cartDock) .conversation .composer {
+    bottom: calc(var(--dock-edge) + 58px);
+  }
+  body:has(.cartDock) .notice {
+    bottom: calc(var(--dock-edge) + 62px);
+  }
+}
+@media (max-width: 790px) {
+  body:has(.cartDock) {
+    --dock-edge: calc(74px + env(safe-area-inset-bottom));
+  }
+}
+.orderDetails summary {
+  overflow-wrap: anywhere;
+}
+.orderDetails summary small {
+  color: var(--link);
+  margin-left: 18px;
+}
+.orderDetails .bill {
+  margin-top: 10px;
+}
+.orderRating {
+  border-block: 1px dashed var(--rule);
+  padding-block: 12px;
+}
+.orderRating button[type="button"] {
+  width: 42px;
+  height: 44px;
+}
+.orderRating button svg {
+  font-size: 26px;
+}
+.orderRating textarea {
+  display: block;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  width: 100%;
+  padding: 10px;
+  margin: 4px 0 12px;
+}
+.deliveryClock b {
+  font: 700 24px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.deliveryRoad {
+  flex: 1;
+  position: relative;
+  margin: 0 22px;
+  height: 44px;
+}
+.deliveryRoad:after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: -22px;
+  right: -22px;
+  border-bottom: 2px dashed var(--rule);
+}
+.deliveryRoad svg {
+  position: absolute;
+  margin-left: -22px;
+  color: var(--link);
+}
+.deliverySteps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  font-size: clamp(11px, 2vw, 14px);
+  text-align: center;
+  line-height: 1.2;
+  color: var(--tone);
+}
+.deliverySteps li {
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.deliverySteps span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  margin: 0 auto 8px;
+  width: 22px;
+  height: 22px;
+  background: var(--milk);
+  border: 1px solid var(--rule);
+}
+.deliverySteps li:not(:first-child):before {
+  content: "";
+  position: absolute;
+  right: calc(50% + 11px);
+  top: 10px;
+  width: calc(100% - 22px);
+  height: 2px;
+  background: var(--rule);
+}
+.deliverySteps .reached span,
+.deliverySteps li.reached:before {
+  background: var(--ink);
+  color: var(--paper);
+}
+.deliverySteps [aria-current="step"] {
+  font-weight: 700;
+  color: var(--link);
+}
+.deliverySteps [aria-current="step"] span {
+  background: var(--link);
+  box-shadow: 0 0 0 4px var(--milk);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orderStatus svg {
+    animation: placed 0.55s ease-out;
+  }
+  .deliveryRoad svg {
+    animation: ride 1s ease-in-out infinite;
+    transition: left 1s linear;
+  }
+}
+@keyframes ride {
+  50% {
+    transform: translateY(-3px) rotate(-3deg);
+  }
+}
+@keyframes placed {
+  from {
+    transform: scale(0.4) rotate(-30deg);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.24);
+  }
+}
+
+.checkoutReview {
+  gap: 14px;
+}
+.checkoutReview .deliveryChoice {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+.bill span small {
+  display: block;
+  color: var(--tone);
+}
+.orderDetails .bill {
+  font-family: "DM Sans Variable", "Noto Sans Devanagari", sans-serif;
+}
+.order .between {
+  flex-wrap: wrap;
+}
+.deliverySteps li {
+  min-width: 0;
+}
+@media (max-width: 400px) {
+  .deliverySteps {
+    font-size: 10px;
+  }
+  .order {
+    padding: 14px;
+  }
+  .orderDetails .bill {
+    padding: 12px;
+  }
+}

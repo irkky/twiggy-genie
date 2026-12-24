@@ -9,6 +9,8 @@ import { cities } from "../../../shared/constants/cities";
 import { transcribe } from "../../infrastructure/ai/transcribe";
 import { orderEvents } from "../events/order-events";
 import { readJSON, errorResponse } from "../../errors/error-handler";
+import { rateOrder } from "../../application/checkout/checkout-service";
+import { feedback } from "../../../shared/schemas/order";
 import { execute } from "../../application/commerce/execute";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -239,11 +241,28 @@ export async function handle(req: Request) {
       }
       if (get && !sub)
         return json(await execute(uid, "track_order", { order_id: id }));
-      if (post && !sub && id === "preview")
-        return json(await execute(uid, "preview_order", {}));
+      if (post && sub === "feedback")
+        return json(
+          await rateOrder(
+            uid,
+            z.string().uuid().parse(id),
+            feedback.parse(body),
+          ),
+        );
+      if (post && !sub && (!id || id === "preview")) {
+        const { coupon, ...args } = body;
+        return json(
+          await execute(
+            uid,
+            id ? "preview_order" : "place_order",
+            args,
+            undefined,
+            z.string().max(20).optional().parse(coupon),
+          ),
+        );
+      }
       if (post && sub === "cancel")
         return json(await execute(uid, "cancel_order", { order_id: id }));
-      if (post && !id) return json(await execute(uid, "place_order", body));
     }
     if (post && !sub && area === "tool" && Object.hasOwn(tools, id))
       return json(await execute(uid, id as Tool, body, key));
