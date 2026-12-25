@@ -47,6 +47,7 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
   await expect(page.getByLabel("Send message")).toBeEnabled();
   await box.fill("clear cart");
   await box.press("Enter");
+  await page.getByRole("button", { name: "Yes, clear cart" }).click();
   await expect(page.locator(".assistant").last()).toContainText(
     "Your cart is empty",
   );

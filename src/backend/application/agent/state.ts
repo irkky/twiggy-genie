@@ -16,6 +16,7 @@ const rank = z.object({
   label: z.string().max(120),
 });
 export const searchFrame = z.object({
+  suggestedId: z.string().optional(),
   casualSpice: z.boolean().optional(),
   choiceTask: z
     .object({
@@ -146,7 +147,28 @@ const tracking = z.object({
 });
 const fingerprint = z.string().regex(/^[0-9a-f]{64}$/);
 export const dialogueState = searchFrame.extend({
-  orderRef: z.object({ id: z.string().uuid(), until: count }).optional(),
+  quantityChoice: z
+    .object({
+      id: z.string(),
+      count: count.min(1).max(99),
+      version: count,
+      until: count,
+    })
+    .optional(),
+  earlier: z
+    .object({
+      options: z.array(food).max(6),
+      until: count,
+      suggestedId: z.string().optional(),
+      focus: z.string().optional(),
+    })
+    .optional(),
+  removal: z
+    .object({ revision: count, key: fingerprint, until: count })
+    .optional(),
+  orderRef: z
+    .object({ id: z.string().uuid(), until: count, revision: count.optional() })
+    .optional(),
   trackAfterApproval: z.boolean().optional(),
   spiceOffer: z
     .object({
@@ -238,6 +260,14 @@ export function expire(previous: State, city: string, now: number): State {
       s.spiceOffer.revision !== s.tracking?.revision)
   )
     delete s.spiceOffer;
+  if (s.quantityChoice && s.quantityChoice.until <= now)
+    delete s.quantityChoice;
+  if (s.earlier && now >= s.earlier.until) delete s.earlier;
+  if (
+    s.removal &&
+    (s.removal.until <= now || s.removal.revision !== prior?.revision)
+  )
+    delete s.removal;
   if (s.orderRef && s.orderRef.until <= now) delete s.orderRef;
   if (
     s.choiceTask &&
@@ -249,6 +279,7 @@ export function expire(previous: State, city: string, now: number): State {
     s.options = undefined;
     s.focus = undefined;
     s.display = undefined;
+    delete s.suggestedId;
     s.swap = undefined;
     s.browse = undefined;
   }

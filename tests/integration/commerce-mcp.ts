@@ -231,6 +231,39 @@ async function testApprovalAndTracking() {
   assert.notEqual(placed.order?.order_id, tracked.order?.order_id);
   assert.equal((await mcp("get_order_history")).orders.length, 2);
 }
+async function testMixedCart() {
+  const { chat, mcp } = await conversationSession(false);
+  await mcp("add_to_cart", { dish_id: "D2114", quantity: 1 });
+  const review = await chat("चेक आउट कर दो।", "hi");
+  assert.equal(review.phase, "confirm");
+  await chat("नई मत करो, काट से निकाल दो।", "hi");
+  assert.equal((await mcp("view_cart")).cart.items.length, 0);
+  await mcp("add_to_cart", { dish_id: "D2114", quantity: 1 });
+  assert.equal((await chat("कार्ट में से सब डिलीट कर दो।")).phase, "clear-confirm");
+  await mcp("update_cart_item", { dish_id: "D2114", quantity: 2 });
+  assert(!(await chat("yes")).trace?.includes("clear_cart"));
+  assert.equal((await mcp("view_cart")).cart.items[0].quantity, 2);
+  assert.equal((await chat("काट, एमटी कर दो।")).phase, "clear-confirm");
+  assert((await chat("हाँ")).trace?.includes("clear_cart"));
+  assert.equal((await mcp("view_cart")).cart.items.length, 0);
+  const rice = await chat("is there anything like rice?");
+  assert(
+    (
+      await chat("Is there Lemon Rice also available?")
+    ).foods?.[0].name.includes("Lemon Rice"),
+  );
+  assert.equal(
+    (await chat("order Jeera rice the first option")).preview?.items[0].id,
+    rice.foods?.[0].id,
+  );
+  const order = await chat("yes order it", undefined, true);
+  const cancelled = await chat("cancel it");
+  assert.equal(cancelled.order?.order_id, order.order?.order_id);
+  assert.equal(cancelled.order?.status, "CANCELLED");
+  console.log(
+    "Hindi removal, cart-version guard, earlier listing and exact cancellation passed.",
+  );
+}
 async function testOrderReference() {
   const { chat, mcp } = await conversationSession();
   async function place() {
@@ -320,7 +353,8 @@ async function testConversationRefinements() {
   );
   const corrected = await chat("Actually one hi rakhna");
   assert.equal(corrected.preview?.items[0].quantity, 1);
-  await chat("clear cart");
+  const clearResponse = await chat("clear cart");
+  if (clearResponse.phase === "clear-confirm") await chat("yes");
   newChat();
   const original = await chat("Show me biryani");
   const cheaper = await chat("Something cheaper");
@@ -415,11 +449,15 @@ async function testCompound() {
   }
   const compound = await chat("show my cart before clearing it");
   assert(compound.text.includes("₹" + cart.total), compound.text);
-  assert.equal(compound.preview?.items.length, 0);
-  assert.equal(compound.trace?.filter((x) => x === "clear_cart").length, 1);
+  assert.equal(compound.phase, "clear-confirm");
+  assert.equal(compound.preview?.items.length, 1);
+  assert(!compound.trace?.includes("clear_cart"));
+  const cleared = await chat("yes");
+  assert.equal(cleared.preview?.items.length, 0);
+  assert.equal(cleared.trace?.filter((x) => x === "clear_cart").length, 1);
   assert.equal((await mcp("view_cart")).cart.items.length, 0);
 }
-async function testConversation() {
+async function testMultilingualSafety() {
   const { chat, mcp, newChat } = await conversationSession();
   const initial = (await mcp("view_cart")).cart.version;
   for (const unsafe of [
@@ -471,7 +509,10 @@ async function testConversation() {
     ranked.text,
   );
   assert.match((await chat("hello", "en")).text, /Hi!/);
-  newChat();
+}
+
+async function testConversation() {
+  const { chat, mcp } = await conversationSession();
   assert.equal((await chat("Order my usual")).phase, "clarify");
   const options = await chat(
     "Show me vegetarian dosa under 1500 within 60 minutes, no peanuts",
@@ -518,7 +559,8 @@ async function testConversation() {
   );
   assert.equal((await chat("yes")).phase, "confirm");
   assert.equal((await mcp("get_order_history")).orders.length, 0);
-  await chat("clear cart");
+  const clearResponse = await chat("clear cart");
+  if (clearResponse.phase === "clear-confirm") await chat("yes");
   const menu = await chat("show me dosa under 500");
   assert(menu.foods && menu.foods.length > 1);
   await chat("Tell me about the second one");
@@ -712,9 +754,13 @@ async function main() {
   await testPersonalization();
   await testConversationRefinements();
   await testCompound();
+  await testMultilingualSafety();
   await testConversation();
   await testRestBoundary();
-  if (process.env.TEST_LLM_FIRST === "1") await testApprovalAndTracking();
+  if (process.env.TEST_LLM_FIRST === "1") {
+    await testApprovalAndTracking();
+    await testMixedCart();
+  }
   await testOrderReference();
   assert.equal((await fetch(root + "/mcp", { method: "POST" })).status, 401);
   const a = await session(),

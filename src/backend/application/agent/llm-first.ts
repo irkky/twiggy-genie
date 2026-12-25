@@ -1,3 +1,4 @@
+import { resolveControl } from "./cart-controls";
 import { approval } from "../nlu/checkout";
 import { parseTurn } from "../nlu/parse";
 import type { Profile } from "../../../shared/types/profile";
@@ -65,6 +66,7 @@ function context(
       name,
       restaurant,
       focused: id === s.focus || undefined,
+      recommended: id === s.suggestedId || undefined,
     })),
     quantity: s.choiceTask?.quantity ?? s.qty,
     cart: c.items.slice(0, 6).map(({ name, quantity, restaurant, mine }) => ({
@@ -106,6 +108,7 @@ type Input = {
   send: Send;
   language?: "en" | "hi";
   replies: boolean;
+  uncertain?: boolean;
   monitor: Monitor;
   model?: ConversationModel;
   recent?: Exchange[];
@@ -115,6 +118,49 @@ export async function prepareFirst(input: Input) {
   const { text, p, state, m, send, model, monitor, replies, deadline } = input;
   const lang = messageLanguage(text, input.language);
   const { interpret, reply } = monitor.data;
+  const controlRoute = await resolveControl(
+    text,
+    state,
+    m,
+    lang,
+    input.uncertain,
+  );
+  if (controlRoute) {
+    interpret.outcome = "control";
+    delete state.spiceOffer;
+    const { operation, snapshot, reply, phase, pending } = controlRoute;
+    if (operation?.kind === "cancel") monitor.data.reference = "order";
+    else if (
+      operation?.kind === "remove" ||
+      operation?.kind === "clear" ||
+      operation?.kind === "edit"
+    )
+      monitor.data.reference = "cart";
+    const prepared = await prepareTurn(
+      text,
+      p,
+      state,
+      m,
+      send,
+      undefined,
+      Date.now(),
+      operation ?? { kind: "cart" },
+      snapshot,
+    );
+    prepared.language = lang;
+    if (reply) {
+      prepared.plan.reply = {
+        role: "assistant",
+        phase: phase ?? "clarify",
+        text: reply,
+        preview: phase === "clear-confirm" ? snapshot : undefined,
+      };
+      prepared.plan.draft.removal = pending;
+      prepared.localized = true;
+      prepared.readOnly = true;
+    }
+    return { prepared };
+  }
   const offer = state.spiceOffer;
   delete state.spiceOffer;
   if (
@@ -229,6 +275,21 @@ export async function prepareFirst(input: Input) {
         ? "disabled"
         : "no key";
   const route = decide(text, state, snapshot, lang, hint);
+  monitor.data.reference = route.conflict
+    ? "conflict"
+    : route.awaitListing
+      ? "pending"
+      : route.operation?.kind === "add"
+        ? route.operation.earlier
+          ? "earlier"
+          : state.choiceTask
+            ? "choice"
+            : state.suggestedId === route.operation.id
+              ? "recommendation"
+              : "listing"
+        : route.operation?.kind === "edit"
+          ? "cart"
+          : undefined;
   if (route.conflict)
     interpret.outcome = hint?.ambiguous ? "ambiguous" : "ungrounded";
   // Existing retrieval validation checks keyword spans and craving evidence.
@@ -285,6 +346,7 @@ export async function prepareFirst(input: Input) {
     snapshot,
   );
   const { plan, turn } = prepared;
+  plan.quantityChoice = route.quantityChoice;
   prepared.snapshot = snapshot;
   prepared.language = lang;
   if (raw.limits.spicy || raw.limits.mild)
@@ -361,6 +423,7 @@ export async function prepareFirst(input: Input) {
     plan.draft = structuredClone(prepared.previous);
     plan.operation = route.topic ? "update" : "clarify";
     plan.goal = state.tracking?.goal;
+    if (route.topic === "complaint") plan.draft.choiceTask = undefined;
     if (route.foods?.length) {
       plan.draft.options = route.foods;
       plan.draft.focus =
@@ -443,6 +506,25 @@ export async function prepareFirst(input: Input) {
   }
   if (!replies) reply.outcome = "disabled";
   const finish = async (msg: Message) => {
+    if (
+      msg.phase === "alternative" &&
+      route.freshCategory &&
+      snapshot.items.length &&
+      snapshot.total >= (state.cap ?? p.budget)
+    ) {
+      msg.text = localize(lang)(
+        "Your cart already totals ₹" +
+          snapshot.total +
+          ". There’s no remaining search budget. Would you like to change the cart first?",
+        "कार्ट का कुल ₹" +
+          snapshot.total +
+          " है। खोज के बजट में जगह नहीं बची। पहले कार्ट बदलें?",
+        "Cart ka total ₹" +
+          snapshot.total +
+          " hai. Search budget nahi bacha. Pehle cart badlein?",
+      );
+      return;
+    }
     if (msg.phase === "alternative" && prepared.readOnly)
       await offerSpiceChange(input, prepared, msg, snapshot, lang);
     if (

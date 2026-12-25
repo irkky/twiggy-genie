@@ -104,7 +104,9 @@ The composer sends an optional language code (en or hi) with each chat turn. Hin
 
 `POST /api/voice` accepts up to 2 MB of audio with an authenticated session or demo token. It validates language and format and rate limits uploads. A single Whisper request includes static food vocabulary. English mode allows language detection for mixed Hindi and English. Hindi mode pins Hindi. The server rejects silence and exact prompt echoes and can add an optional `review` flag for uncertain segments. Audio is never stored by the app.
 
-The client uses one stream for recording and visualization. Browser dictation keeps the latest interim transcript when interrupted. Cancellation discards incoming results. Both input paths offer optional local dish corrections using the shared phonetic matcher and common split-word variants. Incomplete phrases stay editable and users can append another recording. Only explicit Send enters chat. Playback formatting affects the device voice only.
+The client uses one stream for recording and visualization. Browser dictation keeps the latest interim transcript when interrupted and flags reported confidence below 0.6 for review. Cancellation discards incoming results. Both input paths offer optional local dish corrections using the shared phonetic matcher and common split-word variants. Incomplete phrases stay editable and users can append another recording. Only explicit Send enters chat. An optional `source` and `uncertain` flag accompany chat input. Uncertainty forces read-only clarification. The flags never authorize a write.
+
+Playback selects hi-IN for Devanagari and en-IN for Latin text, waits for delayed voices and reads short chunks sequentially. A start timeout or synthesis error triggers one retry per chunk. Stop, recording and navigation invalidate old callbacks. Browser performance marks under `genie.speech.*` carry playback events without transcript text.
 
 Voice tests use mocked Whisper responses, browser dictation, media events and speech synthesis. They verify draft handling and formatting. Real microphone accuracy and device voice quality require separate listening tests.
 
@@ -118,11 +120,13 @@ The agent links displayed positions against the conversation snapshot before ret
 
 Each NLU result includes an ordered list of objectives. The [intent report](docs/reports/INTENTS.md) covers capabilities and measurements. The classifier segments the original request, reuses the existing parser per clause and associates each objective with an immutable registry entry. Dependencies must point backwards. Ambiguous compound reads can share one Groq call. Only locally identified operations qualify for compound writes.
 
+Chat keeps a bounded previous list and separate references for the selected dish, recommendation and last order. Immediate cancellation requires an unambiguous order reference and an eligible status. A clear-cart confirmation is bound to a conversation revision, expiry and cart digest. The internal MCP client rechecks the reviewed cart inside the removal transaction. Interruptions invalidate pending clear requests. Aggregate diagnostics count reference types and uncertain voice turns.
+
 The agent handles supported sequences with the existing per-user MCP client. It resolves targets and checks constraints before writing, executes serially and stops on the first unconfirmed operation. Each tool retains its own transaction boundary. Checkout approval remains a separate turn.
 
 ## Natural language understanding
 
-The backend accepts the same chat request from the composer or an edited voice transcript. Hindi mode requests Hindi replies. The agent also recognizes Hindi script and common Romanized Hindi phrases in English mode. See the [implementation report](docs/reports/NLU.md) for examples and test results.
+The default router detects each message’s language independently of the dictation setting, which breaks ties for ambiguous input. See the [implementation report](docs/reports/NLU.md) for examples and test results.
 
 1. `agent/input.ts` takes the original text and calls `nlu/parse.ts`. The parser retains the input, normalizes whitespace and Unicode, and derives a separate string for matching aliases. It extracts action, search terms, quantity, preferences, references and conflicts. Restaurant spans are protected during rewrites.
 2. The agent supplies a read-only snapshot to `nlu/understand.ts`. It reads the cart only when needed for interpretation and reuses that read during routing. The snapshot limits lists to six names and truncates names and prior searches to 120 characters. It omits credentials, user IDs, addresses, full history and checkout tokens.

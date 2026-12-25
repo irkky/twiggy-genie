@@ -244,3 +244,102 @@ test("the recording limit preserves the draft if browser dictation never signals
   await expect(page.locator(".voiceStatus")).toContainText("incomplete");
   await expect(page.locator(".assistant")).toHaveCount(0);
 });
+
+test("delayed Hindi voice, replay, stop and switching back to English in Hindi UI", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const available = [{ lang: "en-IN", localService: true }];
+    const synth = Object.assign(new EventTarget(), {
+      cancel() {
+        document.body.dataset.audio = "stopped";
+      },
+      getVoices() {
+        return available;
+      },
+      speak(u: SpeechSynthesisUtterance) {
+        document.body.dataset.audio = u.voice?.lang + " " + u.text;
+        u.onstart?.({} as SpeechSynthesisEvent);
+      },
+    });
+    Object.defineProperty(window, "speechSynthesis", { value: synth });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: class {
+        constructor(public text: string) {}
+      },
+    });
+    window.addEventListener("test-voice", () => {
+      available.push({ lang: "hi-IN", localService: true });
+      synth.dispatchEvent(new Event("voiceschanged"));
+    });
+  });
+  await page.goto("/");
+  await page.getByLabel("Switch to Hindi").click();
+  await page.getByLabel("जवाब सुनें").click();
+  const box = page.getByLabel("जीनी को संदेश भेजें");
+  await box.fill("नमस्ते");
+  await box.press("Enter");
+  await expect(page.locator(".assistant").last()).toContainText("नमस्ते");
+  await page.evaluate(() => window.dispatchEvent(new Event("test-voice")));
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-audio",
+    /^hi-IN नमस्ते/,
+  );
+  await page.getByRole("button", { name: "सुनना रोकें" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-audio", "stopped");
+  await page.getByRole("button", { name: "फिर से सुनें" }).click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-audio",
+    /^hi-IN नमस्ते/,
+  );
+  await box.fill("Hello");
+  await box.press("Enter");
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-audio",
+    /^en-IN Hi!/,
+  );
+});
+
+test("low-confidence final browser dictation needs review before any action", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "MediaRecorder", { value: undefined });
+    class Recognition {
+      onresult!: (e: { results: unknown[] }) => void;
+      onend!: () => void;
+      start() {
+        this.onresult({
+          results: [
+            Object.assign([{ transcript: "clear my cart", confidence: 0.3 }], {
+              isFinal: true,
+            }),
+          ],
+        });
+      }
+      stop() {
+        this.onend();
+      }
+      abort() {}
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: Recognition });
+  });
+  await page.goto("/");
+  await page.getByLabel("Voice input").click();
+  await page.getByLabel("Stop recording").click();
+  await expect(page.locator(".voiceStatus")).toContainText("unclear");
+  const sending = page.waitForRequest(
+    (r) => r.url().endsWith("/api/chat") && r.method() === "POST",
+  );
+  await page.getByLabel("Send message").click();
+  expect((await sending).postDataJSON()).toMatchObject({
+    source: "voice",
+    uncertain: true,
+  });
+  await expect(page.locator(".assistant").last()).toContainText(
+    "Check the text",
+  );
+  await expect(
+    page.getByRole("button", { name: "Yes, clear cart" }),
+  ).toHaveCount(0);
+});

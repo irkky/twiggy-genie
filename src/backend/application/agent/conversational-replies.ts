@@ -25,7 +25,7 @@ export function conversationTopic(text: string, hint?: Proposal) {
   )
     return "about";
   if (
-    /\b(?:frustrat\w*|rubbish|useless|dumb\w*|not placing|not listening|pagal|smajh nahi|samajh nahi|didn't add\w*|not added)\b|पागल|नहीं समझ|नहीं हुआ है/i.test(
+    /\b(?:frustrat\w*|rubbish|useless|dumb\w*|not placing|not listening|pagal|smajh nahi|samajh nahi|didn't add\w*|not added)\b|पागल|दिमाग खराब|नहीं समझ|नहीं हुआ है/i.test(
       text,
     )
   )

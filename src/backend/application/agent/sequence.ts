@@ -17,8 +17,6 @@ function supported(n: Objective) {
       return /^(?:(?:show|view|check|display|list|what is|how much is|what's in|what's|tell me) (?:me )?)?(?:the |my |our )?(?:cart|basket|bag|(?:cart )?total)$/.test(
         t,
       );
-    case "clear":
-      return /^clear (?:my |the )?cart$|^empty (?:my |the )?cart$/.test(t);
     case "remove":
       return (
         !!n.entities.dish &&
@@ -260,11 +258,7 @@ export async function sequence(
         continue;
       }
       const qty = n.parsed.action.quantity ?? 1;
-      if (n.id === "clear") {
-        last = (await m.call("clear_cart")).cart;
-        if (last.items.length) throw Error("Cart not empty");
-        lines.push(local("Cart cleared.", "कार्ट खाली किया।"));
-      } else if (n.id === "remove" && dish) {
+      if (n.id === "remove" && dish) {
         last = (await m.call("remove_from_cart", { dish_id: dish.id })).cart;
         if (last.items.some((x) => x.id === dish.id && x.mine))
           throw Error("Removal not confirmed");

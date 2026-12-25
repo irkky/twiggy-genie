@@ -4,7 +4,10 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Problem } from "../../domain/problem";
 import { tools, type Tool } from "../../../shared/contracts/mcp-tools";
-export function server(uid: string) {
+export function server(
+  uid: string,
+  guard?: import("../../application/commerce/execute").CartGuard,
+) {
   const s = new McpServer({ name: "twiggy-genie", version: "1.0.0" });
   for (const name of Object.keys(tools) as Tool[]) {
     const [input, output, description] = tools[name];
@@ -17,7 +20,14 @@ export function server(uid: string) {
       },
       async (args) => {
         try {
-          const value = await execute(uid, name, args);
+          const value = await execute(
+            uid,
+            name,
+            args,
+            undefined,
+            undefined,
+            guard,
+          );
           return {
             content: [{ type: "text" as const, text: JSON.stringify(value) }],
             structuredContent: value,

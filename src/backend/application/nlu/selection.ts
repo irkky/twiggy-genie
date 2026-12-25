@@ -17,13 +17,13 @@ const counts: Record<string, number> = {
 const countWord =
   /\b(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen|char|chaar|paanch|couple|pair|twice|double|triple)\b/g;
 const position =
-  /\b(?:the )?(first|second|third|1st|2nd|3rd|cheapest|fastest|quickest|highest rated|spiciest|mildest|sabse sasta)(?: one| wala| wali| wale| option| dish)?\b/;
+  /\b(?:the )?(first|second|third|1st|2nd|3rd|cheapest|fastest|quickest|highest rated|spiciest|mildest|sabse sasta)(?: one| wa+la| wa+li| wa+le| option)?(?: dish| item| option)?\b/;
 const change =
   /\b(?:make (?:it|that|this)|set (?:it|that|this)(?: to)?|change (?:it|that|this) to|quantity|qty|rakhna|rakho)\b/;
 const directive =
   /\b(?:add|order|buy|get me|put|bring me|send me|i'll have|i'll take|place an order|place the order)\b/g;
 const words = new Set(
-  "please just kindly for the this it that these those them of my me a an only and in to into cart basket bag quantity qty portions portion pieces piece plates plate servings serving times copies units packs baar hi ko ka ki ke mujhe mere liye wala wale wali ye yeh is isi wo woh us usi mein me ek zara bhi pls plz sirf bas Q ITEM INDEX REF CHANGE CHOOSE ADD".split(
+  "please just kindly for the this it that these those them of my me a an only and in to into cart basket bag quantity qty portions portion pieces piece plates plate servings serving times copies units packs baar tho hi ko ka ki ke mujhe mere liye wala wale wali ye yeh is isi wo woh us usi mein me ek zara bhi pls plz sirf bas Q ITEM INDEX REF CHANGE CHOOSE ADD".split(
     " ",
   ),
 );
@@ -47,6 +47,17 @@ export function orderEvidence(text: string) {
     .toLowerCase()
     .trim()
     .replaceAll("’", "'")
+    .replace(/\b(?:theek|thik|thikk|thek) (?:hai|he|h)\b/g, "okay")
+    .replace(
+      /\b(?:pichh?la|pichh?ala|pichhle|pichle|previous|earlier|last|suggestion|suggested|recommended) (?:wa+l[aei]|one|dish|item)\b/g,
+      " it ",
+    )
+    .replace(
+      /\b(?:your (?:suggestion|recommendation|pick)|the one you (?:suggested|recommended)|what you suggested)\b/g,
+      " that ",
+    )
+    .replace(/(?:पिछल[ेाी]|सुझाया हुआ|सुझाव) वाल[ेाी]/gu, " that ")
+    .replace(/\b(?:waala|waale|waali)\b/g, (w) => w.replace("aa", "a"))
     .replace(/[०-९]/g, (n) => String(n.charCodeAt(0) - 2406))
     .replace(/(?:ओर्डर|ओडर|ओरर|आडर|ऑर्डर)/gu, " order ")
     .replace(/आलू (?:का )?परा[ठथ][ेा]/gu, " aloo paratha ")
@@ -150,16 +161,36 @@ export function orderEvidence(text: string) {
   if (index != null && rank) return { problem: "choice" } as const;
   return { explicit, edit, index, rank, named, reference, qty };
 }
-export function selection(text: string, options: Food[], focus?: string) {
+export function selection(
+  text: string,
+  options: Food[],
+  focus?: string,
+  suggestion?: string,
+) {
   if (!options.length) return;
   const e = orderEvidence(text);
   if (!e || e.problem) return e;
   const { index, rank, named, reference, qty, explicit, edit } = e;
+  const suggested =
+    /\b(?:suggestion|suggested|recommendation|recommended|your pick)\b|सुझा/i.test(
+      text,
+    );
+  const previous =
+    /\b(?:pichh?ala|pichh?la|pichhle|pichle|previous|earlier|last)\b|पिछल/i.test(
+      text,
+    );
+  if (suggested || previous) {
+    const id = suggested ? suggestion : focus;
+    if (!id || !options.some((d) => d.id === id) || index != null || rank)
+      return { problem: "choice" } as const;
+    focus = id;
+  }
   if (
     !named &&
     index == null &&
     !rank &&
     !reference &&
+    !(explicit && focus && options.some((d) => d.id === focus)) &&
     !(
       explicit &&
       options.length === 1 &&

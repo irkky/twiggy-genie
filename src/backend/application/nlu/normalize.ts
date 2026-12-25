@@ -56,6 +56,8 @@ export function prepare(original: string) {
   const t = normalize(
     hindiRequest(
       raw
+        .replace(/लेमन (?:राइस|चावल)/gu, "lemon rice")
+        .replace(/जीरा (?:राइस|चावल)/gu, "jeera rice")
         .replace(/[०-९]/g, (n) => String(n.charCodeAt(0) - 2406))
         .replace(/आध[ाे] घंट[ाे]/gu, "30 minutes")
         .replace(/प्याज़?|प्याज/gu, "onion")

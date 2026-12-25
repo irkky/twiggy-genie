@@ -39,9 +39,14 @@ export const proposal = z.strictObject({
   position: z.number().int().min(1).max(6).optional(),
   quantity: z.number().int().min(1).max(99).optional(),
   constraints: z.array(z.string().max(60)).max(8).optional(),
+  negationScope: z
+    .enum(["action", "checkout", "ingredient", "preference"])
+    .optional(),
   correction: z.boolean().optional(),
   relation: z.enum(["continue", "switch", "resume", "interrupt"]).optional(),
-  reference: z.enum(["selection", "cart", "order", "list"]).optional(),
+  reference: z
+    .enum(["selection", "cart", "order", "list", "recommendation", "previous"])
+    .optional(),
   followUp: z
     .enum(["review", "track", "compare", "details", "receipt"])
     .optional(),

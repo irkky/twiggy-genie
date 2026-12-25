@@ -1,3 +1,4 @@
+import { localize } from "./conversational-replies";
 import { invalidate } from "./state";
 import { verified } from "./adaptation";
 import {
@@ -80,7 +81,7 @@ export async function executePrepared(
       invitation,
     ),
   );
-  if (prepared.localized) return msg;
+  if (prepared.localized || msg.phase === "removed") return msg;
   if (msg.phase === "cancellation" && hindi && msg.order) {
     msg.text =
       hindiReply(msg, state, text) +
@@ -242,7 +243,63 @@ async function dispatch(
     s.awaiting = undefined;
     delete s.choiceTask;
     const op = operation;
+    if (op.kind === "remove" || op.kind === "clear") {
+      const c = await cart();
+      const tr = localize(detected ?? "en");
+      const item =
+        op.kind === "remove"
+          ? c.items.find((d) => d.id === op.id && d.mine)
+          : undefined;
+      if (op.kind === "remove")
+        check(item, "Please check which item to remove.");
+      const current = item
+        ? (await m.call("remove_from_cart", { dish_id: item.id })).cart
+        : (await m.call("clear_cart")).cart;
+      const remains = current.items.some((x) =>
+        item ? x.mine && x.id === item.id : current.host || x.mine,
+      );
+      if (remains)
+        return say(
+          tr(
+            "Some items remain. Check your cart.",
+            "कुछ आइटम अभी भी कार्ट में हैं।",
+            "Cart mein abhi bhi items hain.",
+          ),
+          { preview: current, phase: "removed" },
+        );
+      if (op.kind === "clear")
+        Object.keys(s).forEach((k) => delete s[k as keyof State]);
+      else s.ref = undefined;
+      const label = item
+        ? tr(
+            "Removed " + item.name + ". ",
+            item.name + " हटा दिया। ",
+            item.name + " hata diya. ",
+          )
+        : "";
+      return say(
+        label +
+          (current.items.length
+            ? tr("Remaining total ₹", "बाकी कुल ₹", "Baaki total ₹") +
+              current.total +
+              "."
+            : tr(
+                "Your cart is empty.",
+                "आपका कार्ट खाली है।",
+                "Cart ab khaali hai.",
+              )),
+        { preview: current, phase: "removed" },
+      );
+    }
     if (op.kind === "add") {
+      if (op.earlier && s.earlier) {
+        s.options = s.earlier.options;
+        s.display = {
+          revision: s.tracking?.revision ?? 0,
+          until: s.earlier.until,
+        };
+        s.suggestedId = s.earlier.suggestedId;
+      }
       const picked = s.options?.find((d) => d.id === op.id);
       if (!picked || !s.display || s.display.until <= Date.now())
         return say("Please request fresh options before adding it.", {
@@ -467,12 +524,17 @@ async function dispatch(
   if (turn.primary === "track" || turn.primary === "cancel") {
     const orderId =
       requestedOrder ??
-      (turn.primary === "cancel" ? s.orderRef?.id : undefined);
+      (operation?.kind === "cancel"
+        ? operation.id
+        : turn.primary === "cancel"
+          ? s.orderRef?.id
+          : undefined);
     const o = orderId
       ? { order_id: orderId }
       : (await m.call("get_order_history")).orders[0];
     if (!o) return say("You have no orders to track yet.");
     const cancel =
+      operation?.kind === "cancel" ||
       /^(?:please )?(?:cancel (?:my |the )?order|order cancel)(?: please| kar do)?[.! ]*$/.test(
         t,
       );
@@ -508,9 +570,9 @@ async function dispatch(
   if (
     /^(?:please )?(?:clear|empty) (?:my |the )?cart(?: please)?[.! ]*$/.test(t)
   ) {
-    await m.call("clear_cart");
-    Object.keys(s).forEach((k) => delete s[k as keyof State]);
-    return say("Your cart is empty.");
+    return say("Please review the cart and confirm before clearing it.", {
+      phase: "clarify",
+    });
   }
   const { cart: intent, index } = turn;
   if (

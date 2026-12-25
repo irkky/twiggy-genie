@@ -21,7 +21,7 @@ export function messageLanguage(
 ): Language {
   if (/[\u0900-\u097f]/.test(text)) return "hi";
   if (
-    /\b(?:aap|kaise|hai|isme|kisse|banta|banti|rakhna|swad|swaad|karo|karna|mera|mere|wale|chahiye|dhundho|khaane|krdo|daal|dijiye|ko|kya|tikha|aur|haan|ji|dikhao|bhai|mujhe|chuno|rha|wala|ek|do plate|ka|ke|ki|mein)\b/i.test(
+    /\b(?:aap|kaise|hai|isme|kisse|banta|banti|rakhna|swad|swaad|karo|karna|mera|mere|wa+l[aei]|p[ae]hl[aie]|d(?:oo|u)sr[aei]|pichh?la|kuchh?|nikaal|nikal|khaali|khali|isko|usse|chahiye|dhundho|khaane|krdo|daal|dijiye|ko|kya|tikha|aur|haan|ji|dikhao|bhai|mujhe|chuno|rha|ek|do plate|ka|ke|ki|mein)\b/i.test(
       text,
     )
   )

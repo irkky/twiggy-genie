@@ -38,7 +38,10 @@ const empty: Cart = {
   total: 0,
   eta: 0,
 };
-export function conversationTools(seed = false) {
+export function conversationTools(
+  seed: boolean | string = false,
+  liveOrder = false,
+) {
   let cart = empty;
   const orders: Order[] = [];
   const trace: string[] = [];
@@ -73,7 +76,7 @@ export function conversationTools(seed = false) {
     return { order: orders[0] };
   }
   if (seed) {
-    put("D0607", 1);
+    put(typeof seed === "string" ? seed : "D0607", 1);
     place();
   }
   const m = {
@@ -92,6 +95,20 @@ export function conversationTools(seed = false) {
             restaurants: directory,
             dishes: search(menu, f, profile).slice(0, f.limit ?? 100),
           };
+        }
+        case "remove_from_cart":
+        case "clear_cart":
+          if (t === "remove_from_cart" && cart.items[0]?.id !== args.dish_id)
+            throw Error("Unknown cart item");
+          confirmation = undefined;
+          cart = { ...empty, version: cart.version + 1 };
+          return { cart };
+        case "cancel_order": {
+          const o = orders.find((x) => x.order_id === args.order_id);
+          if (!o || !["PLACED", "ACCEPTED"].includes(o.status))
+            throw Error("Not cancellable");
+          o.status = "CANCELLED";
+          return { order: o };
         }
         case "update_cart_item":
         case "add_to_cart":
@@ -113,7 +130,12 @@ export function conversationTools(seed = false) {
         case "place_order":
           if (!confirmation || args.confirmation_id !== confirmation)
             throw Error("Invalid confirmation");
-          return place();
+          const placed = place();
+          if (liveOrder) {
+            placed.order.status = "PLACED";
+            placed.order.created = new Date().toISOString();
+          }
+          return placed;
         case "track_order": {
           const order = orders.find((o) => o.order_id === args.order_id);
           if (!order) throw Error("Unknown order reference");

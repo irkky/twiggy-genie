@@ -7,8 +7,12 @@ import {
   type Output,
 } from "../../../shared/contracts/mcp-tools";
 import { server } from "./server";
-export async function connect(uid: string, onCall: (tool: string) => void) {
-  const s = server(uid),
+export async function connect(
+  uid: string,
+  onCall: (tool: string) => void,
+  guard?: import("../../application/commerce/execute").CartGuard,
+) {
+  const s = server(uid, guard),
     client = new Client({ name: "genie", version: "1.0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await s.connect(a);

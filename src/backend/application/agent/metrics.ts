@@ -123,6 +123,14 @@ export function summarize(rows: Metric[]) {
         : null,
       reasons: counts(failures, (r) => r.provider),
     },
+    references: counts(
+      rows.filter((x) => x.diagnostics?.reference),
+      (x) => x.diagnostics!.reference!,
+    ),
+    voice: {
+      turns: rows.filter((x) => x.diagnostics?.source === "voice").length,
+      uncertain: rows.filter((x) => x.diagnostics?.uncertain).length,
+    },
     routing: counts(rows, (r) => r.diagnostics?.routing ?? "legacy"),
     stages: Object.fromEntries(
       (["interpret", "reply"] as const).map((key) => {

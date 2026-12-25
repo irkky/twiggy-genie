@@ -16,6 +16,7 @@
     "eval:metrics": "tsx --env-file-if-exists=.env.local evaluations/runner/metrics.ts",
     "eval": "tsx evaluations/runner/evaluate.ts",
     "format": "prettier --write src tests database/seeds evaluations/runner",
+    "eval:mixed": "vitest run tests/unit/mixed-chat.test.ts tests/unit/playback.test.ts",
     "eval:reasoning": "node --import tsx evaluations/runner/reasoning.ts && vitest run tests/unit/llm-first.test.ts",
     "eval:conversations": "node --import tsx evaluations/runner/conversations.ts"
   },

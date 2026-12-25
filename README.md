@@ -67,11 +67,13 @@ Open [localhost:3000](http://localhost:3000). For the optimized local build, sto
 
 ### Optional AI
 
-Use the language button in the chat composer to switch between English and Hindi. The choice persists in this browser. The Hindi setting requests Hindi replies. In English mode, Genie also responds to Hindi script and common Hinglish phrases. Existing messages and catalogue names stay as recorded. Hindi supports common food requests, comparisons and checkout phrases. For example, try “५०० रुपये से कम में डोसा दिखाओ” followed by “सबसे सस्ता कौन सा है?”.
+Use the language button in the chat composer to switch between English and Hindi. The choice persists in this browser. In the default chat mode, Genie follows the message language, including Roman Hinglish and Hindi script. The language button controls dictation and provides a fallback for messages like a number. Existing messages and catalogue names stay as recorded. Hindi supports common food requests, comparisons and checkout phrases. For example, try “५०० रुपये से कम में डोसा दिखाओ” followed by “सबसे सस्ता कौन सा है?”.
 
 For dictation, use HTTPS or localhost and allow microphone access. Leave English selected for English or Hinglish. Hindi mode requests Hindi explicitly. Tap the mic and speak. The waveform shows the input level when the recorder exposes audio samples. Browser dictation uses its own listening status. Stopping, reaching 30 seconds or losing the input device sends any usable recording to Groq Whisper. Cancel while recording to discard the clip. Supported browsers offer browser dictation when transcription fails.
 
-Review the draft before pressing Send. Tap a proposed food name to apply a correction, or edit the text directly. If speech cuts off, tap the mic again to continue the draft. The speaker uses installed device voices and reads prices, ratings and delivery times aloud. Starting the mic stops playback.
+Review the draft before pressing Send. Tap a proposed food name to apply a correction, or edit the text directly. If speech cuts off, tap the mic again to continue the draft. If a transcript is flagged as incomplete or uncertain, Genie asks you to review and resend it before making changes.
+
+The speaker chooses a voice for each reply, waits for device voices to load and retries once if playback fails to start. Use **Replay** or **Stop** on the reply. If Hindi playback fails, check for an installed Hindi voice and try Replay. Starting the mic stops playback.
 
 Try “Mujhe golgappe dikhao”, “something crispy and tangy” or “movie night snacks”, then “under ₹200”. Search uses regional names and curated dish attributes across the selected city's eligible menu. Texture, mood and occasion matches are suggestions. Only catalogue fields establish dietary eligibility and declared allergens.
 
@@ -83,6 +85,8 @@ Search also understands spelling and pronunciation variants such as “biryni”
 
 Set `GROQ_API_KEY` on the server and restart. With `GROQ_ROUTING=llm_first`, Groq interprets free-form English, Hindi and Hinglish before the local dialogue policy runs. Simple controls and checkout confirmations stay local. Ordinary suggestions use the same call for a short invitation. Complex comparisons and explanations can use one more call after retrieval. The server supplies the dish, restaurant, price, rating and ETA. Both stages share `MODEL_TIMEOUT_MS` (default 9000) and one retry. The default model is `openai/gpt-oss-120b`.
 
+Genie can follow a selected dish, the latest recommendation or a named choice from the preceding list. A clear single-item removal takes effect immediately. Clearing the cart requires a separate confirmation tied to the reviewed cart. Immediately after placement, “cancel it” targets that exact order while cancellation is available.
+
 Try “Kuch spicy veg dikhao under 300”, select a listing, then ask “order two of that”. A clear, eligible choice opens a verified preview. Confirm separately to place it. If several restaurants match, Genie keeps the quantity while you choose by name or position. After checking the preview, “yes, order it and track it” places the order and checks its status. Orders above ₹2,000 still require another confirmation. “How Genie helped” shows which stages contributed and any fallback reason.
 
 Typed replies follow the message script, even with Hindi controls. A new food category clears casual spice cravings while retaining explicit restrictions. General preparation questions use a [sourced guide](src/backend/application/agent/food-guide.ts) covering 46 catalogue dish families. Restaurants can use different ingredients. A receipt request opens the order card with its existing download action.
@@ -90,6 +94,7 @@ Typed replies follow the message script, even with Hindi controls. A new food ca
 - Use `GROQ_REPLIES=false` for local wording, `GROQ_ROUTING=local` for deterministic chat, or `GROQ_ROUTING=hybrid` for the previous router. Missing keys and outages retain local handling. Voice transcription has separate settings.
 - An unset route defaults to `llm_first` locally and on Preview. Vercel Production retains `hybrid` until explicitly enabled. See the [rollout guide](docs/guides/DEPLOYMENT.md#conversation-rollout).
 - Run `npm run eval:conversations` for 54 English, Hindi and Hinglish turns against the original catalogue and an in-memory cart. It compares the previous parser with a stub interpreter, deterministic routing, scripted Groq proposals and simulated timeouts. This tests behavior and tool use. Live provider accuracy and latency require separate measurements.
+- Run `npm run eval:mixed` offline for a 26-turn English, Hinglish and Hindi replay, alternate phrasings, cart safeguards and simulated voice failures.
 - Run `npm run eval:reasoning` for the 38 V2 turns in three offline modes and the focused conversation tests. With a local server running `llm_first` and the key unset, `TEST_LLM_FIRST=1 npm run test:api` also exercises multi-turn selection, approval, tracking, the high-value challenge and duplicate prevention with isolated test accounts.
 - Run `npm run eval:metrics` against the target database for per-stage attempts, retries, outcomes, elapsed time, constrained phrases, reported token use and overall fallback rate. An inline greeting uses the interpretation call. A successful reply can therefore have zero additional attempts.
 

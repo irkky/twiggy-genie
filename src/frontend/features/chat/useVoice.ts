@@ -1,16 +1,11 @@
+import { playReply, stopPlayback, type Playback } from "./playback";
 import {
   useVoiceSettings,
   toggleLanguage,
   toggleSpeech,
 } from "./voiceSettings";
 import { useEffect, useRef, useState } from "react";
-import {
-  appendSpeech,
-  dishSuggestion,
-  incomplete,
-  spokenText,
-} from "./voice-text";
-import { fail } from "@/frontend/store/ui-store";
+import { appendSpeech, dishSuggestion, incomplete } from "./voice-text";
 
 type Recognition = {
   lang: string;
@@ -21,7 +16,9 @@ type Recognition = {
   abort(): void;
   onresult: (e: {
     results: ArrayLike<
-      ArrayLike<{ transcript: string }> & { isFinal?: boolean }
+      ArrayLike<{ transcript: string; confidence?: number }> & {
+        isFinal?: boolean;
+      }
     >;
   }) => void;
   onerror: (e: { error: string }) => void;
@@ -74,7 +71,7 @@ export function useVoice(draft: string, update: (value: string) => void) {
     mounted.current = true;
     const close = () => {
       active.current?.cancel();
-      window.speechSynthesis?.cancel();
+      stopPlayback();
     };
     window.addEventListener("pagehide", close);
     return () => {
@@ -87,42 +84,17 @@ export function useVoice(draft: string, update: (value: string) => void) {
     useVoiceSettings.setState({ recording: phase !== "idle" });
     return () => useVoiceSettings.setState({ recording: false });
   }, [phase]);
-  function speak(text: string) {
+  const [playback, setPlayback] = useState<Playback>();
+  function speak(text: string, index: number, manual = false) {
     if (
       !mounted.current ||
       active.current ||
-      !useVoiceSettings.getState().speech ||
-      !window.speechSynthesis
+      (!manual && !useVoiceSettings.getState().speech)
     )
       return;
-    const hindi = hi || /[\u0900-\u097f]/.test(text);
-    const locale = hindi ? "hi-IN" : "en-IN";
-    const missing = hindi
-      ? "हिंदी की आवाज़ उपलब्ध नहीं है। डिवाइस की सेटिंग में हिंदी की आवाज़ जोड़ें।"
-      : "English voice unavailable. Check your device’s speech settings.";
-    try {
-      const synth = window.speechSynthesis;
-      const voices = synth.getVoices();
-      const voice =
-        voices.find(
-          (v) =>
-            v.lang.replace("_", "-").toLowerCase() === locale.toLowerCase(),
-        ) ??
-        voices.find((v) => v.lang.toLowerCase().startsWith(locale.slice(0, 2)));
-      if (voices.length && !voice) return fail(missing);
-      const u = new SpeechSynthesisUtterance(spokenText(text, hindi));
-      u.lang = locale;
-      u.rate = 0.96;
-      if (voice) u.voice = voice;
-      u.onerror = (e) => {
-        if (mounted.current && !["canceled", "interrupted"].includes(e.error))
-          fail(missing);
-      };
-      synth.cancel();
-      synth.speak(u);
-    } catch {
-      fail(missing);
-    }
+    playReply(text, index, (p) => {
+      if (mounted.current) setPlayback(p);
+    });
   }
   const denied = hi
     ? "ब्राउज़र और डिवाइस की सेटिंग में माइक्रोफ़ोन की अनुमति दें।"
@@ -140,7 +112,7 @@ export function useVoice(draft: string, update: (value: string) => void) {
     recognition.SpeechRecognition || recognition.webkitSpeechRecognition;
   async function start(native = false) {
     if (active.current) return;
-    window.speechSynthesis?.cancel();
+    stopPlayback();
     setError("");
     const controller = new AbortController();
     let media: MediaStream | undefined;
@@ -178,6 +150,7 @@ export function useVoice(draft: string, update: (value: string) => void) {
         );
       if (transcript.trim()) {
         const partial = interrupted || incomplete(next);
+        uncertain ||= review?.draft === draft && review.uncertain;
         const suggestion = dishSuggestion(transcript.trim(), draft);
         const corrected = suggestion
           ? appendSpeech(draft, suggestion.text)
@@ -222,6 +195,7 @@ export function useVoice(draft: string, update: (value: string) => void) {
         mic.continuous = true;
         let result = "",
           pending = false,
+          lowConfidence = false,
           stopping = false;
         mic.onresult = (e) => {
           if (active.current !== session) return;
@@ -233,6 +207,7 @@ export function useVoice(draft: string, update: (value: string) => void) {
           if (text) {
             result = text;
             pending = all.some((r) => r.isFinal === false);
+            lowConfidence = all.some((r) => (r[0].confidence ?? 1) < 0.6);
             setInterim(result.slice(-100));
           }
         };
@@ -245,7 +220,7 @@ export function useVoice(draft: string, update: (value: string) => void) {
         };
         mic.onend = () => {
           interrupted ||= pending;
-          finish(result ? "" : silent, result);
+          finish(result ? "" : silent, result, lowConfidence);
         };
         session.stop = () => {
           if (stopping || controller.signal.aborted) return;
@@ -364,7 +339,7 @@ export function useVoice(draft: string, update: (value: string) => void) {
     }
   }
   const current =
-    phase === "idle" && review?.draft === draft && !error ? review : undefined;
+    phase === "idle" && review?.draft === draft ? review : undefined;
   const notice = current?.partial
     ? hi
       ? "बात अधूरी लग रही है। माइक दबाकर आगे बोलें या संदेश बदलें।"
@@ -398,6 +373,10 @@ export function useVoice(draft: string, update: (value: string) => void) {
     speech,
     toggleSpeech,
     speak,
+    playback,
+    stopPlayback,
+    source: current ? ("voice" as const) : undefined,
+    uncertain: current ? current.partial || current.uncertain : undefined,
     analyser,
     status,
     correction: current?.correction,

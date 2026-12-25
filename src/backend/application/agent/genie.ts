@@ -1,4 +1,6 @@
 import { diagnostics, processingMode, type Stage } from "./diagnostics";
+import { cartKey } from "./cart-controls";
+import { cartDirective } from "../nlu/cart-directive";
 import { control } from "./interpretation";
 import { prepareFirst } from "./llm-first";
 import { conversationModel } from "../../infrastructure/ai/groq-conversation";
@@ -40,6 +42,8 @@ function awaitingAction(state: State) {
     state.approval ||
     state.edit ||
     state.swap ||
+    state.quantityChoice ||
+    state.removal ||
     state.choiceTask ||
     state.awaiting
   );
@@ -54,6 +58,8 @@ export function chatStream(
     fallback?: boolean;
     retry?: boolean;
     language?: "en" | "hi";
+    source?: "voice" | "typed";
+    uncertain?: boolean;
   },
 ) {
   const enc = new TextEncoder();
@@ -65,6 +71,8 @@ export function chatStream(
         let active: Stage = "interpret";
         const routing = b.fallback ? "local" : config.routing;
         const monitor = diagnostics(routing);
+        monitor.data.source = b.source ?? "typed";
+        monitor.data.uncertain = b.uncertain;
         const budget: ModelBudget = {
           deadline: Date.now() + config.modelTimeout,
           retried: false,
@@ -81,16 +89,27 @@ export function chatStream(
           } catch {}
         };
         const trace: string[] = [];
-        const client = await connect(uid, (t) => {
-          if (b.retry)
-            check(
-              readOnlyTool(t),
-              "Only read-only replies can be retried.",
-              409,
-            );
-          trace.push(t);
-          send({ tool: t });
-        });
+        let removalKey: string | undefined;
+        const client = await connect(
+          uid,
+          (t) => {
+            if (b.retry)
+              check(
+                readOnlyTool(t),
+                "Only read-only replies can be retried.",
+                409,
+              );
+            trace.push(t);
+            send({ tool: t });
+          },
+          (cart, t) => {
+            if (removalKey || t === "clear_cart")
+              check(
+                removalKey === cartKey(cart),
+                "Cart changed. Review it again.",
+              );
+          },
+        );
         const timing = (monitor.data.timing = {
           retrievalMs: 0,
           executionMs: 0,
@@ -171,24 +190,36 @@ export function chatStream(
                   response: rows[i].text,
                 });
           }
-          const decision = first
-            ? await prepareFirst({
-                text: b.text,
-                p: row.data,
-                state,
-                m,
-                send,
-                language: b.language,
-                replies,
-                monitor,
-                model: enabled ? conversationModel(budget, send) : undefined,
-                recent,
-                deadline: budget.deadline,
-              })
-            : undefined;
+          const decision =
+            first || b.uncertain || state.removal || cartDirective(b.text)
+              ? await prepareFirst({
+                  text: b.text,
+                  p: row.data,
+                  state,
+                  m,
+                  send,
+                  language: b.language,
+                  uncertain: b.uncertain,
+                  replies,
+                  monitor,
+                  model:
+                    enabled && first
+                      ? conversationModel(budget, send)
+                      : undefined,
+                  recent,
+                  deadline: budget.deadline,
+                })
+              : undefined;
           const prepared =
             decision?.prepared ??
             (await prepareTurn(b.text, row.data, state, m, send, provider));
+          if (
+            prepared.operation?.kind === "clear" ||
+            prepared.operation?.kind === "remove"
+          ) {
+            check(prepared.snapshot, "Please review your cart.");
+            removalKey = cartKey(prepared.snapshot);
+          }
           if (!decision)
             monitor.data.interpret.outcome = b.fallback
               ? "disabled"

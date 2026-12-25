@@ -7,7 +7,7 @@ import { selection, orderEvidence } from "../nlu/selection";
 import { ordinal } from "../nlu/dialogue";
 import { personalRequest } from "../nlu/personal";
 import { conversationTopic, localize, social } from "./conversational-replies";
-import type { State } from "./state";
+import { freshness, type State } from "./state";
 import type { Language } from "./wording";
 import type { Cart } from "../../../shared/types/cart";
 import type { Proposal } from "../nlu/proposal";
@@ -32,6 +32,7 @@ type Route = {
   query?: string;
   operation?: Operation;
   awaitListing?: boolean;
+  quantityChoice?: State["quantityChoice"];
   freshCategory?: boolean;
 
   readOnly?: boolean;
@@ -59,6 +60,15 @@ export function decide(
     .toLowerCase()
     .replace(/[.,!।]+$/, "")
     .replace(/\s+/g, " ");
+  if (hint?.negationScope === "action" || hint?.negationScope === "checkout")
+    return {
+      reply: tr(
+        "I’ve left your cart and orders unchanged.",
+        "मैंने कार्ट या ऑर्डर में कोई बदलाव नहीं किया।",
+        "Cart aur order mein kuch nahi badla.",
+      ),
+      readOnly: true,
+    };
   const reordering =
     /^(?:(?:can|could|would|will) you )?(?:please )?(?:reorder|repeat (?:my |the |that |this |last |previous )*(?:order|meal)|order again|dobara order|phir se order|दोबारा ऑर्डर)(?: (?:my|the|this|that|last|previous|same|order|it|one|again|please|kar|do|karo|करो|कर|दो))*[?]?$/u.test(
       normal,
@@ -132,6 +142,20 @@ export function decide(
     "Kitni plates chahiye?",
   );
   const current = state.options ?? [];
+  const evidence = orderEvidence(raw);
+  const earlier = state.earlier;
+  // An explicit dish plus an ordinal can refer back to a different menu.
+  // Bare ordinals always belong to the current list.
+  const returnToList = !!(
+    earlier &&
+    earlier.until > Date.now() &&
+    current.length &&
+    evidence?.explicit &&
+    evidence.index != null &&
+    evidence.named &&
+    !current.some((d) => d.name.toLowerCase().includes(evidence.named!)) &&
+    earlier.options[evidence.index]?.name.toLowerCase().includes(evidence.named)
+  );
   const restaurant = normal
     .replace(/^(?:choose |pick |from |select |the one from )/, "")
     .replace(/ please$/, "");
@@ -155,7 +179,9 @@ export function decide(
             qty: undefined,
             problem: undefined,
           }
-        : selection(raw, current, state.focus)
+        : returnToList
+          ? selection(raw, earlier!.options)
+          : selection(raw, current, state.focus, state.suggestedId)
       : undefined;
   if (
     state.choiceTask &&
@@ -173,6 +199,14 @@ export function decide(
       awaitListing: true,
     };
   }
+  // A likely misspelling can prompt selection, never authorize an add.
+  if (
+    current.length &&
+    /^(?:(?:th[i e]+k hai|theek hai|ok(?:ay)?|please|kar do) )*(?:orderr+|ordr|oerder|oder)(?: kar do| karo| please)?$/i.test(
+      normal,
+    )
+  )
+    return { reply: ask, foods: current };
   const ambiguity = tr(
     "I’m not sure which change you want. Please tell me the dish and quantity.",
     "कौन सा बदलाव करना है? डिश और मात्रा बताइए।",
@@ -203,7 +237,7 @@ export function decide(
     /\b(?:add|order|buy|put|place|remove|edit|cancel|delete|empty|clear|change|swap|switch|replace|make|set|repeat|reorder|get me|hata|kar do|karo|rakhna)\b|ऑर्डर|ओर्डर|ओडर|ओरर|आडर|डाल|कर दो|हटा|जोड़ो|जोड़ दीजिए|बदलो/i.test(
       raw,
     );
-  if (hint?.intent === "cart" && hint.action === "none")
+  if (!pick && hint?.intent === "cart" && hint.action === "none")
     return { operation: { kind: "cart" }, readOnly: true };
   if (imperative && /[-−–+]\s*\d|\d[.,/]\d/.test(raw)) return { reply: count };
   if (
@@ -220,7 +254,70 @@ export function decide(
   const mine = cart.items.filter((d) => d.mine);
   const item = mine.length === 1 ? mine[0] : undefined;
   if (item && !current.length && !state.edit && !state.swap) {
-    const evidence = orderEvidence(raw);
+    const same = state.ref === item.id;
+    if (
+      same &&
+      evidence &&
+      !evidence.problem &&
+      !evidence.qty &&
+      !evidence.named &&
+      ((state.earlier?.options[evidence.index ?? -1]?.id === item.id &&
+        evidence.index != null &&
+        /\b(?:karo|kar do|choose|pick)\b/i.test(raw)) ||
+        (evidence.explicit &&
+          state.earlier?.suggestedId === item.id &&
+          /\b(?:suggestion|recommended|suggested|recommendation)\b/i.test(raw)))
+    )
+      return { operation: { kind: "review" } };
+    if (
+      same &&
+      evidence?.explicit &&
+      evidence.qty &&
+      !evidence.reference &&
+      !evidence.named &&
+      evidence.index == null &&
+      !evidence.rank &&
+      !evidence.edit &&
+      /\badd\b/i.test(raw)
+    ) {
+      return {
+        quantityChoice: {
+          id: item.id,
+          count: evidence.qty,
+          version: cart.version,
+          until: Date.now() + freshness,
+        },
+        reply: tr(
+          "You have " +
+            item.quantity +
+            " × " +
+            item.name +
+            ". Do you want " +
+            evidence.qty +
+            " in total or " +
+            evidence.qty +
+            " more?",
+          "कार्ट में " +
+            item.quantity +
+            " × " +
+            item.name +
+            " है। कुल " +
+            evidence.qty +
+            " चाहिए या " +
+            evidence.qty +
+            " और?",
+          "Cart mein " +
+            item.quantity +
+            " × " +
+            item.name +
+            " hai. Total " +
+            evidence.qty +
+            " chahiye ya " +
+            evidence.qty +
+            " aur?",
+        ),
+      };
+    }
     if (
       evidence &&
       !evidence.problem &&
@@ -244,6 +341,18 @@ export function decide(
       };
     }
   }
+  if (
+    item &&
+    state.ref === item.id &&
+    evidence?.explicit &&
+    evidence.named &&
+    !evidence.qty &&
+    evidence.index == null &&
+    !evidence.rank &&
+    item.name.toLowerCase().includes(evidence.named) &&
+    !current.some((d) => d.name.toLowerCase().includes(evidence.named!))
+  )
+    return { operation: { kind: "review" } };
   const retry = t
     .replace(/[.!]+$/, "")
     .replace(/^please /, "")
@@ -298,6 +407,8 @@ export function decide(
     }
     const qty = pick.qty ?? state.choiceTask?.quantity ?? state.qty ?? 1;
     if (
+      (hint?.reference === "recommendation" &&
+        state.suggestedId !== pick.dish.id) ||
       (hint?.action === "add" &&
         hint.target &&
         names.test(hint.target.toLowerCase()) &&
@@ -363,7 +474,15 @@ export function decide(
         !["add", "edit"].includes(hint.action))
     )
       return { reply: ambiguity, conflict: true };
-    return { operation: { kind: "add", id: pick.dish.id, quantity: qty }, qty };
+    return {
+      operation: {
+        kind: "add",
+        id: pick.dish.id,
+        quantity: qty,
+        earlier: returnToList,
+      },
+      qty,
+    };
   }
   if (
     /\b(?:to|too) (?:quantity|qty|portions?)\b/i.test(raw) &&
@@ -379,6 +498,13 @@ export function decide(
     !parsed.negated &&
     !/\d|₹|allerg|without|under|avoid|बिना/i.test(raw);
   const read = (query: string) => ({ query, readOnly: true });
+  if (
+    unconstrained &&
+    /^(?:aaj )?kuch+h? (?:ach+h?a|accha|badhiya|badiya|mast)(?: kha+ne ko| kha+na)?(?: hoga| hai| dikhao| batao| milega| suggest karo)?[?.!]*$/i.test(
+      raw,
+    )
+  )
+    return read("suggest food");
   if (
     hint?.intent === "track" &&
     !/\b(place|confirm|add|cancel|order it)\b/i.test(raw)
@@ -453,12 +579,13 @@ export function decide(
     !parsed.restaurant &&
     !parsed.limits.spicy &&
     !parsed.limits.mild &&
-    /\b(?:ko|karo|krdo|oerder|ordr|oder|ordar)\b/i.test(raw)
+    /\b(?:ko|karo|krdo|oerder|ordr|oder|ordar)\b|ऑर्डर|आडर|ओर्डर|ओडर/i.test(raw)
   ) {
     return {
       ...read("show " + parsed.entities.dish),
       freshCategory: true,
-      awaitListing: !!request?.explicit && !parsed.fuzzy,
+      awaitListing:
+        !!request?.explicit && !parsed.fuzzy && !/आडर|ओर्डर|ओडर/u.test(raw),
     };
   }
   if (

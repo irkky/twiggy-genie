@@ -56,7 +56,14 @@ export function Chat({
     [stream, S] = useState(""),
     [tool, L] = useState("");
   const voice = useVoice(text, T);
-  const { hi, speech } = voice;
+  const { hi, speech, stopPlayback } = voice;
+  useEffect(
+    () =>
+      useUI.subscribe((now, prior) => {
+        if (prior.thread && prior.thread !== now.thread) stopPlayback();
+      }),
+    [stopPlayback],
+  );
   const tr = (en: string, hindi: string) => (hi ? hindi : en);
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -114,7 +121,7 @@ export function Chat({
   async function send(prompt: string, retry = false) {
     if (!ready || useUI.getState().sending || voice.active || !prompt.trim())
       return;
-    voice.clearReview();
+    voice.stopPlayback();
     const next: Message[] = [...messages, { role: "user", text: prompt }];
     const token = Symbol();
     const current = () => useUI.getState().sending === token;
@@ -133,6 +140,8 @@ export function Chat({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: prompt,
+          source: prompt === text && !retry ? voice.source : undefined,
+          uncertain: prompt === text && !retry ? voice.uncertain : undefined,
           retry: retry || undefined,
           cid: thread,
           requestId: crypto.randomUUID?.(),
@@ -169,8 +178,9 @@ export function Chat({
             result = x.message;
             performance.measure("genie.total", { start });
             complete = true;
+            voice.clearReview();
             set((s) => ({ messages: [...s.messages, x.message] }));
-            voice.speak(x.message.text);
+            voice.speak(x.message.text, next.length);
           }
         }
       }
@@ -356,12 +366,14 @@ export function Chat({
               )}
               {i === messages.length - 1 &&
                 msg.phase &&
-                ["confirm", "again"].includes(msg.phase) && (
+                ["confirm", "again", "clear-confirm"].includes(msg.phase) && (
                   <div className="row">
                     <Button onClick={() => send(tr("Yes", "हाँ"))}>
-                      {msg.phase === "again"
-                        ? tr("Confirm again", "दोबारा पुष्टि करें")
-                        : tr("Yes, place order", "हाँ, ऑर्डर कर दो")}
+                      {msg.phase === "clear-confirm"
+                        ? tr("Yes, clear cart", "हाँ, कार्ट खाली करो")
+                        : msg.phase === "again"
+                          ? tr("Confirm again", "दोबारा पुष्टि करें")
+                          : tr("Yes, place order", "हाँ, ऑर्डर कर दो")}
                     </Button>
                     <Button
                       variant="outline"
@@ -375,6 +387,12 @@ export function Chat({
                 <ReplyActions
                   thread={thread}
                   message={msg}
+                  playback={
+                    voice.playback?.index === i ? voice.playback : undefined
+                  }
+                  onReplay={() => voice.speak(msg.text, i, true)}
+                  onStop={voice.stopPlayback}
+                  recording={voice.active}
                   hi={hi}
                   disabled={busy || voice.active || !!text.trim() || !!editing}
                   retry={

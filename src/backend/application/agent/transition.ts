@@ -42,6 +42,7 @@ function classifyGoal(t: Understanding): Goal | undefined {
 export type Plan = {
   draft: State;
   choiceVersion?: number;
+  quantityChoice?: State["quantityChoice"];
   operation?: Operation;
   reply?: Message;
   goal?: Goal;
@@ -413,9 +414,35 @@ export function transition(
     )
   )
     next.display = { revision, until: now + freshness };
+  next.quantityChoice = plan.quantityChoice;
+  if (msg.phase !== "clear-confirm") delete next.removal;
   if (msg.order?.order_id && /^[a-f0-9-]{36}$/i.test(msg.order.order_id))
-    next.orderRef = { id: msg.order.order_id, until: now + lifetime };
+    next.orderRef = { id: msg.order.order_id, until: now + lifetime, revision };
   else if (!next.orderRef && !reset) next.orderRef = previous.orderRef;
+  if (reset || failed || rejected || msg.phase === "removed")
+    delete next.earlier;
+  else if (
+    previous.display &&
+    previous.options?.length &&
+    previous.display.until > now &&
+    (msg.phase === "suggest" || msg.phase === "confirm") &&
+    previous.options.map((d) => d.id).join() !==
+      next.options?.map((d) => d.id).join()
+  ) {
+    next.earlier = {
+      options: previous.options,
+      until: previous.display.until,
+      suggestedId: previous.suggestedId,
+      focus: previous.focus,
+    };
+  }
+  if (msg.phase === "suggest" && msg.foods?.length && next.display)
+    next.suggestedId = msg.foods[0].id;
+  else if (
+    !next.display ||
+    !next.options?.some((d) => d.id === next.suggestedId)
+  )
+    delete next.suggestedId;
   delete next.choiceTask;
   if (
     plan.choiceVersion != null &&

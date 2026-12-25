@@ -7,10 +7,10 @@ const formats = new Map([
   ["audio/ogg", "ogg"],
   ["audio/wav", "wav"],
 ]);
-// Public menu vocabulary only. No user history, commands or sample amounts.
+// Public vocabulary only. No user history, imperative sentences or amounts.
 const hints = {
-  en: "Indian food, Hindi and English. Mujhe kuch chatpata dikhao, kam mirch, bina moongfali, rupaye ke andar. Masala dosa, idli sambar, paneer butter masala, biryani, chole bhature, dal makhani, pav bhaji, golgappe, khichdi, gulab jamun, rasmalai.",
-  hi: "भारतीय खाना, कम मिर्च, बिना मूंगफली, रुपये के अंदर। मसाला डोसा, इडली सांभर, कड़ाही पनीर, बिरयानी, छोले भटूरे, दाल मखनी, पाव भाजी, गोलगप्पे, खिचड़ी, गुलाब जामुन, रसमलाई।",
+  en: "Indian food, Hindi and English. Cart, order, empty, delete, cancel, quantity, plates, pehla, doosra. Mujhe kuch chatpata dikhao, kam mirch, bina moongfali, rupaye ke andar. Masala dosa, idli sambar, paneer butter masala, biryani, chole bhature, dal makhani, pav bhaji, golgappe, khichdi, gulab jamun, rasmalai.",
+  hi: "भारतीय खाना, कार्ट, ऑर्डर, खाली, डिलीट, रद्द, मात्रा, प्लेट, पहला, दूसरा, कम मिर्च, बिना मूंगफली, रुपये के अंदर। मसाला डोसा, इडली सांभर, कड़ाही पनीर, बिरयानी, छोले भटूरे, दाल मखनी, पाव भाजी, गोलगप्पे, खिचड़ी, गुलाब जामुन, रसमलाई।",
 };
 const maximum = 2_000_000;
 

@@ -8,7 +8,9 @@ import type { Cart } from "../../../shared/types/cart";
 // A trusted application decision, never deserialized from a model response.
 // IDs come only from displayed choices, the current cart or owned order tools.
 export type Operation =
-  | { kind: "add" | "edit"; id: string; quantity: number }
+  | { kind: "add" | "edit"; id: string; quantity: number; earlier?: boolean }
+  | { kind: "clear" }
+  | { kind: "remove" | "cancel"; id: string }
   | { kind: "confirm"; track: boolean }
   | { kind: "track" | "reorder" | "history" | "receipt"; id?: string }
   | { kind: "review" | "cart" }

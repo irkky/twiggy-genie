@@ -80,6 +80,14 @@ export function segment(text: string, whole?: ReturnType<typeof parseTurn>) {
         continue;
     }
     const objective = command.test(right) || secondary.test(next);
+    // An availability predicate is a continuation, not a second task.
+    if (
+      readOnly &&
+      !objective &&
+      /^(?:also|aur|और)$/.test(join) &&
+      /^(?:available|in stock|on the menu|milta|milti|hai|है|मिलत)/i.test(right)
+    )
+      continue;
     // A relative clause qualifies the dish or restaurant in the same request.
     if (
       !objective &&

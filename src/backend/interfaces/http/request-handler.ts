@@ -176,6 +176,8 @@ export async function handle(req: Request) {
             fallback: z.boolean().optional(),
             retry: z.boolean().optional(),
             language: z.enum(["en", "hi"]).optional(),
+            source: z.enum(["voice", "typed"]).optional(),
+            uncertain: z.boolean().optional(),
           })
           .parse(body),
       );
