@@ -203,6 +203,8 @@ export async function prepareTurn(
       };
   }
   return {
+    readOnly: false,
+    localized: false,
     requestedOrder,
     adapted,
     compose: undefined as ComposeSuggestion | undefined,
@@ -242,7 +244,8 @@ export async function runTurn(
       args: Record<string, unknown> = {},
     ) => {
       if (
-        (turn.source === "hybrid" ||
+        (prepared.readOnly ||
+          turn.source === "hybrid" ||
           prepared.adapted ||
           turn.fuzzy ||
           prepared.compose ||

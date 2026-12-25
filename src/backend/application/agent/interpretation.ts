@@ -1,0 +1,402 @@
+import { parseTurn, affirm, injection } from "../nlu/parse";
+import { names } from "../nlu/actions";
+import { selection } from "../nlu/selection";
+import { ordinal } from "../nlu/dialogue";
+import { personalRequest } from "../nlu/personal";
+import { conversationTopic, localize, social } from "./conversational-replies";
+import type { State } from "./state";
+import type { Language } from "./wording";
+import type { Cart } from "../../../shared/types/cart";
+import type { Proposal } from "../nlu/proposal";
+import type { Food } from "../../../shared/types/food";
+
+// An ordinal alone can complete an explicit add only when the immediately
+// preceding lookup asked the user to choose among its own fresh listings.
+export function choosingForAdd(s: State) {
+  const t = s.tracking;
+  return !!(
+    t &&
+    t.status === "clarifying" &&
+    t.progress === "skipped" &&
+    t.intents.length === 1 &&
+    t.intents[0] === "add" &&
+    s.display?.revision === t.revision &&
+    s.display.until > Date.now() &&
+    !s.alternativeFor &&
+    t.outcomes.some((e) => e.tool === "search_restaurants" && e.status === "ok")
+  );
+}
+export function control(text: string) {
+  const t = text.trim().toLowerCase();
+  return (
+    injection.test(t) ||
+    /^(?:चेकआउट|चेक आउट|ऑर्डर की पुष्टि|ऑर्डर कन्फर्म|मेरा कार्ट दिखाओ|कार्ट दिखाओ|ऑर्डर (?:करो|कर दो)|(?:मेरा )?ऑर्डर (?:रद्द|कैंसिल) (?:करो|कर दो))[।.! ]*$/.test(
+      t,
+    ) ||
+    affirm.test(t) ||
+    /^(?:हाँ|हां|जी हाँ|जी हां|हाँ,? ऑर्डर कर दो|ऑर्डर पक्का करो|no|stop|cancel|nope|नहीं|clear cart|show cart|view cart|checkout|review order|cancel my order|track order #[\da-f-]{36})[.! ।]*$/.test(
+      t,
+    )
+  );
+}
+
+type Route = {
+  query?: string;
+  readOnly?: boolean;
+  qty?: number;
+  reviewExisting?: boolean;
+  reply?: string;
+  foods?: Food[];
+  topic?: string;
+  conflict?: boolean;
+};
+
+// A proposal can disambiguate reads or veto a write. Only fully consumed
+// commands from the raw user message can be rewritten as a commerce action.
+export function decide(
+  text: string,
+  state: State,
+  cart: Cart,
+  lang: Language,
+  hint?: Proposal,
+): Route {
+  const tr = localize(lang);
+  const topic = conversationTopic(text, hint);
+  if (topic) return { topic, reply: social(topic, lang, state) };
+  const raw = text
+    .trim()
+    .replace(/^(?:um+|uh+|oh+)[, .]+/i, "")
+    .replace(/(?:[., ]+(?:oh+|um+|uh+|hmm+)[.! ]*)+$/i, "")
+    .trim();
+  const parsed = parseTurn(raw);
+  const t = parsed.canonical;
+  const ask = !state.options?.length
+    ? tr(
+        "Which dish and restaurant would you like?",
+        "कौन सी डिश और किस रेस्टोरेंट से चाहिए?",
+        "Kaunsi dish aur kis restaurant se chahiye?",
+      )
+    : tr(
+        "Which dish should I use? Choose a restaurant or a number from the list.",
+        "किस रेस्टोरेंट से लूँ? सूची में उसका नंबर भी बता सकते हैं।",
+        "Kis restaurant se loon? List ka number bhi bata sakte ho.",
+      );
+  const count = tr(
+    "How many portions should I use?",
+    "कितनी प्लेट चाहिए?",
+    "Kitni plates chahiye?",
+  );
+  const current = state.options ?? [];
+  const pick =
+    state.display &&
+    state.display.until > Date.now() &&
+    !state.edit &&
+    !state.swap
+      ? selection(raw, current, state.focus)
+      : undefined;
+  const ambiguity = tr(
+    "I’m not sure which change you want. Please tell me the dish and quantity.",
+    "कौन सा बदलाव करना है? डिश और मात्रा बताइए।",
+    "Kaunsi dish aur kitni quantity chahiye?",
+  );
+  if (
+    /\b(?:jo (?:achha|accha)|whatever|whichever|you choose|your choice)\b/i.test(
+      raw,
+    )
+  )
+    return { reply: ask, foods: current };
+  if (
+    /^(?:what (?:did )?i order(?:ed)?|what was (?:in )?my (?:last )?order)[?!. ]*$/i.test(
+      raw,
+    )
+  )
+    return { query: "show my last order", readOnly: true };
+  if (
+    /^(?:when|how long|how soon|what time)\b.*\b(?:reach|arriv\w*|deliver\w*|my order|eta)\b/i.test(
+      raw,
+    )
+  )
+    return { query: "track my order", readOnly: true };
+  const imperative =
+    /\b(?:add|order|buy|put|place|remove|edit|cancel|delete|empty|clear|change|swap|switch|replace|make|set|repeat|reorder|get me|hata|kar do|karo|rakhna)\b|ऑर्डर|ओर्डर|ओडर|ओरर|आडर|डाल|कर दो|हटा|जोड़ो|जोड़ दीजिए|बदलो/i.test(
+      raw,
+    );
+  if (hint?.intent === "cart" && hint.action === "none")
+    return { query: "show cart", readOnly: true };
+  if (imperative && /[-−–+]\s*\d|\d[.,/]\d/.test(raw)) return { reply: count };
+  if (
+    imperative &&
+    (/["“”‘’`]|\b(?:unless|if|would i|what if|maybe|might|should i|not|never|dont|don't|nahi|nahin|mat|instead of)\b|अगर|नहीं|मत |\?\s*$/i.test(
+      raw,
+    ) ||
+      /^my order\b/i.test(raw)) &&
+    !["track", "history", "capability", "details"].includes(parsed.primary)
+  )
+    return { reply: ambiguity };
+  // Repeating an order request during review must not increment a line again.
+  const mine = cart.items.filter((d) => d.mine);
+  const item = mine.length === 1 ? mine[0] : undefined;
+  const retry = t
+    .replace(/[.!]+$/, "")
+    .replace(/^please /, "")
+    .replace(names, "ITEM");
+  if (
+    item &&
+    !current.length &&
+    !state.edit &&
+    !state.swap &&
+    (/^place (?:an |the )?order$/.test(retry) ||
+      (state.pending &&
+        (/^order (?:it|that|this)$/.test(retry) ||
+          (/^order ITEM$/.test(retry) &&
+            item.name.toLowerCase().includes(parsed.entities.dish ?? t)) ||
+          (/^order \d+ (?:quantity|qty)$/.test(retry) &&
+            Number(retry.split(" ")[1]) === item.quantity))))
+  )
+    return { query: "checkout", reviewExisting: true };
+  if (pick) {
+    if (pick.problem)
+      return pick.problem === "quantity"
+        ? { reply: count }
+        : { reply: ask, qty: pick.qty, foods: pick.choices ?? current };
+    const qty = pick.qty ?? state.qty ?? 1;
+    if (
+      (hint?.action === "add" &&
+        hint.target &&
+        names.test(hint.target.toLowerCase()) &&
+        !pick.dish.name
+          .toLowerCase()
+          .includes(hint.target.toLowerCase().match(names)![0])) ||
+      (hint?.position != null && hint.position !== pick.index + 1) ||
+      (hint?.quantity != null && hint.quantity !== qty)
+    )
+      return { reply: ambiguity, conflict: true };
+    const completing =
+      choosingForAdd(state) &&
+      /^(?:the )?(?:first|second|third|1st|2nd|3rd)(?: one| wala| wali| option| dish)?[.! ]*$/.test(
+        t,
+      );
+    if (!pick.explicit && !completing) {
+      const label =
+        qty +
+        " × " +
+        pick.dish.name +
+        " · " +
+        pick.dish.restaurant +
+        " · ₹" +
+        qty * pick.dish.price;
+      return {
+        qty,
+        foods: [pick.dish],
+        reply:
+          label +
+          ". " +
+          tr(
+            "Say “add that” to put it in your cart.",
+            "कार्ट में जोड़ने के लिए “add that” कहें।",
+            "Cart mein daalne ke liye “add that” bolo.",
+          ),
+      };
+    }
+    if (
+      hint &&
+      (hint.ambiguous ||
+        hint.intent !== "action" ||
+        !["add", "edit"].includes(hint.action))
+    )
+      return { reply: ambiguity, conflict: true };
+    if (pick.index >= 3) return { reply: ask };
+    return {
+      query: "order the " + ["first", "second", "third"][pick.index] + " one",
+      qty,
+    };
+  }
+  const edit =
+    /^(?:okay?[, ]+|ok[, ]+|actually[, ]+)?make (?:it|that) (\d+|one|two|three|four|five|six|seven|eight|nine|ten) and (?:order|checkout|place (?:the )?order)[.! ]*$/i.exec(
+      raw,
+    );
+  if (
+    edit &&
+    cart.items.filter((x) => x.mine).length === 1 &&
+    !current.length
+  ) {
+    if (
+      hint &&
+      (hint.ambiguous ||
+        hint.intent !== "action" ||
+        !["edit", "add"].includes(hint.action) ||
+        (hint.quantity != null && hint.quantity !== parsed.action.quantity))
+    )
+      return { reply: ambiguity, conflict: true };
+    return { query: "make it " + edit[1] };
+  }
+  if (
+    /\b(?:to|too) (?:quantity|qty|portions?)\b/i.test(raw) &&
+    /\b(?:add|order|place)\b/i.test(raw)
+  )
+    return { reply: count };
+  // Never rewrite a shopping request with unknown limits as an unrestricted search.
+  const unconstrained =
+    !parsed.limits.amount &&
+    !parsed.limits.minutes &&
+    !parsed.limits.diet &&
+    !parsed.limits.exclude.length &&
+    !parsed.negated &&
+    !/\d|₹|allerg|without|under|avoid|बिना/i.test(raw);
+  const read = (query: string) => ({ query, readOnly: true });
+  if (hint?.intent === "track") return read("track my order");
+  if (hint?.intent === "history" && !personalRequest(raw))
+    return read("show my last order");
+  if (
+    unconstrained &&
+    (hint?.intent === "weather" ||
+      (/\b(?:wheather|weather|mausam)\b|मौसम/i.test(raw) &&
+        /food|eat|have|suggest|kha|खा|सुझा/i.test(raw)))
+  )
+    return read("what should i eat in this weather");
+
+  if (
+    unconstrained &&
+    !parsed.entities.dish &&
+    !parsed.action.quantity &&
+    !parsed.limits.spicy &&
+    !parsed.limits.mild
+  ) {
+    if (hint?.intent === "compare" && hint.comparison && current.length)
+      return read(hint.comparison);
+    if (
+      hint?.intent === "details" &&
+      hint.position &&
+      current[hint.position - 1] &&
+      hint.position <= 3 &&
+      ordinal(t) == null
+    )
+      return read(
+        "tell me about the " +
+          ["first", "second", "third"][hint.position - 1] +
+          " one",
+      );
+    if (
+      hint?.intent === "recommend" &&
+      !hint.craving &&
+      !hint.target &&
+      !personalRequest(raw) &&
+      parsed.primary === "unknown"
+    )
+      return read("suggest food");
+  }
+  if (
+    (hint?.ambiguous && hint.intent === "action") ||
+    hint?.intent === "clarify"
+  )
+    return { reply: current.length ? ask : ambiguity };
+  if (
+    hint?.intent === "action" &&
+    hint.quantity != null &&
+    parsed.action.quantity != null &&
+    hint.quantity !== parsed.action.quantity
+  )
+    return { reply: count, conflict: true };
+  if (
+    hint?.intent === "action" &&
+    hint.position &&
+    parsed.index != null &&
+    parsed.index !== hint.position - 1
+  )
+    return { reply: ask, conflict: true };
+  if (hint?.intent === "action" && parsed.primary === "unknown")
+    return { reply: current.length ? ask : ambiguity };
+  if (
+    /^(?:hi[, ]+)?i (?:would like|want) to order something (?:spicy|mild|light|sweet)[.!]*$/i.test(
+      raw,
+    )
+  )
+    return read(raw.replace(/^.*?something /i, "show something "));
+  if (
+    /^(?:हाई[, ]+)?(?:मेरे लिए )?कुछ (?:ओर्डर|ओडर|ऑर्डर) करो (तीखा|हल्का)[।! ]*$/.test(
+      raw,
+    )
+  )
+    return read("show something " + (raw.includes("तीखा") ? "spicy" : "mild"));
+  if (/भर ?पेट/.test(raw) && unconstrained && !imperative)
+    return read("suggest something filling");
+  const portions = /^(.+?),? (एक|दो|तीन|चार|पाँच|[0-9]{1,2}) कर दो[।! ]*$/.exec(
+    raw,
+  );
+  if (portions) {
+    const dish = parseTurn(
+      portions[1]
+        .replace(/,$/, "")
+        .replace(/आलू (?:का )?परा[ठथ][ेा]/g, "aloo paratha"),
+    ).canonical;
+    const q =
+      Number(portions[2]) ||
+      ["", "एक", "दो", "तीन", "चार", "पाँच"].indexOf(portions[2]);
+    if (q > 0 && dish === dish.match(names)?.[0])
+      return read("show " + q + " " + dish);
+  }
+  if (
+    /(?:ओडर|ओर्डर|ओरर|आडर)/.test(raw) ||
+    (/ऑर्डर/.test(raw) && parsed.primary === "unknown")
+  )
+    return { reply: current.length ? ask : ambiguity };
+  if (
+    /^(?:search|look) for [a-z ]+\. (?:i think )?that (?:would be|sounds) (?:great|perfect|nice)[.! ]*$/i.test(
+      raw,
+    )
+  )
+    return read(raw.split(".")[0].replace(/^(?:search|look) for /i, "show "));
+  // The model can narrow a read to user-provided words. It cannot manufacture a command.
+  if (
+    hint?.intent === "search" &&
+    hint.target &&
+    !hint.ambiguous &&
+    unconstrained &&
+    !parsed.entities.dish &&
+    !parsed.limits.spicy &&
+    !parsed.limits.mild &&
+    !parsed.restaurant &&
+    !parsed.action.quantity &&
+    /^[\p{L}\p{M} '-]+$/u.test(hint.target) &&
+    raw.toLowerCase().includes(hint.target.toLowerCase()) &&
+    !/(order|cart|add|remove|clear|cancel|confirm|forget|replace|budget|allerg)/i.test(
+      hint.target,
+    )
+  )
+    return read("show " + hint.target);
+  if (
+    !current.length &&
+    /^(?:yes[, ]+)?(?:order|add) (?:it|that|this)(?: one)?[.! ]*$/i.test(raw) &&
+    cart.items.length
+  )
+    return {
+      reply: tr(
+        "Please say “checkout” to review the items already in your cart.",
+        "कार्ट देखने के लिए “checkout” कहें।",
+        "Cart review ke liye “checkout” bolo.",
+      ),
+    };
+  if (
+    imperative &&
+    current.length &&
+    !state.edit &&
+    !state.swap &&
+    !pick &&
+    /\b(order|add|buy|get me)\b/.test(t) &&
+    (parsed.index != null ||
+      parsed.reference ||
+      parsed.rank ||
+      (parsed.entities.dish &&
+        current.some((x) =>
+          x.name.toLowerCase().includes(parsed.entities.dish!),
+        )))
+  )
+    return { reply: ask, foods: current };
+  return {
+    readOnly:
+      (!!hint && hint.intent !== "action") ||
+      raw !== text.trim() ||
+      (!imperative && !state.edit && !state.swap),
+    query: raw,
+  };
+}

@@ -79,9 +79,16 @@ Run `node --import tsx evaluations/runner/retrieval.ts` to compare literal and h
 
 Search also understands spelling and pronunciation variants such as “biryni”, “panir”, “dossaa” and “paani poori”. BM25 ranks matching names within the eligible menu. An approximate order request needs a dish selection before the cart can change. Run `node --import tsx evaluations/runner/spelling.ts` for the separate six-city spelling and false-match checks.
 
-Set `GROQ_API_KEY` on the server and restart. The default `GROQ_MODEL` is `openai/gpt-oss-120b`. Groq can interpret unfamiliar food requests and phrase suggestions in English, Hindi and Hinglish. Try “Aaj kuch chatpata ho jaye” followed by “Under ₹200”. Cravings influence ranking. The app checks limits, supplies menu facts and controls cart actions and confirmation.
+### Conversation routing
 
-Set `GROQ_REPLIES=false` to keep interpretation and use local wording. Without a key or during an outage, the local parser handles common requests and asks for clarification when needed. “How Genie helped” describes the tools used. Provider and fallback details remain available in the API response and metrics. The checked-in evaluation covers local mode.
+Set `GROQ_API_KEY` on the server and restart. With `GROQ_ROUTING=llm_first`, Groq interprets free-form English, Hindi and Hinglish before the local dialogue policy runs. Simple controls and checkout confirmations stay local. A reply can use one more call for wording after retrieval. The server supplies the dish, restaurant, price, rating and ETA. Both stages share `MODEL_TIMEOUT_MS` (default 9000) and one retry. The default model is `openai/gpt-oss-120b`.
+
+Try “Kuch spicy veg dikhao under 300”, select a listing, then ask “order two of that”. A clear, eligible choice opens a verified preview. Confirm separately to place it. An ambiguous choice prompts for a listing. “How Genie helped” shows which stages contributed and any fallback reason.
+
+- Use `GROQ_REPLIES=false` for local wording, `GROQ_ROUTING=local` for deterministic chat, or `GROQ_ROUTING=hybrid` for the previous router. Missing keys and outages retain local handling. Voice transcription has separate settings.
+- An unset route defaults to `llm_first` locally and on Preview. Vercel Production retains `hybrid` until explicitly enabled. See the [rollout guide](docs/guides/DEPLOYMENT.md#conversation-rollout).
+- Run `npm run eval:conversations` for 54 English, Hindi and Hinglish turns against the original catalogue and an in-memory cart. It compares the previous parser with a stub interpreter, deterministic routing, scripted Groq proposals and simulated timeouts. This tests behavior and tool use. Live provider accuracy and latency require separate measurements.
+- Run `npm run eval:metrics` against the target database for per-stage attempts, retries, outcomes, elapsed time, constrained phrases, reported token use and overall fallback rate. An inline greeting uses the interpretation call. A successful reply can therefore have zero additional attempts.
 
 ## Connect an MCP client
 

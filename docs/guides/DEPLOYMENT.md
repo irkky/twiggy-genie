@@ -21,6 +21,8 @@ Use [`.env.example`](../../.env.example) as a template. Set production values in
 | `BETTER_AUTH_SECRET` | A unique, randomly generated secret for this environment. Keep it stable across deployments. |
 | `BETTER_AUTH_URL` | The exact public HTTPS origin, without a trailing slash or path. |
 | `GROQ_API_KEY` | Optional server-side key. Omit it to use local interpretation. |
+| `GROQ_ROUTING` | `llm_first`, `hybrid` or `local`. Defaults to `hybrid` when `VERCEL_ENV=production` and `llm_first` elsewhere. |
+| `GROQ_REPLIES` | Enabled unless set to `false`. Disabling wording keeps interpretation enabled. |
 | `GROQ_MODEL` | Defaults to `openai/gpt-oss-120b`. |
 | `DB_POOL_SIZE` | Defaults to 6 per application instance. Valid range is 1–50. Allow two more connections per instance for chat. |
 | `MODEL_TIMEOUT_MS` | Defaults to 9000 milliseconds. Valid range is 1–30000. |
@@ -51,6 +53,12 @@ Close the setup shell or clear its database override before resuming local work.
 2. Use `npm ci` for installation and `npm run build` for the build. Keep the default Next.js output settings.
 3. Configure the production variables above and deploy.
 4. Compare the assigned production domain with `BETTER_AUTH_URL`. If the origin differs, correct it and redeploy. Changes to environment variables take effect on a new deployment.
+
+## Conversation rollout
+
+1. Set `GROQ_ROUTING=llm_first` on Preview and verify the server key, model and timeout there. Start a new preview deployment. Leave the existing production settings in place.
+2. Use a test account for a greeting, a mixed-language search, a listing selection and “order two of that”. Check “How Genie helped”, verify the exact dish and amount in the preview, and check that a separate confirmation is still required. Review `npm run eval:metrics` for invalid output, timeouts, rate limits and token use.
+3. After checking Preview, set the same route on Production and redeploy. To roll back, set `GROQ_ROUTING=hybrid`. Set `local` to skip all chat model calls. No database migration is required for the routing change.
 
 ## Verify the deployment
 

@@ -1,3 +1,8 @@
+import { diagnostics, processingMode, type Stage } from "./diagnostics";
+import { control } from "./interpretation";
+import { prepareFirst } from "./llm-first";
+import { conversationModel } from "../../infrastructure/ai/groq-conversation";
+import type { ModelBudget } from "../../infrastructure/ai/groq-request";
 import { turnMeter } from "./metrics";
 import {
   eligibleForWording,
@@ -55,8 +60,20 @@ export function chatStream(
     new ReadableStream({
       async start(ctrl) {
         const meter = turnMeter();
+        let active: Stage = "interpret";
+        const routing = b.fallback ? "local" : config.routing;
+        const monitor = diagnostics(routing);
+        const budget: ModelBudget = {
+          deadline: Date.now() + config.modelTimeout,
+          retried: false,
+          attempt(stage) {
+            active = stage;
+            monitor.attempt(stage);
+            meter.request();
+          },
+        };
         const send: Send = (o) => {
-          meter.observe(o.usage);
+          meter.observe(o.usage, monitor.data[active]);
           try {
             ctrl.enqueue(enc.encode(JSON.stringify(o) + "\n"));
           } catch {}
@@ -106,23 +123,62 @@ export function chatStream(
               409,
             );
           }
-          const provider: Interpreter | undefined =
-            process.env.GROQ_API_KEY && !b.fallback
-              ? (text, emit, context, segments) => {
-                  meter.request();
-                  return interpret(text, emit, context, segments, b.language);
-                }
-              : undefined;
-          const prepared = await prepareTurn(
-            b.text,
-            row.data,
-            state,
-            m,
-            send,
-            provider,
-          );
-          // Never hold a chat lock during model or weather requests.
+          const enabled = !!process.env.GROQ_API_KEY && routing !== "local";
           const replies = process.env.GROQ_REPLIES !== "false";
+          const provider: Interpreter | undefined =
+            enabled && routing === "hybrid"
+              ? (text, emit, context, segments) =>
+                  monitor.time("interpret", () =>
+                    interpret(
+                      text,
+                      emit,
+                      context,
+                      segments,
+                      b.language,
+                      budget,
+                    ),
+                  )
+              : undefined;
+          const first = !b.fallback && routing !== "hybrid";
+          const recent = [];
+          if (first && cid && !control(b.text)) {
+            const { rows } = await pool.query(
+              "select body->>'role' as role,left(body->>'text',220) as text from messages where cid=$1 order by id desc limit 6",
+              [cid],
+            );
+            for (let i = 0; i + 1 < rows.length; i += 2)
+              if (rows[i].role === "assistant" && rows[i + 1].role === "user")
+                recent.unshift({
+                  request: rows[i + 1].text,
+                  response: rows[i].text,
+                });
+          }
+          const decision = first
+            ? await prepareFirst({
+                text: b.text,
+                p: row.data,
+                state,
+                m,
+                send,
+                language: b.language,
+                replies,
+                monitor,
+                model: enabled ? conversationModel(budget, send) : undefined,
+                recent,
+                deadline: budget.deadline,
+              })
+            : undefined;
+          const prepared =
+            decision?.prepared ??
+            (await prepareTurn(b.text, row.data, state, m, send, provider));
+          if (!decision)
+            monitor.data.interpret.outcome = b.fallback
+              ? "disabled"
+              : (prepared.turn.failure ??
+                (!enabled && prepared.turn.provider === "unavailable"
+                  ? "no key"
+                  : prepared.turn.provider));
+          // Never hold a chat lock during model or weather requests.
           if (prepared.personal && !isMemory(prepared.personal.kind))
             prepared.personal.weather = await cityWeather(row.data.city);
           if (!replies) prepared.turn.invitation = undefined;
@@ -139,7 +195,10 @@ export function chatStream(
           let retrieved: Message | undefined;
           // Read-only semantic turns can finish retrieval and wording outside the
           // transaction. Recheck cart, conversation and profile before saving.
-          if (
+          if (decision && prepared.readOnly) {
+            retrieved = await execute();
+            await decision.finish?.(retrieved);
+          } else if (
             provider &&
             replies &&
             prepared.turn.provider === "skipped" &&
@@ -153,13 +212,17 @@ export function chatStream(
                 b.text,
                 lang,
                 (brief, emit) => {
-                  meter.request();
-                  return writeInvitation(brief, emit);
+                  return monitor.time("reply", () =>
+                    writeInvitation(brief, emit, budget),
+                  );
                 },
                 send,
                 foods,
               );
-              return safeInvitation(prepared.turn.invitation, lang);
+              const invitation = safeInvitation(prepared.turn.invitation, lang);
+              monitor.data.reply.outcome =
+                prepared.turn.failure ?? (invitation ? "accepted" : "invalid");
+              return invitation;
             };
             retrieved = await execute();
           }
@@ -218,6 +281,7 @@ export function chatStream(
               [uid, row.state.pending],
             );
           msg.trace = trace;
+          if (decision) msg.mode = processingMode(monitor.data);
           msg.revision = saved.tracking?.revision;
           if (
             !msg.preview &&
@@ -238,7 +302,10 @@ export function chatStream(
             [
               cid,
               { role: "user", text: b.text },
-              { ...msg, metrics: meter.snapshot(prepared, state, msg) },
+              {
+                ...msg,
+                metrics: meter.snapshot(prepared, state, msg, monitor.data),
+              },
             ],
           );
           await lock.query(

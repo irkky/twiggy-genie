@@ -15,7 +15,8 @@
     "eval:quality": "tsx evaluations/runner/quality.ts",
     "eval:metrics": "tsx --env-file-if-exists=.env.local evaluations/runner/metrics.ts",
     "eval": "tsx evaluations/runner/evaluate.ts",
-    "format": "prettier --write src tests database/seeds evaluations/runner"
+    "format": "prettier --write src tests database/seeds evaluations/runner",
+    "eval:conversations": "node --import tsx evaluations/runner/conversations.ts"
   },
   "dependencies": {
     "@ai-sdk/groq": "^4.0.100",

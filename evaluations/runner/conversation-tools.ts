@@ -1,0 +1,129 @@
+import dishes from "../../data/original/dishes.json";
+import restaurants from "../../data/original/restaurants.json";
+import { food, filters } from "../../src/shared/schemas/catalogue";
+import { profileSchema } from "../../src/shared/schemas/profile";
+import { travel } from "../../src/backend/domain/delivery/eta-calculator";
+import { search } from "../../src/backend/domain/catalogue/search";
+import type { MCP } from "../../src/backend/application/agent/agent-types";
+import type { Cart } from "../../src/shared/types/cart";
+import type { Order } from "../../src/shared/types/order";
+
+export const profile = profileSchema.parse({
+  city: "Bengaluru",
+  diet: "veg",
+  budget: 500,
+});
+const directory = restaurants.filter((r) => r.city === profile.city);
+export const menu = directory.flatMap((r) =>
+  dishes
+    .filter((d) => d.restaurant_id === r.id)
+    .map((d) =>
+      food.parse({
+        ...d,
+        restaurant: r.name,
+        cuisine: r.cuisine,
+        open: r.is_open,
+        eta: d.prep_minutes + travel(r, profile),
+      }),
+    ),
+);
+const empty: Cart = {
+  version: 1,
+  items: [],
+  host: true,
+  locked: false,
+  group: false,
+  address: "City centre",
+  budget: 500,
+  total: 0,
+  eta: 0,
+};
+export function conversationTools(seed = false) {
+  let cart = empty;
+  const orders: Order[] = [];
+  const trace: string[] = [];
+  let confirmation: string | undefined;
+  function put(id: string, quantity: number, add = false) {
+    const d = menu.find((x) => x.id === id);
+    if (!d || !d.open || cart.items.some((x) => x.id !== id))
+      throw Error("Unexpected listing");
+    const units = quantity + (add ? (cart.items[0]?.quantity ?? 0) : 0);
+    cart = {
+      ...empty,
+      version: cart.version + 1,
+      items: [
+        { ...d, mine: true, by: "Guest", member: "guest", quantity: units },
+      ],
+      total: units * d.price,
+      eta: d.eta,
+    };
+    confirmation = undefined;
+  }
+  function place() {
+    orders.unshift({
+      summary: cart,
+      order_id: "11111111-1111-4111-8111-111111111111",
+      status: "DELIVERED",
+      created: new Date(Date.now() - 240000).toISOString(),
+    });
+    cart = { ...empty, version: cart.version + 1 };
+    confirmation = undefined;
+    return { order: orders[0] };
+  }
+  if (seed) {
+    put("D0607", 1);
+    place();
+  }
+  const m = {
+    async call(t: string, args: Record<string, unknown> = {}) {
+      trace.push(t);
+      switch (t) {
+        case "view_cart":
+          return { cart };
+        case "get_order_history":
+          return { orders };
+        case "get_menu":
+        case "get_recommendations":
+        case "search_restaurants": {
+          const f = filters.parse(args);
+          return {
+            restaurants: directory,
+            dishes: search(menu, f, profile).slice(0, f.limit ?? 100),
+          };
+        }
+        case "update_cart_item":
+        case "add_to_cart":
+          put(
+            String(args.dish_id),
+            Number(args.quantity ?? 1),
+            t === "add_to_cart",
+          );
+          return { cart };
+        case "preview_order":
+          confirmation = "preview-" + cart.version;
+          return {
+            cart,
+            confirmation_id: confirmation,
+            over_budget: cart.total > profile.budget,
+            high_value: false,
+            expires_at: new Date(Date.now() + 300000).toISOString(),
+          };
+        case "place_order":
+          if (!confirmation || args.confirmation_id !== confirmation)
+            throw Error("Invalid confirmation");
+          return place();
+        case "track_order":
+          return { order: orders[0] };
+        default:
+          throw Error("Unexpected tool " + t);
+      }
+    },
+  } as MCP;
+  return {
+    m,
+    trace,
+    get cart() {
+      return cart;
+    },
+  };
+}

@@ -274,11 +274,19 @@ export function Chat({
                 {msg.text}
               </p>
               {msg.weather && <WeatherCredit />}
-              {!!msg.trace?.length && (
+              {(!!msg.trace?.length || !!msg.mode) && (
                 <details>
                   <summary>
                     {tr("How Genie helped", "जीनी ने कैसे मदद की")}
                   </summary>
+                  {msg.mode && (
+                    <div>
+                      <CheckCircle />{" "}
+                      {msg.mode === "Local"
+                        ? tr("Local rules", "स्थानीय नियम")
+                        : msg.mode}
+                    </div>
+                  )}
                   {[...new Set(msg.trace)].map((t, n) => (
                     <div key={n}>
                       <CheckCircle /> {stepLabel(t, hi)}

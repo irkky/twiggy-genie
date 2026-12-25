@@ -136,6 +136,14 @@ const tracking = z.object({
 });
 const fingerprint = z.string().regex(/^[0-9a-f]{64}$/);
 export const dialogueState = searchFrame.extend({
+  spiceOffer: z
+    .object({
+      query: z.string().max(120),
+      quantity: count.max(99),
+      revision: count,
+      until: count,
+    })
+    .optional(),
   learning: z
     .object({
       aliases: z
@@ -211,6 +219,12 @@ export function expire(previous: State, city: string, now: number): State {
   s.city = city;
   if (s.tracking)
     s.tracking.suspended = s.tracking.suspended.filter((g) => g.until > now);
+  if (
+    s.spiceOffer &&
+    (s.spiceOffer.until <= now ||
+      s.spiceOffer.revision !== s.tracking?.revision)
+  )
+    delete s.spiceOffer;
   if (s.awaiting && s.awaiting.until <= now) s.awaiting = undefined;
   if (s.display && s.display.until <= now) {
     s.options = undefined;

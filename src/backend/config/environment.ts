@@ -3,6 +3,10 @@ const positive = z.coerce.number().int().positive();
 export const config = {
   database: process.env.DATABASE_URL,
   poolSize: positive.max(50).default(6).parse(process.env.DB_POOL_SIZE),
+  routing: z
+    .enum(["llm_first", "hybrid", "local"])
+    .default(process.env.VERCEL_ENV === "production" ? "hybrid" : "llm_first")
+    .parse(process.env.GROQ_ROUTING),
   groqModel: z
     .string()
     .min(1)

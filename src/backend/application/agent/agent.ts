@@ -65,6 +65,7 @@ export async function executePrepared(
   const msg = await runTurn(state, prepared, m, (s, tools) =>
     dispatch(prepared, text, p, s, tools, hindi ? "hi" : language, invitation),
   );
+  if (prepared.localized) return msg;
   if (hindi && !prepared.personal) msg.text = hindiReply(msg, state, text);
   if (
     msg.phase === "clarify" &&
@@ -135,6 +136,7 @@ export async function executePrepared(
 }
 async function dispatch(
   {
+    readOnly,
     requestedOrder,
     turn,
     personal,
@@ -254,10 +256,11 @@ async function dispatch(
   }
   // Only the unmodified message can authorize a pending order.
   const approved =
-    yes.test(text.trim().toLowerCase()) ||
-    /^(हाँ|हां|जी हाँ|जी हां|हाँ,? ऑर्डर कर दो|ऑर्डर पक्का करो)[।.! ]*$/.test(
-      text.trim(),
-    );
+    !readOnly &&
+    (yes.test(text.trim().toLowerCase()) ||
+      /^(हाँ|हां|जी हाँ|जी हां|हाँ,? ऑर्डर कर दो|ऑर्डर पक्का करो)[।.! ]*$/.test(
+        text.trim(),
+      ));
   if (approved && s.pending) {
     if (
       s.approval &&

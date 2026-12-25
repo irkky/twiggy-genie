@@ -1,3 +1,4 @@
+import type { Diagnostics, Stage } from "./diagnostics";
 import { verified } from "./adaptation";
 import type { Prepared } from "./turn";
 import type { State } from "./state";
@@ -18,10 +19,14 @@ export function turnMeter() {
     request() {
       requests++;
     },
-    observe(usage: unknown) {
+    observe(usage: unknown, stage?: Diagnostics[Stage]) {
       if (!usage || typeof usage !== "object") return;
       const i = tokens("input" in usage && usage.input),
         o = tokens("output" in usage && usage.output);
+      if (stage) {
+        if (i != null) stage.input = (stage.input ?? 0) + i;
+        if (o != null) stage.output = (stage.output ?? 0) + o;
+      }
       input += i ?? 0;
       output += o ?? 0;
       if (i !== undefined && o !== undefined) reports++;
@@ -30,21 +35,36 @@ export function turnMeter() {
       { turn, adapted }: Pick<Prepared, "turn" | "adapted">,
       state: State,
       msg: Message,
+      diagnostics?: Diagnostics,
     ) {
       const miss = state.learning?.miss;
+      const stages = diagnostics
+        ? [diagnostics.interpret, diagnostics.reply]
+        : [];
+      const failure = stages.find(
+        (s) =>
+          s.attempts > 0 && s.outcome !== "accepted" && s.outcome !== "unused",
+      );
       return {
         v: 1,
+        diagnostics,
         latencyMs: Math.round(performance.now() - start),
         requests,
         input,
         output,
         reports,
-        fallback:
-          requests > 0 &&
-          (!!turn.failure ||
-            turn.source === "fallback" ||
-            !["accepted", "skipped"].includes(turn.provider)),
-        provider: turn.failure ?? turn.provider,
+        fallback: diagnostics
+          ? !!failure
+          : requests > 0 &&
+            (!!turn.failure ||
+              turn.source === "fallback" ||
+              !["accepted", "skipped"].includes(turn.provider)),
+        provider: diagnostics
+          ? (failure?.outcome ??
+            (stages.some((x) => x.outcome === "accepted")
+              ? "accepted"
+              : diagnostics.interpret.outcome))
+          : (turn.failure ?? turn.provider),
         intent: turn.primary,
         outcome:
           msg.phase === "alternative"
@@ -91,6 +111,32 @@ export function summarize(rows: Metric[]) {
         : null,
       reasons: counts(failures, (r) => r.provider),
     },
+    routing: counts(rows, (r) => r.diagnostics?.routing ?? "legacy"),
+    stages: Object.fromEntries(
+      (["interpret", "reply"] as const).map((key) => {
+        const records = rows.flatMap((r) =>
+          r.diagnostics ? [r.diagnostics[key]] : [],
+        );
+        return [
+          key,
+          {
+            constrained: records.filter((r) => r.constrained).length,
+            attempts: records.reduce((n, s) => n + s.attempts, 0),
+            retries: records.reduce(
+              (n, s) => n + Math.max(0, s.attempts - 1),
+              0,
+            ),
+            input: records.reduce((n, s) => n + (s.input ?? 0), 0),
+            output: records.reduce((n, s) => n + (s.output ?? 0), 0),
+            durationMs: records.reduce((n, s) => n + s.ms, 0),
+            outcomes: counts(
+              rows.filter((r) => r.diagnostics),
+              (r) => r.diagnostics![key].outcome,
+            ),
+          },
+        ];
+      }),
+    ),
     tokens: {
       input: sum("input"),
       output: sum("output"),

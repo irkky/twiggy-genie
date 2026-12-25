@@ -39,6 +39,9 @@ const vocabulary = {
   hinglish: new Set((words.hinglish + " " + words.en).split(" ")),
   hi: new Set(words.hi.normalize("NFC").split(" ")),
 };
+export function conversationWord(token: string, language: Language) {
+  return vocabulary[language].has(token);
+}
 export function safeInvitation(value: string | undefined, language: Language) {
   const text = value?.trim().normalize("NFC");
   if (

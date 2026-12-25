@@ -43,12 +43,16 @@ export async function groqRequest<T>(
   stage: "interpret" | "reply",
   run: (signal: AbortSignal, attempt: number) => Promise<T>,
   timeout = config.modelTimeout,
+  budget?: ModelBudget,
 ): Promise<T> {
-  const signal = AbortSignal.timeout(timeout);
-  const deadline = Date.now() + timeout;
+  const deadline = Math.min(Date.now() + timeout, budget?.deadline ?? Infinity);
+  const signal = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
   for (let attempt = 1; ; attempt++) {
     try {
+      if (Date.now() >= deadline)
+        throw new DOMException("Deadline", "TimeoutError");
       signal.throwIfAborted();
+      budget?.attempt(stage);
       return await run(signal, attempt);
     } catch (error) {
       const code = classify(error, signal);
@@ -67,11 +71,13 @@ export async function groqRequest<T>(
         (code === "rate limited" && !!retryAfter);
       if (
         attempt === 1 &&
+        !budget?.retried &&
         transient &&
         wait >= 0 &&
         wait <= 1000 &&
         Date.now() + wait + 400 < deadline
       ) {
+        if (budget) budget.retried = true;
         await new Promise((resolve) => setTimeout(resolve, wait));
         continue;
       }
@@ -83,3 +89,10 @@ export async function groqRequest<T>(
 export const options = config.groqModel.startsWith("openai/gpt-oss-")
   ? { groq: { reasoningEffort: "low" as const } }
   : undefined;
+
+// Both stages share the same wall-clock limit and one transport retry.
+export type ModelBudget = {
+  deadline: number;
+  retried: boolean;
+  attempt: (stage: "interpret" | "reply") => void;
+};

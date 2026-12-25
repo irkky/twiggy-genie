@@ -2,7 +2,7 @@ import { generateText } from "ai";
 import { groq } from "@ai-sdk/groq";
 import type { Writer, Language } from "../../application/agent/wording";
 import { config } from "../../config/environment";
-import { groqRequest, options } from "./groq-request";
+import { groqRequest, options, type ModelBudget } from "./groq-request";
 
 export function invitationRules(lang: Language) {
   const examples = {
@@ -16,7 +16,11 @@ export function invitationRules(lang: Language) {
     examples[lang]
   );
 }
-export const writeInvitation: Writer = async (brief, send) =>
+export const writeInvitation = async (
+  brief: Parameters<Writer>[0],
+  send: Parameters<Writer>[1],
+  budget?: ModelBudget,
+) =>
   groqRequest(
     "reply",
     async (signal) => {
@@ -43,5 +47,6 @@ export const writeInvitation: Writer = async (brief, send) =>
       });
       return result.text;
     },
-    Math.min(config.modelTimeout, 3000),
+    config.modelTimeout,
+    budget,
   );
