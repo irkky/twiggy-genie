@@ -20,7 +20,11 @@ import {
   origin,
   limit,
 } from "../../infrastructure/authentication/auth";
-import { check } from "../../domain/problem";
+import { timedResponse, measure } from "../../infrastructure/database/timing";
+import { withClient } from "../../infrastructure/database/transaction";
+import { readHome } from "../../application/cart/home";
+import { cartSnapshot } from "../../application/cart/cart-session";
+import { check, Problem } from "../../domain/problem";
 import { profileSchema } from "../../../shared/schemas/profile";
 import { pool } from "../../infrastructure/database/connection";
 import { hash } from "../../infrastructure/security/digest";
@@ -29,7 +33,10 @@ import { tools, type Tool } from "../../../shared/contracts/mcp-tools";
 import { chatStream } from "../../application/agent/genie";
 const json = (obj: unknown) =>
   NextResponse.json(obj, { headers: { "Cache-Control": "private, no-store" } });
-export async function handle(req: Request) {
+export function handle(req: Request) {
+  return timedResponse(() => dispatch(req));
+}
+async function dispatch(req: Request) {
   try {
     origin(req);
     const url = new URL(req.url),
@@ -38,7 +45,7 @@ export async function handle(req: Request) {
     const get = req.method === "GET",
       post = req.method === "POST";
     if (post && path === "voice") {
-      const uid = await identify(req);
+      const uid = await measure("auth", () => identify(req));
       await limit(req, "voice" + uid, 10);
       await limit(req, "voice", 30);
       return json(await transcribe(req));
@@ -48,16 +55,42 @@ export async function handle(req: Request) {
       : z.record(z.string(), z.unknown()).parse(await readJSON(req));
     check(path.split("/").length <= 3, "Unknown operation.", 404);
 
-    if (post && (path === "eval/token" || path === "demo")) {
-      await limit(req, path, 100);
-      const kind = path === "demo" ? "demo" : "eval";
+    const bootstrap = post && path === "bootstrap";
+    if (bootstrap) {
+      let uid: string | undefined;
+      try {
+        uid = await measure("auth", () => identify(req));
+      } catch (error) {
+        if (
+          !(error instanceof Problem && error.status === 401) ||
+          req.headers.has("authorization")
+        )
+          throw error;
+      }
+      if (uid) {
+        const initial = await withClient((c) => readHome(c, uid));
+        const cart = initial.cart ?? (await execute(uid, "view_cart", {})).cart;
+        return json({ user: initial.user, cart });
+      }
+    }
+    if (post && (bootstrap || path === "eval/token" || path === "demo")) {
+      await limit(req, bootstrap ? "demo" : path, 100);
+      const kind = path === "eval/token" ? "eval" : "demo";
+      const profile = profileSchema.parse(body);
       const token = await issue(
-        profileSchema.parse(body),
+        profile,
         kind,
         kind === "demo" ? "Guest" : "Evaluator",
       );
       if (kind === "eval") return json({ token });
-      const res = json({ ok: true });
+      const res = json(
+        bootstrap
+          ? {
+              user: { name: "Guest", profile, email: null, saved: null },
+              cart: cartSnapshot([], profile, 0),
+            }
+          : { ok: true },
+      );
       res.cookies.set("twiggy_demo", token, {
         httpOnly: true,
         path: "/",
@@ -77,7 +110,7 @@ export async function handle(req: Request) {
       res.cookies.delete("twiggy_demo");
       return res;
     }
-    const uid = await identify(req);
+    const uid = await measure("auth", () => identify(req));
     const key = z
       .string()
       .trim()
@@ -118,7 +151,14 @@ export async function handle(req: Request) {
       });
     }
     if (path === "profile" && req.method === "PATCH")
-      return json(await account(uid, "profile", body));
+      return json(
+        await account(
+          uid,
+          "profile",
+          body,
+          url.searchParams.get("include") === "cart",
+        ),
+      );
     if (area === "groups") {
       check(
         get
@@ -190,10 +230,12 @@ export async function handle(req: Request) {
       if (id && req.method === "PATCH")
         return json(await editConversation(uid, id, body));
       if (req.method === "DELETE") {
-        await pool.query("delete from conversations where id=$1 and uid=$2", [
-          id,
-          uid,
-        ]);
+        await withClient((c) =>
+          c.query("delete from conversations where id=$1 and uid=$2", [
+            id,
+            uid,
+          ]),
+        );
         return json({ ok: true });
       }
       if (get)
@@ -223,7 +265,10 @@ export async function handle(req: Request) {
       return json(await execute(uid, "search_restaurants", params));
     }
     if (area === "cart") {
-      if (get && !id) return json(await execute(uid, "view_cart", {}));
+      if (get && !id) {
+        const { cart } = await withClient((c) => readHome(c, uid));
+        return json(cart ? { cart } : await execute(uid, "view_cart", {}));
+      }
       if (id === "items" && post && !sub)
         return json(await execute(uid, "add_to_cart", body, key));
       if (id === "items" && sub && ["DELETE", "PATCH"].includes(req.method))

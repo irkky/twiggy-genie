@@ -1,3 +1,7 @@
+import type { QueryClient } from "@tanstack/react-query";
+import type { Cart } from "@/shared/types/cart";
+import { usePendingCart } from "@/frontend/hooks/cartQueue";
+import { api } from "@/frontend/services/api-client";
 import type { Saved } from "@/shared/schemas/saved";
 import type { Profile } from "@/shared/types/profile";
 export const start: Profile = {
@@ -13,3 +17,32 @@ export type User = {
   saved?: Saved | null;
   profile: Profile;
 };
+
+export type Bootstrap = { user: User; cart: Cart };
+export function menuKey(p: Profile, group: boolean) {
+  return [
+    "menu",
+    p.city,
+    p.lat,
+    p.lng,
+    p.diet,
+    p.allergens,
+    p.cuisine,
+    p.spice,
+    group,
+  ];
+}
+export async function saveProfile(qc: QueryClient, data: object) {
+  if (usePendingCart.getState().cart)
+    throw new Error("Please wait for the current cart changes to finish.");
+  const { user, cart } = await api<Bootstrap>(
+    "profile?include=cart",
+    data,
+    "PATCH",
+  );
+  await Promise.all(
+    ["user", "cart"].map((key) => qc.cancelQueries({ queryKey: [key] })),
+  );
+  qc.setQueryData(["user"], user);
+  qc.setQueryData(["cart"], cart);
+}

@@ -20,6 +20,13 @@ flowchart TB
   SSE --> UI
 ```
 
+## Startup and interactive updates
+
+- `POST /api/bootstrap` resolves the existing identity or initializes a rate-limited guest. It returns the profile and cart together. Personal reads use a single snapshot query. Shared carts retain membership and expiry checks. Menu reads skip write locks.
+- The browser caches menu results by city, coordinates, diet, allergens, cuisine, spice and group mode. It renders initial picks from the menu and refines them with weather and history. Changing delivery preferences uses `PATCH /api/profile?include=cart` to refresh the profile and cart together. Existing profile clients keep their original response.
+- A pending cart overlays the last confirmed result. Writes run serially and adjacent unsent quantity assignments for the same dish collapse into one. Failure drops dependent edits, restores the last confirmed view and refreshes the cart. The review shows a provisional bill while edits finish. Placement requires a verified server preview.
+- History deletion hides the conversation in cached searches, restores it on failure and resets the active thread only after success.
+
 ## Folder map
 
 | Directory | Responsibility |

@@ -1,4 +1,7 @@
-import { transaction } from "../../infrastructure/database/transaction";
+import {
+  transaction,
+  withClient,
+} from "../../infrastructure/database/transaction";
 import {
   tools,
   type Tool,
@@ -16,7 +19,15 @@ export async function execute<T extends Tool>(
 ): Promise<Output<T>> {
   const [input, output] = tools[name];
   const params = input.strict().parse(args);
-  return transaction(async (client) => {
+  const read = [
+    "get_order_history",
+    "track_order",
+    "get_menu",
+    "get_recommendations",
+    "search_restaurants",
+  ].includes(name);
+  const perform = read ? withClient : transaction;
+  return perform(async (client) => {
     // Recheck the reviewed scope under the cart lock in the same transaction.
     if (guard && (name === "clear_cart" || name === "remove_from_cart")) {
       const before = tools.view_cart[1].parse(

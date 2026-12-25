@@ -4,6 +4,7 @@ import {
   savedSchema,
 } from "../../../shared/schemas/saved";
 import { transaction } from "../../infrastructure/database/transaction";
+import { readHome } from "../cart/home";
 import { context, dissolve } from "../cart/cart-session";
 import { allowed } from "../../domain/policies/dietary-policy";
 import { check } from "../../domain/problem";
@@ -12,6 +13,7 @@ export async function account(
   uid: string,
   action: "profile" | "create" | "join" | "leave" | "lock",
   body: Record<string, unknown>,
+  includeCart = false,
 ) {
   return transaction(async (c) => {
     const {
@@ -53,6 +55,7 @@ export async function account(
         { ...data, saved },
       ]);
       await touch();
+      if (includeCart) return readHome(c, uid);
       return data;
     }
     if (action === "create") {

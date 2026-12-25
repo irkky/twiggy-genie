@@ -3,7 +3,7 @@ import { check } from "../../domain/problem";
 import type { Cart } from "../../../shared/types/cart";
 import type { Filters } from "../../../shared/types/food";
 import { hash } from "../../infrastructure/security/digest";
-import { context } from "../cart/cart-session";
+import { catalogueContext, context } from "../cart/cart-session";
 import { search } from "../../domain/catalogue/search";
 import { checkout, asOrder } from "../checkout/checkout-service";
 import type { Tool } from "../../../shared/contracts/mcp-tools";
@@ -81,35 +81,10 @@ async function dispatch(c: PoolClient, uid: string, tool: Tool, a: Params) {
     }
     return { order };
   }
-  const session = await context(
-    c,
-    uid,
-    [
-      "search_restaurants",
-      "get_recommendations",
-      "get_menu",
-      "reorder",
-    ].includes(tool)
-      ? "city"
-      : "cart",
-    a.replace_with ?? a.dish_id,
-  );
-  const {
-    p,
-    owner,
-    row,
-    host,
-    group,
-    eligible,
-    view,
-    find,
-    touch,
-    foods,
-    rests,
-  } = session;
   if (
     ["search_restaurants", "get_recommendations", "get_menu"].includes(tool)
   ) {
+    const { p, foods, rests, eligible } = await catalogueContext(c, uid);
     const menu = tool === "get_menu";
     if (menu)
       check(
@@ -133,6 +108,13 @@ async function dispatch(c: PoolClient, uid: string, tool: Tool, a: Params) {
       .slice(0, a.limit ?? (menu ? 25 : 40));
     return { restaurants, dishes };
   }
+  const session = await context(
+    c,
+    uid,
+    tool === "reorder" ? "city" : "cart",
+    a.replace_with ?? a.dish_id,
+  );
+  const { owner, row, host, group, eligible, view, find, finishEdit } = session;
   if (tool === "view_cart") return { cart: await view() };
   if (tool === "preview_order" || tool === "place_order") {
     return checkout(c, session, tool, a);
@@ -179,8 +161,8 @@ async function dispatch(c: PoolClient, uid: string, tool: Tool, a: Params) {
     const old = before.items.find(
       (x) => x.id === a.dish_id && x.member === member,
     );
-    if (tool !== "add_to_cart") {
-      check(old, "Cart item not found.");
+    if (tool !== "add_to_cart") check(old, "Cart item not found.");
+    if (tool === "remove_from_cart" || tool === "replace_cart_item") {
       await c.query("delete from items where owner=$1 and uid=$2 and dish=$3", [
         owner,
         member,
@@ -215,11 +197,12 @@ async function dispatch(c: PoolClient, uid: string, tool: Tool, a: Params) {
         "Quantity exceeds 99.",
       );
       await c.query(
-        "insert into items(owner,uid,dish,qty) values($1,$2,$3,$4) on conflict(owner,uid,dish) do update set qty=items.qty+excluded.qty",
+        tool === "update_cart_item"
+          ? "update items set qty=$4 where owner=$1 and uid=$2 and dish=$3"
+          : "insert into items(owner,uid,dish,qty) values($1,$2,$3,$4) on conflict(owner,uid,dish) do update set qty=items.qty+excluded.qty",
         [owner, uid, d.id, count],
       );
     }
   }
-  await touch();
-  return { cart: await view(true) };
+  return { cart: await finishEdit() };
 }

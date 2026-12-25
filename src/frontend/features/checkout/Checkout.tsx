@@ -7,6 +7,8 @@ import { api } from "@/frontend/services/api-client";
 import { price } from "@/frontend/utils/currency";
 import { show, go, set, fail } from "@/frontend/store/ui-store";
 import { Button } from "@/frontend/components/ui/Button";
+import { usePendingCart } from "@/frontend/hooks/cartQueue";
+import { saveProfile } from "../authentication/profile";
 import { ReceiptView } from "./ReceiptView";
 import { offers } from "@/shared/offers";
 import { Budget } from "../cart/Budget";
@@ -15,7 +17,9 @@ export function Checkout({ cart }: { cart: Cart }) {
   const qc = useQueryClient();
   const addresses = useContext(SavedContext)?.addresses;
   const [coupon, choose] = useState<string>();
+  const syncing = usePendingCart((s) => !!s.cart);
   const preview = useQuery({
+    enabled: !syncing && cart.items.length > 0,
     queryKey: ["preview", cart.version, coupon],
     queryFn: () =>
       api<{ confirmation_id: string; cart: Cart }>("orders/preview", {
@@ -58,9 +62,28 @@ export function Checkout({ cart }: { cart: Cart }) {
         {back}
       </div>
     );
-  if (!preview.data) return <p role="status">Checking your order…</p>;
+  if (!cart.items.length)
+    return (
+      <div className="stack">
+        <p role="status">Your cart is empty.</p>
+        {back}
+      </div>
+    );
+  if (syncing || !preview.data)
+    return (
+      <div className="stack checkoutReview">
+        <p role="status">
+          {syncing ? "Saving cart changes…" : "Checking your order…"}
+        </p>
+        <ReceiptView cart={cart} />
+        <Budget cart={cart} />
+        <Button disabled>Checking total…</Button>
+        {back}
+      </div>
+    );
   const v = preview.data;
   async function place() {
+    if (usePendingCart.getState().cart || preview.isFetching || busy) return;
     work(true);
     try {
       const r = await api<{
@@ -113,12 +136,8 @@ export function Checkout({ cart }: { cart: Cart }) {
                   onClick={async () => {
                     work(true);
                     try {
-                      await api("profile", { destination: d }, "PATCH");
-                      await Promise.all(
-                        ["user", "cart", "menu"].map((key) =>
-                          qc.invalidateQueries({ queryKey: [key] }),
-                        ),
-                      );
+                      await saveProfile(qc, { destination: d });
+                      again(false);
                     } catch (e) {
                       fail(e);
                     } finally {

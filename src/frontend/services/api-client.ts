@@ -2,9 +2,11 @@ export async function api<T>(
   path: string,
   data?: unknown,
   method = data === undefined ? "GET" : "POST",
+  signal?: AbortSignal,
 ): Promise<T> {
   const res = await fetch("/api/" + path, {
     method,
+    signal,
     ...(data === undefined
       ? {}
       : {

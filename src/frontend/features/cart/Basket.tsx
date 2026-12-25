@@ -12,7 +12,7 @@ import { Photo, Quantity } from "@/frontend/features/catalogue/Food";
 import type { Food } from "@/shared/types/food";
 import { Budget } from "./Budget";
 export function Basket({ cart, menu }: { cart?: Cart; menu: Food[] }) {
-  const { update, busy, add } = useShop();
+  const { update, busy, editing, add } = useShop();
   const extra =
     cart?.items.length && !cart.group
       ? menu
@@ -55,7 +55,9 @@ export function Basket({ cart, menu }: { cart?: Cart; menu: Food[] }) {
                 <div className="between cartControls">
                   <Quantity
                     value={d.quantity}
-                    disabled={busy || !d.mine || cart.locked}
+                    disabled={
+                      editing || (busy && cart.group) || !d.mine || cart.locked
+                    }
                     change={(quantity) =>
                       update("update_cart_item", { quantity, dish_id: d.id })
                     }
@@ -95,7 +97,7 @@ export function Basket({ cart, menu }: { cart?: Cart; menu: Food[] }) {
             <Button onClick={() => go("Group")}>Manage group</Button>
           ) : (
             cart.host && (
-              <Button disabled={busy} onClick={() => show("Review order")}>
+              <Button disabled={editing} onClick={() => show("Review order")}>
                 Review order <ArrowRight />
               </Button>
             )

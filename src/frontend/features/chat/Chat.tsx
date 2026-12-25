@@ -22,6 +22,7 @@ import type { Message } from "@/shared/types/message";
 import type { Order } from "@/shared/types/order";
 import { useUI, go, set, show, fail, fresh } from "@/frontend/store/ui-store";
 import { QuickReplies } from "./QuickReplies";
+import { usePendingCart } from "@/frontend/hooks/cartQueue";
 import { usePicks } from "./usePicks";
 import type { User } from "@/frontend/features/authentication/profile";
 import { Button } from "@/frontend/components/ui/Button";
@@ -49,6 +50,7 @@ export function Chat({
   loading: boolean;
 }) {
   const { messages, thread, prefill, sending } = useUI();
+  const syncing = usePendingCart((s) => !!s.cart);
   const busy = !!sending;
   const qc = useQueryClient();
   const [text, T] = useState(prefill),
@@ -90,7 +92,9 @@ export function Chat({
       budget={Math.min(300, user.profile.budget)}
       hi={hi}
       send={send}
-      disabled={!ready || busy || voice.active || !!text.trim() || !!editing}
+      disabled={
+        !ready || busy || syncing || voice.active || !!text.trim() || !!editing
+      }
     />
   );
   const weatherLabel =
@@ -119,7 +123,13 @@ export function Chat({
     if (chatting) end.current?.scrollIntoView({ block: "nearest" });
   }, [messages.length, busy, chatting]);
   async function send(prompt: string, retry = false) {
-    if (!ready || useUI.getState().sending || voice.active || !prompt.trim())
+    if (
+      !ready ||
+      usePendingCart.getState().cart ||
+      useUI.getState().sending ||
+      voice.active ||
+      !prompt.trim()
+    )
       return;
     voice.stopPlayback();
     const next: Message[] = [...messages, { role: "user", text: prompt }];
@@ -368,7 +378,10 @@ export function Chat({
                 msg.phase &&
                 ["confirm", "again", "clear-confirm"].includes(msg.phase) && (
                   <div className="row">
-                    <Button onClick={() => send(tr("Yes", "हाँ"))}>
+                    <Button
+                      disabled={syncing || busy}
+                      onClick={() => send(tr("Yes", "हाँ"))}
+                    >
                       {msg.phase === "clear-confirm"
                         ? tr("Yes, clear cart", "हाँ, कार्ट खाली करो")
                         : msg.phase === "again"
@@ -377,6 +390,7 @@ export function Chat({
                     </Button>
                     <Button
                       variant="outline"
+                      disabled={syncing || busy}
                       onClick={() => send(tr("No", "नहीं"))}
                     >
                       {tr("No", "नहीं")}
@@ -528,7 +542,7 @@ export function Chat({
             </button>
             <button
               aria-label={tr("Send message", "संदेश भेजें")}
-              disabled={busy || !ready || voice.active}
+              disabled={busy || syncing || !ready || voice.active}
               className="send"
               onClick={() =>
                 text.trim() ? send(text) : input.current?.focus()

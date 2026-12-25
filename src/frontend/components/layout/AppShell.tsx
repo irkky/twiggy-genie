@@ -2,6 +2,7 @@
 import "@/frontend/styles/profile.css";
 import "@/frontend/styles/checkout.css";
 import { useEffect } from "react";
+import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChatCircleDots } from "@phosphor-icons/react/dist/csr/ChatCircleDots";
 import { Compass } from "@phosphor-icons/react/dist/csr/Compass";
@@ -30,7 +31,13 @@ import type { Order } from "@/shared/types/order";
 import { api } from "@/frontend/services/api-client";
 import { useUI, go, set, show, fail } from "@/frontend/store/ui-store";
 import { price } from "@/frontend/utils/currency";
-import { start, type User } from "@/frontend/features/authentication/profile";
+import { usePendingCart } from "@/frontend/hooks/cartQueue";
+import {
+  start,
+  menuKey,
+  type Bootstrap,
+  type User,
+} from "@/frontend/features/authentication/profile";
 import { Button } from "@/frontend/components/ui/Button";
 import { Sheet } from "@/frontend/components/ui/Sheet";
 import {
@@ -44,17 +51,33 @@ import {
 } from "@/frontend/features/authentication/SaveButton";
 import "@/frontend/styles/discovery.css";
 import { useVoiceSettings } from "@/frontend/features/chat/voiceSettings";
-import { Account } from "@/frontend/features/authentication/Account";
 import { History } from "@/frontend/features/chat/ChatHistory";
-import { Group } from "@/frontend/features/groups/Group";
-import { Playground } from "@/frontend/features/playground/MCPPlayground";
 import { Basket } from "@/frontend/features/cart/Basket";
 import { Checkout } from "@/frontend/features/checkout/Checkout";
 import { OrderCard } from "@/frontend/features/orders/OrderCard";
 import { Detail, Grid } from "@/frontend/features/catalogue/Food";
-import { Explore } from "@/frontend/features/catalogue/Explore";
 import { Mark } from "@/frontend/components/illustrations/BrandMark";
 import { Chat } from "@/frontend/features/chat/Chat";
+const Playground = dynamic(
+  () =>
+    import("@/frontend/features/playground/MCPPlayground").then(
+      (m) => m.Playground,
+    ),
+  { loading: () => <Placeholder label="Loading playground" /> },
+);
+const Explore = dynamic(
+  () => import("@/frontend/features/catalogue/Explore").then((m) => m.Explore),
+  { loading: () => <Placeholder label="Loading explore" /> },
+);
+const Account = dynamic(
+  () =>
+    import("@/frontend/features/authentication/Account").then((m) => m.Account),
+  { loading: () => <Placeholder label="Loading account" /> },
+);
+const Group = dynamic(
+  () => import("@/frontend/features/groups/Group").then((m) => m.Group),
+  { loading: () => <Placeholder label="Loading group" /> },
+);
 const nav = {
   Genie: ChatCircleDots,
   Explore: Compass,
@@ -67,40 +90,43 @@ export function Home() {
   const user = useQuery({
     queryKey: ["user"],
     queryFn: async () => {
-      const r = await fetch("/api/profile");
-      if (r.status === 401) {
-        await api("demo", start);
-        return api<User>("profile");
-      }
-      if (!r.ok) throw Error("Unable to open your profile.");
-      return (await r.json()) as User;
+      if (qc.getQueryData(["user"])) return api<User>("profile");
+      const initial = await api<Bootstrap>("bootstrap", start);
+      qc.setQueryData(["cart"], initial.cart);
+      return initial.user;
     },
   });
   const ready = !!user.data;
-  const catalog = useQuery({
-    queryKey: ["menu"],
-    enabled: ready,
-    queryFn: () =>
-      api<{ restaurants: Restaurant[]; dishes: Food[] }>(
-        "restaurants?limit=500&open_only=false",
-      ),
-  });
+  const pending = usePendingCart((s) => s.cart);
   const basket = useQuery({
     queryKey: ["cart"],
     enabled: ready,
     queryFn: async () => (await api<{ cart: Cart }>("cart")).cart,
-    refetchInterval: (q) => (q.state.data?.group ? 3500 : false),
+    refetchInterval: (q) => (!pending && q.state.data?.group ? 3500 : false),
+  });
+  const cart = pending ?? basket.data;
+  const profile = user.data?.profile ?? start;
+  const catalog = useQuery({
+    queryKey: menuKey(profile, !!cart?.group),
+    enabled: ready,
+    queryFn: ({ signal }) =>
+      api<{ restaurants: Restaurant[]; dishes: Food[] }>(
+        "restaurants?limit=500&open_only=false",
+        undefined,
+        "GET",
+        signal,
+      ),
   });
   const orders = useQuery({
     queryKey: ["orders"],
-    enabled: ready,
+    enabled: ready && (page === "Orders" || !!catalog.data || !!sheet),
     queryFn: async () => (await api<{ orders: Order[] }>("orders")).orders,
     refetchInterval: (q) =>
       q.state.data?.some((o) => !["CANCELLED", "DELIVERED"].includes(o.status))
         ? 12000
         : false,
   });
-  const cart = basket.data;
+
   const list = orders.data || [];
   const active = list.find(
     (o) => !["DELIVERED", "CANCELLED"].includes(o.status),
@@ -156,7 +182,7 @@ export function Home() {
     return () => window.removeEventListener("hashchange", sync);
   }, [ready]);
   const who: User = user.data || { name: "Guest", profile: start };
-  const profile = who.profile;
+
   const error = user.error || catalog.error || basket.error || orders.error;
   const menu = catalog.data?.dishes || [];
   const wide = basket.isPending ? (
@@ -196,6 +222,7 @@ export function Home() {
           <div className="topRight">
             <button
               className="location"
+              disabled={!ready || !!pending}
               onClick={() => show("Saved addresses")}
             >
               <MapPin weight="fill" />

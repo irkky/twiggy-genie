@@ -8,10 +8,10 @@ import { cities } from "@/shared/constants/cities";
 import { diets, risks } from "@/shared/constants/dietary";
 import type { Profile } from "@/shared/types/profile";
 import type { AddressLabel } from "@/shared/schemas/saved";
-import { api } from "@/frontend/services/api-client";
+
 import { fail, fresh, set } from "@/frontend/store/ui-store";
 import { Button } from "@/frontend/components/ui/Button";
-import type { User } from "./profile";
+import { saveProfile, type User } from "./profile";
 import { useSaved } from "./SaveButton";
 export const dietNames = {
   veg: "Vegetarian",
@@ -22,9 +22,10 @@ export const dietNames = {
 function usePreferences() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: object) => api("profile", data, "PATCH"),
-    onSuccess: async () => {
-      await qc.invalidateQueries();
+    mutationKey: ["profile-save"],
+    scope: { id: "saved-items" },
+    mutationFn: (data: object) => saveProfile(qc, data),
+    onSuccess: () => {
       fresh();
       set({ notice: "Preferences saved" });
     },
@@ -261,7 +262,11 @@ export function Addresses({ user }: { user: User }) {
           </select>
         </label>
         <Button disabled={busy}>
-          {label ? "Save and use " + label : "Update delivery address"}
+          {isPending
+            ? "Updating delivery address…"
+            : label
+              ? "Save and use " + label
+              : "Update delivery address"}
         </Button>
       </form>
     </div>

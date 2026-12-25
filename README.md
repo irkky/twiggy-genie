@@ -138,6 +138,12 @@ Run `npm run db:setup` before starting the new build to create the additive `car
 
 HTTP clients can attach an `Idempotency-Key` of 1–128 characters to a cart edit. Generate a fresh UUID per intended action and reuse it only for retries. The same signed-in user and validated operation return the current basket without applying the edit twice. Reusing the key with different arguments returns HTTP 409. Checkout still requires a fresh preview and explicit approval. See [transaction boundaries](ARCHITECTURE.md#code-boundaries-and-failure-handling).
 
+## Checking performance
+
+Run `npm run test:e2e -- tests/e2e/performance.e2e.ts` against a running local build. These tests delay responses to verify immediate feedback, rollback, quantity coalescing and checkout gating.
+
+In the browser Network panel, inspect the `Server-Timing` response header for `/api/bootstrap`, `/api/tool/add_to_cart`, `/api/orders/preview`, profile saves and conversation deletion. `app` measures handler time until a response is returned, `auth` measures identity lookup, `pool` measures acquiring a database connection and `db` measures work while holding it, including validation. The stages cover instrumented code paths and need not sum to the total. On Vercel, compare the reported `region` with the database provider's deployment region. Compare fresh and repeated requests before changing infrastructure.
+
 ## Feature status
 
 | Feature | Implementation |

@@ -86,7 +86,7 @@ export function Grid({
   cart?: Cart;
   badges?: Map<string, string>;
 }) {
-  const { add, busy, update } = useShop();
+  const { add, busy, editing, update } = useShop();
   const sending = useUI((s) => !!s.sending);
   return (
     <div className="gridFood">
@@ -146,7 +146,7 @@ export function Grid({
                   label={d.name}
                   value={line.quantity}
                   removable
-                  disabled={busy || cart?.locked}
+                  disabled={editing || (busy && cart?.group) || cart?.locked}
                   change={(quantity) =>
                     quantity
                       ? update("update_cart_item", { dish_id: d.id, quantity })

@@ -5,6 +5,12 @@ import type { Profile } from "../../../shared/types/profile";
 import type { Cart } from "../../../shared/types/cart";
 import type { Food } from "../../../shared/types/food";
 import { CatalogueRepository } from "../../infrastructure/repositories/catalogue-repository";
+const linesSql = `select i.dish,i.qty,i.uid,u.name,p.data-'saved' as data
+  from items i join "user" u on i.uid=u.id join profiles p on p.uid=i.uid
+  where owner=$1 order by dish,i.uid`;
+const bumpSql = `with invalidated as (delete from confirmations where uid=$1),
+  bumped as (update carts set version=version+1 where owner=$1 returning version)`;
+
 export async function context(
   c: PoolClient,
   uid: string,
@@ -19,15 +25,14 @@ export async function context(
   ]);
   check(u, "Unknown account.", 401);
   const { saved, ...p }: Profile & { saved?: unknown } = u.data;
-  await c.query("insert into carts(owner) values ($1) on conflict do nothing", [
-    uid,
-  ]);
-  const {
-    rows: [shared],
-  } = await c.query(
-    "select carts.* from carts join members using(owner) where room=$1 and uid=$2 and expires>now() for update of carts",
-    [u.active_room, uid],
-  );
+  const shared =
+    u.active_room &&
+    (
+      await c.query(
+        "select carts.* from carts join members using(owner) where room=$1 and uid=$2 and expires>now() for update of carts",
+        [u.active_room, uid],
+      )
+    ).rows[0];
   const row: {
     owner: string;
     version: number;
@@ -37,6 +42,8 @@ export async function context(
   } =
     shared ??
     (await c.query("select * from carts where owner=$1 for update", [uid]))
+      .rows[0] ??
+    (await c.query("insert into carts(owner) values ($1) returning *", [uid]))
       .rows[0];
   const owner: string = row.owner;
   if (row.room && new Date(row.expires).getTime() <= Date.now()) {
@@ -62,10 +69,20 @@ export async function context(
   );
   const eligible = (d: Food) => allowed(d, p) && allowed(d, hp);
   async function view(validate = false): Promise<Cart> {
-    const { rows } = await c.query(
-      'select i.*,u.name,p.data from items i join "user" u on i.uid=u.id join profiles p on p.uid=i.uid where owner=$1 order by dish,i.uid',
-      [owner],
-    );
+    const { rows } = await c.query(linesSql, [owner]);
+    return assemble(rows, validate);
+  }
+  // Item changes have already executed in this transaction. Return the
+  // authoritative rows and invalidate the previous preview in one trip.
+  async function finishEdit() {
+    const { rows } = await c.query(bumpSql + " " + linesSql, [owner]);
+    row.version++;
+    return assemble(rows, true);
+  }
+  function assemble(
+    rows: import("pg").QueryResultRow[],
+    validate: boolean,
+  ): Cart {
     const items = rows.map((x) => {
       const d = find(x.dish);
       if (validate)
@@ -81,21 +98,17 @@ export async function context(
         mine: x.uid === uid,
       };
     });
-    return {
+    return cartSnapshot(
       items,
-      total: items.reduce((a, d) => a + d.price * d.quantity, 0),
-      eta: Math.max(0, ...items.map((x) => x.eta)),
-      budget: hp.budget,
-      address: host ? hp.address + ", " + hp.city : hp.city,
-      version: row.version,
+      hp,
+      row.version,
       host,
       group,
-      locked: group && row.locked,
-    };
+      group && row.locked,
+    );
   }
   async function touch() {
-    await c.query("delete from confirmations where uid=$1", [owner]);
-    await c.query("update carts set version=version+1 where owner=$1", [owner]);
+    await c.query(bumpSql + " select version from bumped", [owner]);
     row.version++;
   }
   return {
@@ -113,6 +126,7 @@ export async function context(
     rests,
     view,
     touch,
+    finishEdit,
   };
 }
 export async function dissolve(c: PoolClient, owner: string) {
@@ -123,4 +137,48 @@ export async function dissolve(c: PoolClient, owner: string) {
     [owner],
   );
   await c.query("delete from confirmations where uid=$1", [owner]);
+}
+
+export function cartSnapshot(
+  items: Cart["items"],
+  profile: Profile,
+  version: number,
+  host = true,
+  group = false,
+  locked = false,
+): Cart {
+  return {
+    items,
+    total: items.reduce((sum, x) => sum + x.price * x.quantity, 0),
+    eta: Math.max(0, ...items.map((x) => x.eta)),
+    budget: profile.budget,
+    address: host ? profile.address + ", " + profile.city : profile.city,
+    version,
+    host,
+    group,
+    locked,
+  };
+}
+
+// A menu read does not create carts, take checkout locks or change group state.
+export async function catalogueContext(c: PoolClient, uid: string) {
+  const {
+    rows: [row],
+  } = await c.query(
+    `select p.data-'saved' as profile,h.data-'saved' as host
+     from profiles p left join members m on m.uid=p.uid
+     left join carts g on g.owner=m.owner and g.room=p.active_room and g.expires>now()
+     left join profiles h on h.uid=g.owner
+     where p.uid=$1 order by h.uid nulls last limit 1`,
+    [uid],
+  );
+  check(row, "Unknown account.", 401);
+  const p: Profile = row.profile,
+    hp: Profile = row.host ?? p;
+  const catalog = await new CatalogueRepository(c).load(hp, uid, "city");
+  return {
+    ...catalog,
+    p,
+    eligible: (d: Food) => allowed(d, p) && allowed(d, hp),
+  };
 }

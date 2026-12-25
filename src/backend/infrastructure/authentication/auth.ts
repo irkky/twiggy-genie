@@ -2,7 +2,7 @@ import { hash } from "../security/digest";
 import { betterAuth } from "better-auth";
 import { randomBytes } from "node:crypto";
 import { pool } from "../database/connection";
-import { transaction } from "../database/transaction";
+import { withClient } from "../database/transaction";
 import { check } from "../../domain/problem";
 import { profileSchema } from "../../../shared/schemas/profile";
 import type { Profile } from "../../../shared/types/profile";
@@ -19,19 +19,18 @@ export async function issue(
 ) {
   const token = randomBytes(32).toString("base64url");
   const id = crypto.randomUUID();
-  await transaction(async (c) => {
-    await c.query('insert into "user"(id,name,email) values ($1,$2,$3)', [
-      id,
-      name,
-      id + "@demo.invalid",
-    ]);
-    await c.query("insert into profiles(uid,data) values ($1,$2)", [id, data]);
-    await c.query("insert into tokens(hash,uid,kind) values ($1,$2,$3)", [
-      hash(token),
-      id,
-      kind,
-    ]);
-  });
+  await withClient((c) =>
+    c.query(
+      `with created as (
+      insert into "user"(id,name,email) values($1,$2,$3) returning id
+    ), profile as (
+      insert into profiles(uid,data) select id,$4::jsonb from created returning uid
+    ), basket as (
+      insert into carts(owner) select uid from profile
+    ) insert into tokens(hash,uid,kind) select $5,uid,$6 from profile`,
+      [id, name, id + "@demo.invalid", data, hash(token), kind],
+    ),
+  );
   return token;
 }
 export async function identify(req: Request, mcp = false) {

@@ -46,7 +46,7 @@ test("loading, retry and dismissible cart errors", async ({ page }) => {
     release = resolve;
   });
   await page.route(
-    "**/api/cart",
+    "**/api/bootstrap",
     async (route) => {
       await gate;
       await route.fulfill({ status: 503, json: { error: "Cart offline" } });

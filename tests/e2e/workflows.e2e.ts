@@ -170,9 +170,9 @@ test("long desktop carts scroll independently of the total and checkout", async 
   await enter(page);
   await page.locator(".gridFood .add").first().click();
   await expect(page.locator("aside .cartItem")).toBeVisible();
-  await page.route("**/api/cart", async (route) => {
+  await page.route("**/api/bootstrap", async (route) => {
     const response = await route.fetch();
-    const { cart } = await response.json();
+    const { cart, user } = await response.json();
     cart.items = Array.from({ length: 8 }, (_, i) => ({
       ...cart.items[0],
       id: "long-" + i,
@@ -180,7 +180,7 @@ test("long desktop carts scroll independently of the total and checkout", async 
       quantity: 12,
     }));
     cart.total = cart.items[0].price * 96;
-    await route.fulfill({ response, json: { cart } });
+    await route.fulfill({ response, json: { cart, user } });
   });
   await page.reload();
   const items = page.locator("aside .cartLines");

@@ -21,16 +21,9 @@ export class CatalogueRepository {
           );
     const rests = new Map<string, ReturnType<typeof restaurant.parse>>();
     const foods: Food[] = rows.map((x) => {
-      const r = restaurant.parse(x.r),
-        d = dish.parse(x.d);
-      rests.set(r.id, r);
-      return {
-        ...d,
-        eta: d.prep_minutes + travel(r, hp),
-        restaurant: r.name,
-        cuisine: r.cuisine,
-        open: r.is_open,
-      };
+      const { place, food } = catalogueFood(x, hp);
+      rests.set(place.id, place);
+      return food;
     });
     const byId = new Map(foods.map((d) => [d.id, d]));
     const find = (id: string) => {
@@ -40,4 +33,20 @@ export class CatalogueRepository {
     };
     return { foods, rests, find };
   }
+}
+
+export function catalogueFood(
+  row: { r: unknown; d: unknown },
+  profile: Profile,
+) {
+  const place = restaurant.parse(row.r),
+    data = dish.parse(row.d);
+  const food: Food = {
+    ...data,
+    eta: data.prep_minutes + travel(place, profile),
+    restaurant: place.name,
+    cuisine: place.cuisine,
+    open: place.is_open,
+  };
+  return { place, food };
 }

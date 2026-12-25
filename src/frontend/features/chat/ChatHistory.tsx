@@ -47,9 +47,21 @@ export function History() {
     queryKey: ["chats", search],
     queryFn: () =>
       api<Thread[]>("conversations?q=" + encodeURIComponent(search)),
-    gcTime: 0,
+    gcTime: 30_000,
   });
+  function hideThread(id: string) {
+    qc.setQueriesData<Thread[]>({ queryKey: ["chats"] }, (rows) =>
+      rows?.some((t) => t.id === id) ? rows.filter((t) => t.id !== id) : rows,
+    );
+  }
   const work = useMutation({
+    onMutate: async ({ id, change }) => {
+      if (change !== "delete") return;
+      await qc.cancelQueries({ queryKey: ["chats"] });
+      const previous = qc.getQueriesData<Thread[]>({ queryKey: ["chats"] });
+      hideThread(id);
+      return previous;
+    },
     mutationFn: async ({
       id,
       change,
@@ -68,9 +80,23 @@ export function History() {
         qc.removeQueries({ queryKey: ["memory", id] });
       } else await api(path, change, "PATCH");
       edit(undefined);
-      await qc.invalidateQueries({ queryKey: ["chats"] });
+      if (change === "delete") {
+        // A new search may have populated another list during the delete.
+        hideThread(id);
+      } else await qc.invalidateQueries({ queryKey: ["chats"] });
     },
-    onError: fail,
+    onError: (error, { id }, previous) => {
+      for (const [key, rows] of previous ?? []) {
+        const index = rows?.findIndex((t) => t.id === id) ?? -1;
+        if (!rows || index < 0) continue;
+        qc.setQueryData<Thread[]>(key, (current) => {
+          if (!current) return rows;
+          if (current.some((t) => t.id === id)) return current;
+          return current.toSpliced(index, 0, rows[index]);
+        });
+      }
+      fail(error);
+    },
   });
   const busy = work.isPending;
   return (

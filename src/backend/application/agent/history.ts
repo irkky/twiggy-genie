@@ -1,16 +1,19 @@
 import { z } from "zod";
+import { withClient } from "../../infrastructure/database/transaction";
 import { pool } from "../../infrastructure/database/connection";
 import { check } from "../../domain/problem";
 
 export async function conversations(uid: string, query: string) {
   const search = z.string().trim().max(100).parse(query);
-  const { rows } = await pool.query(
-    `select id,title,updated,coalesce(state->'pinned'='true'::jsonb,false) as pinned
+  const { rows } = await withClient((c) =>
+    c.query(
+      `select id,title,updated,coalesce(state->'pinned'='true'::jsonb,false) as pinned
  from conversations c where uid=$1 and
  ($2='' or strpos(lower(title),lower($2))>0 or exists(
  select 1 from messages m where m.cid=c.id and strpos(lower(m.body->>'text'),lower($2))>0))
  order by pinned desc,updated desc limit 50`,
-    [uid, search],
+      [uid, search],
+    ),
   );
   return rows;
 }

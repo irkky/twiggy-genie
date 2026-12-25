@@ -48,11 +48,10 @@ export async function checkout(
   }
   const snapshot = hash(JSON.stringify({ cart, hp }));
   if (tool === "preview_order") {
-    await c.query("delete from confirmations where uid=$1", [uid]);
     const {
       rows: [v],
     } = await c.query(
-      "insert into confirmations(uid,version,snapshot) values($1,$2,$3) returning *",
+      "with invalidated as (delete from confirmations where uid=$1) insert into confirmations(uid,version,snapshot) values($1,$2,$3) returning *",
       [uid, row.version, snapshot],
     );
     return {
