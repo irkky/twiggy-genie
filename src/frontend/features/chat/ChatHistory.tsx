@@ -6,6 +6,7 @@ import { PushPin } from "@phosphor-icons/react/dist/csr/PushPin";
 import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { api } from "@/frontend/services/api-client";
 import { go, set, fresh, useUI, fail } from "@/frontend/store/ui-store";
+import { Placeholder } from "@/frontend/components/ui/Feedback";
 import { Button } from "@/frontend/components/ui/Button";
 import { useVoiceSettings } from "./voiceSettings";
 import type { Message } from "@/shared/types/message";
@@ -91,7 +92,9 @@ export function History() {
         />
       </label>
       {isPending ? (
-        <p role="status">{tr("Loading…", "लोड हो रहा है…")}</p>
+        <Placeholder
+          label={tr("Loading conversations", "बातचीत लोड हो रही है")}
+        />
       ) : error ? (
         <p role="alert">{error.message}</p>
       ) : !data?.length ? (

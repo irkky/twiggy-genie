@@ -4,7 +4,7 @@ import type { Message } from "@/shared/types/message";
 export type UI = {
   page: string;
   sheet: string;
-  notice: string;
+  notice: string | { error: string };
   recent: string[];
   places: string[];
   selected?: Food;
@@ -35,7 +35,7 @@ export const go = (page: string) => {
   window.scrollTo(0, 0);
 };
 export const fail = (e: unknown) =>
-  set({ notice: e instanceof Error ? e.message : String(e) });
+  set({ notice: { error: e instanceof Error ? e.message : String(e) } });
 export const fresh = () => {
   set((s) => ({
     thread: undefined,

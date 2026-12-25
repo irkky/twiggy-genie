@@ -15,7 +15,13 @@ import { UserCircle } from "@phosphor-icons/react/dist/csr/UserCircle";
 import { Bag } from "@phosphor-icons/react/dist/csr/Bag";
 import { SlidersHorizontal } from "@phosphor-icons/react/dist/csr/SlidersHorizontal";
 import { Leaf } from "@phosphor-icons/react/dist/csr/Leaf";
-import { X } from "@phosphor-icons/react/dist/csr/X";
+import { CloudSlash } from "@phosphor-icons/react/dist/csr/CloudSlash";
+import {
+  EmptyState,
+  Placeholder,
+  Notice,
+} from "@/frontend/components/ui/Feedback";
+import "@/frontend/styles/polish.css";
 import { Code } from "@phosphor-icons/react/dist/csr/Code";
 import type { Food, Restaurant } from "@/shared/types/food";
 import type { Cart } from "@/shared/types/cart";
@@ -115,8 +121,6 @@ export function Home() {
     useVoiceSettings.setState({
       hi: localStorage.getItem("twig-lang") === "hi-IN",
     });
-    document.documentElement.dataset.theme =
-      localStorage.getItem("twig-theme") || "light";
     if (!ready) return;
     const qs = new URLSearchParams(location.search);
     const sync = () => {
@@ -151,37 +155,32 @@ export function Home() {
         .catch(fail);
     return () => window.removeEventListener("hashchange", sync);
   }, [ready]);
-  useEffect(() => {
-    if (notice) {
-      const t = setTimeout(() => set({ notice: "" }), 4500);
-      return () => clearTimeout(t);
-    }
-  }, [notice]);
   const who: User = user.data || { name: "Guest", profile: start };
   const profile = who.profile;
   const error = user.error || catalog.error || basket.error || orders.error;
   const menu = catalog.data?.dishes || [];
-  const wide = <Basket cart={cart} menu={menu} />;
-  const count = cart?.items.reduce((n, d) => n + d.quantity, 0) ?? 0;
-  const alert = notice && (
-    <button
-      className="notice"
-      role="status"
-      onClick={() => set({ notice: "" })}
-    >
-      {notice}
-      <X />
-    </button>
+  const wide = basket.isPending ? (
+    <Placeholder label="Loading cart" />
+  ) : basket.error ? null : (
+    <Basket cart={cart} menu={menu} />
   );
+  const count = cart?.items.reduce((n, d) => n + d.quantity, 0) ?? 0;
+  const alert = notice && <Notice notice={notice} />;
   return (
     <SavedContext.Provider value={who.saved}>
+      <button
+        className="skipMain"
+        onClick={() => document.querySelector("main")?.focus()}
+      >
+        Skip to main content
+      </button>
       <header className="top">
         <div className="wrap topInner">
           <button className="logo" onClick={() => go("Genie")}>
             <Mark />
             Twiggy<span>Genie</span>
           </button>
-          <nav>
+          <nav aria-label="Main">
             {Object.entries(nav).map(([name, Icon]) => (
               <button
                 key={name}
@@ -240,13 +239,24 @@ export function Home() {
         </div>
       </header>
       <div className="wrap columns">
-        <main>
+        <main tabIndex={-1}>
           {error ? (
-            <div className="stack">
-              <h2>Couldn’t load your table.</h2>
-              <p>{error.message}</p>
-              <Button onClick={() => location.reload()}>Retry</Button>
-            </div>
+            <EmptyState
+              icon={<CloudSlash weight="duotone" />}
+              title="Couldn’t load your table."
+              action={
+                <Button
+                  onClick={() => {
+                    for (const query of [user, catalog, basket, orders])
+                      if (query.isError) void query.refetch();
+                  }}
+                >
+                  Retry
+                </Button>
+              }
+            >
+              <span role="alert">{error.message}</span>
+            </EmptyState>
           ) : page === "Genie" ? (
             <Chat
               key={chatSession}
@@ -271,15 +281,23 @@ export function Home() {
               <h1>
                 Your orders<span>.</span>
               </h1>
-              {list.length ? (
+              {orders.isPending ? (
+                <Placeholder label="Loading orders" />
+              ) : list.length ? (
                 list.map((o) => <OrderCard key={o.order_id} o={o} />)
               ) : (
-                <>
-                  <p>
-                    No orders yet. Your simulated deliveries will appear here.
-                  </p>
-                  <Button onClick={() => go("Explore")}>Explore dishes</Button>
-                </>
+                <EmptyState
+                  icon={<Receipt weight="duotone" />}
+                  title="No orders yet"
+                  action={
+                    <Button onClick={() => go("Explore")}>
+                      Browse the menu
+                    </Button>
+                  }
+                >
+                  After checkout, track your simulated delivery here and reorder
+                  your favourites.
+                </EmptyState>
               )}
             </section>
           )}

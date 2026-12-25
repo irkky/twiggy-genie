@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { UsersThree } from "@phosphor-icons/react/dist/csr/UsersThree";
+import { Placeholder } from "@/frontend/components/ui/Feedback";
 import { Copy } from "@phosphor-icons/react/dist/csr/Copy";
 import type { Cart } from "@/shared/types/cart";
 import { api } from "@/frontend/services/api-client";
@@ -16,7 +18,12 @@ type GroupData = {
 };
 export function Group({ cart }: { cart?: Cart }) {
   const qc = useQueryClient();
-  const { data: g } = useQuery({
+  const {
+    data: g,
+    isPending,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["groups"],
     queryFn: () => api<GroupData | null>("groups"),
     refetchInterval: 5000,
@@ -24,7 +31,10 @@ export function Group({ cart }: { cart?: Cart }) {
   const [code, C] = useState(
     new URLSearchParams(location.search).get("join") || "",
   );
+  const [busy, setBusy] = useState(false);
   async function change(action: string) {
+    if (busy) return;
+    setBusy(true);
     try {
       await api("groups" + action, {});
       await qc.invalidateQueries();
@@ -32,6 +42,8 @@ export function Group({ cart }: { cart?: Cart }) {
       history.replaceState(null, "", "/");
     } catch (e) {
       fail(e);
+    } finally {
+      setBusy(false);
     }
   }
   const url = location.origin + "/?join=" + g?.code;
@@ -44,7 +56,14 @@ export function Group({ cart }: { cart?: Cart }) {
         One restaurant, one delivery. Everyone adds their own dishes. Only the
         host can check out.
       </p>
-      {g ? (
+      {isPending ? (
+        <Placeholder label="Loading group" />
+      ) : error ? (
+        <div className="stack">
+          <p role="alert">{error.message}</p>
+          <Button onClick={() => void refetch()}>Retry</Button>
+        </div>
+      ) : g ? (
         <>
           {g.host && (
             <>
@@ -84,7 +103,7 @@ export function Group({ cart }: { cart?: Cart }) {
             </div>
           ))}
           {g.host && (
-            <Button onClick={() => change("/lock")}>
+            <Button disabled={busy} onClick={() => change("/lock")}>
               {g.locked ? "Unlock group" : "Lock group for checkout"}
             </Button>
           )}
@@ -93,6 +112,7 @@ export function Group({ cart }: { cart?: Cart }) {
           </Button>
           <Button
             variant="ghost"
+            disabled={busy}
             onClick={() => {
               if (confirm("Leave and remove group contributions?"))
                 change("/leave");
@@ -102,24 +122,36 @@ export function Group({ cart }: { cart?: Cart }) {
           </Button>
         </>
       ) : (
-        <>
-          <Button onClick={() => change("")}>Start a group with my cart</Button>
-          <label>
-            Joining friends?
-            <input
-              value={code}
-              onChange={(e) => C(e.target.value.split("join=").pop() || "")}
-              placeholder="Paste invite link or code"
-            />
-          </label>
-          <Button
-            variant="outline"
-            disabled={!code}
-            onClick={() => change("/" + encodeURIComponent(code) + "/join")}
-          >
-            Join group
-          </Button>
-        </>
+        <div className="groupOptions">
+          <div className="stack">
+            <UsersThree aria-hidden size={48} weight="duotone" />
+            <h2>Host a group</h2>
+            <p>
+              Share a private invite link. Friends can join for the next two
+              hours.
+            </p>
+            <Button disabled={busy} onClick={() => change("")}>
+              Start a group with my cart
+            </Button>
+          </div>
+          <div className="stack">
+            <label>
+              Joining friends?
+              <input
+                value={code}
+                onChange={(e) => C(e.target.value.split("join=").pop() || "")}
+                placeholder="Paste invite link or code"
+              />
+            </label>
+            <Button
+              variant="outline"
+              disabled={busy || !code.trim()}
+              onClick={() => change("/" + encodeURIComponent(code) + "/join")}
+            >
+              Join group
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );

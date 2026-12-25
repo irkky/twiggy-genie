@@ -779,7 +779,8 @@ details div {
   top: 0;
   height: 100dvh;
   width: min(460px, 100%);
-  padding: 28px;
+  --inset: 28px;
+  padding: 0 var(--inset) calc(var(--inset) + env(safe-area-inset-bottom));
   background: var(--milk);
   z-index: 10;
   overflow: auto;
@@ -789,7 +790,13 @@ details div {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 26px;
+  position: sticky;
+  top: 0;
+  padding: 16px 0;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--milk);
+  z-index: 3;
 }
 .sheet .basket .cartTitle {
   display: none;
@@ -799,21 +806,6 @@ details div {
     transform: translateX(30px);
     opacity: 0.3;
   }
-}
-.notice {
-  position: fixed;
-  z-index: 15;
-  bottom: 32px;
-  left: 50%;
-  transform: translateX(-50%);
-  border-radius: 9px;
-  padding: 13px 18px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 15px;
-  max-width: 90vw;
-  box-shadow: 0 3px 12px #0002;
 }
 pre,
 code {
@@ -992,10 +984,6 @@ input[type="checkbox"] {
   .thread > div:last-child {
     scroll-margin-bottom: 230px;
   }
-  .notice {
-    bottom: 90px;
-    width: max-content;
-  }
   .hero {
     margin: 32px 0 22px;
   }
@@ -1143,7 +1131,7 @@ input[type="checkbox"] {
     font-size: 12px;
   }
   .sheet {
-    padding: 22px;
+    --inset: 22px;
   }
   .sheet .photo {
     aspect-ratio: 1.65;
@@ -1204,7 +1192,7 @@ input[type="checkbox"] {
     font-size: 13px;
   }
   .sheet {
-    padding: 16px;
+    --inset: 16px;
   }
   .btn {
     padding: 9px;

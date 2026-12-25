@@ -1,7 +1,7 @@
 "use client";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "@phosphor-icons/react/dist/csr/X";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 export function Sheet({
   title,
   close,
@@ -12,8 +12,8 @@ export function Sheet({
   children: React.ReactNode;
 }) {
   const prev = useRef<Element | null>(null);
-  useEffect(() => {
-    prev.current = document.activeElement;
+  useLayoutEffect(() => {
+    prev.current ??= document.activeElement;
   }, []);
   return (
     <Dialog.Root
@@ -30,7 +30,11 @@ export function Sheet({
           aria-describedby={undefined}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            (prev.current as HTMLElement)?.focus();
+            if (
+              !document.querySelector(".sheet") &&
+              prev.current instanceof HTMLElement
+            )
+              prev.current.focus({ preventScroll: true });
           }}
         >
           <header>

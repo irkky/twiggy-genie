@@ -7,6 +7,8 @@ import type { Cart } from "@/shared/types/cart";
 import { Button } from "@/frontend/components/ui/Button";
 import { Categories, Recent } from "./Discovery";
 import { SaveButton } from "../authentication/SaveButton";
+import { EmptyState } from "@/frontend/components/ui/Feedback";
+import { show } from "@/frontend/store/ui-store";
 import { Grid, Skeletons } from "./Food";
 export function Explore({
   dishes,
@@ -37,6 +39,10 @@ export function Explore({
   );
   const [panel, P] = useState(false),
     [n, N] = useState(12);
+  function reset() {
+    F(defaults);
+    N(12);
+  }
   const change = (key: string, v: string | boolean) => {
     F({
       ...f,
@@ -162,14 +168,8 @@ export function Explore({
             ? "Finding dishes…"
             : result.length + " dishes matching your profile"}
         </p>
-        {active && (
-          <button
-            className="link"
-            onClick={() => {
-              F(defaults);
-              N(12);
-            }}
-          >
+        {active && result.length > 0 && (
+          <button className="link" onClick={reset}>
             Reset filters
           </button>
         )}
@@ -179,7 +179,23 @@ export function Explore({
       ) : result.length ? (
         <Grid foods={result.slice(0, n)} cart={cart} />
       ) : (
-        <p>Try another dish or change your filters.</p>
+        <EmptyState
+          icon={<MagnifyingGlass weight="duotone" />}
+          title="No dishes found"
+          action={
+            active ? (
+              <Button onClick={reset}>Reset filters</Button>
+            ) : (
+              <Button onClick={() => show("Food preferences")}>
+                Review preferences
+              </Button>
+            )
+          }
+        >
+          {active
+            ? "Try another dish or change your filters."
+            : "No open kitchens match your food preferences right now."}
+        </EmptyState>
       )}
       {n < result.length && (
         <Button variant="outline" onClick={() => N(n + 12)}>

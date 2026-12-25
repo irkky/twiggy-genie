@@ -1,0 +1,349 @@
+/* Shared navigation, interaction and feedback */
+:root {
+  --lift: 0 8px 24px rgb(9 33 21 / 0.1);
+  --edge: color-mix(in srgb, var(--ink) 16%, transparent);
+  --soft: color-mix(in srgb, var(--paper) 55%, var(--milk));
+}
+[data-theme="dark"] {
+  --lift: 0 10px 26px rgb(0 0 0 / 0.24);
+}
+::selection {
+  background: var(--ink);
+  color: var(--milk);
+}
+.skipMain {
+  position: fixed;
+  left: 12px;
+  top: 12px;
+  transform: translateY(-150%);
+  z-index: 8;
+  padding: 12px 18px;
+  background: var(--ink);
+  color: var(--milk);
+  border-radius: 10px;
+}
+.skipMain:focus {
+  transform: none;
+}
+main:focus {
+  outline: none;
+}
+.top {
+  background: var(--soft);
+  border-color: var(--edge);
+}
+nav button.active {
+  color: var(--link);
+}
+nav button.active:after {
+  border-radius: 3px 3px 0 0;
+  background: var(--pop);
+}
+.topRight .themeToggle {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+}
+.topRight button {
+  flex-shrink: 0;
+}
+.themeToggle:hover {
+  border-color: var(--ink);
+}
+.topRight .avatar:hover {
+  background: var(--link);
+  color: var(--paper);
+}
+.topRight .location {
+  min-height: 40px;
+}
+.overlay {
+  backdrop-filter: blur(3px);
+}
+.sheet {
+  overscroll-behavior: contain;
+  scroll-padding-block: 88px 24px;
+  box-shadow: -12px 0 42px #0002;
+}
+.sheet > header .icon {
+  background: var(--paper);
+  flex-shrink: 0;
+}
+.sheet > header .icon:hover {
+  background: var(--ink);
+  color: var(--milk);
+}
+.sheet :is(input, select, textarea):focus-visible,
+.search:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.btn:not(:disabled),
+.add,
+.prompts button,
+.choiceChips button,
+.homeShortcuts button,
+.recentFood button {
+  transition:
+    transform 0.16s,
+    box-shadow 0.16s,
+    background-color 0.16s,
+    border-color 0.16s,
+    color 0.16s;
+}
+.basket,
+.composer,
+.notice,
+.order,
+.btn,
+.add,
+.price,
+.quantity {
+  font-variant-numeric: tabular-nums;
+}
+.basket {
+  box-shadow: 0 5px 22px #00000008;
+}
+.prompts button,
+.add,
+.homeShortcuts button,
+.recentFood button {
+  background: var(--soft);
+}
+.prompts button,
+.homeShortcuts button,
+.recentFood button {
+  border-color: var(--edge);
+}
+.gridFood .add:enabled:hover {
+  background: var(--ink);
+  color: var(--milk);
+}
+.gridFood .askGenie {
+  min-height: 34px;
+  margin-top: 6px;
+}
+.homeRow {
+  border-top: 1px solid var(--edge);
+  padding-top: 26px;
+}
+.gridFood .dish {
+  border-radius: 12px;
+}
+.gridFood .photo {
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.gridFood .dishBadge {
+  font-weight: 700;
+}
+.gridFood .cardHeart {
+  transition:
+    color 0.18s,
+    transform 0.18s;
+}
+.notice {
+  position: fixed;
+  z-index: 15;
+  inset: 96px 18px auto auto;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: max-content;
+  max-width: min(410px, calc(100vw - 36px));
+  border-radius: 14px;
+  padding: 8px 8px 8px 16px;
+  box-shadow: var(--lift);
+  font-size: 15px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.notice .icon {
+  flex: none;
+  color: inherit;
+}
+.notice .icon:hover {
+  background: #8883;
+}
+.notice[data-error="true"] {
+  background: var(--link);
+  color: var(--paper);
+}
+.sheet .notice {
+  position: sticky;
+  inset: auto 0 12px;
+  margin: 16px auto 0;
+  max-width: 100%;
+}
+.emptyState,
+.placeholderLines,
+.groupOptions > .stack {
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  border-radius: 18px;
+  padding: clamp(20px, 3vw, 36px);
+  overflow-wrap: anywhere;
+}
+.emptyState {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 12px;
+  padding-block: clamp(32px, 6vw, 72px);
+}
+.emptyState p,
+.groupOptions p {
+  max-width: 38ch;
+  color: var(--tone);
+}
+.emptyState .btn {
+  margin-top: 10px;
+}
+.stateIcon {
+  display: grid;
+  place-items: center;
+  width: 82px;
+  height: 82px;
+  font-size: 46px;
+  position: relative;
+  border-radius: 50%;
+  background: var(--milk);
+  margin-bottom: 8px;
+}
+.stateIcon:before,
+.stateIcon:after {
+  content: "✦";
+  font-size: 26px;
+  position: absolute;
+  top: -9px;
+  right: 0;
+  color: var(--pop);
+}
+.stateIcon:after {
+  top: auto;
+  bottom: 3px;
+  right: 95%;
+  font-size: 17px;
+}
+.groupOptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  gap: 18px;
+}
+.groupOptions .stack {
+  justify-content: center;
+  gap: 14px;
+}
+.groupOptions label {
+  font-size: 20px;
+  font-weight: 750;
+}
+.groupOptions svg {
+  color: var(--link);
+}
+.placeholderLines {
+  display: grid;
+  gap: 16px;
+}
+.placeholderLines i {
+  background: var(--milk);
+  height: 16px;
+  border-radius: 6px;
+}
+.placeholderLines i:first-of-type {
+  width: 52%;
+  height: 26px;
+}
+.placeholderLines i:last-of-type {
+  width: 75%;
+}
+@media (hover: hover) {
+  :is(
+      .btn,
+      .add,
+      .prompts button,
+      .homeShortcuts button,
+      .recentFood button
+    ):enabled:hover:not(:active) {
+    transform: translateY(-2px);
+    box-shadow: var(--lift);
+  }
+  .gridFood .cardHeart:hover {
+    transform: scale(1.08);
+  }
+}
+@media (max-width: 790px) {
+  nav {
+    box-shadow: 0 -6px 24px #00000009;
+  }
+  nav button.active:after {
+    border-radius: 0 0 3px 3px;
+  }
+  nav button.active {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--pop) 9%, transparent),
+      transparent
+    );
+  }
+  .notice {
+    inset: calc(80px + env(safe-area-inset-top)) 12px auto 12px;
+    margin: auto;
+    max-width: calc(100vw - 24px);
+  }
+  .topRight .themeToggle {
+    height: 32px;
+    width: 32px;
+  }
+  .gridFood .add,
+  .quantity button {
+    min-height: 36px;
+  }
+  .homeRow {
+    padding-top: 20px;
+    margin-top: 24px;
+  }
+  html {
+    scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  html:has(.cartDock) {
+    scroll-padding-bottom: calc(136px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  main > section,
+  main > .stack,
+  main > .chat,
+  .emptyState,
+  .overlay {
+    animation: surfaceIn 0.2s ease-out;
+  }
+  .notice {
+    animation: noticeIn 0.22s ease-out;
+  }
+  .placeholderLines i {
+    animation: foodPulse 1s ease infinite alternate;
+  }
+  .saveHeart[aria-pressed="true"] svg,
+  .themeToggle svg,
+  nav button.active svg {
+    animation: buttonPop 0.24s ease-out;
+  }
+}
+@keyframes buttonPop {
+  from {
+    transform: scale(0.8);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+}
+@keyframes surfaceIn {
+  from {
+    opacity: 0.35;
+  }
+}
+@keyframes noticeIn {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}

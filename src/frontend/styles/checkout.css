@@ -112,9 +112,6 @@
   body:has(.cartDock) .conversation .composer {
     bottom: calc(var(--dock-edge) + 58px);
   }
-  body:has(.cartDock) .notice {
-    bottom: calc(var(--dock-edge) + 62px);
-  }
 }
 @media (max-width: 790px) {
   body:has(.cartDock) {
