@@ -109,39 +109,7 @@ export async function editCart({
   }
   if (!action.swap) {
     const count = action.count(d.quantity);
-    if (count == null || count > 99)
-      return say("How many of " + d.name + " would you like, from 1 to 99?", {
-        phase: "clarify",
-      });
-    if (count <= 0)
-      return say(
-        "That would leave no servings. Say “remove it” to take it out of your cart.",
-        { phase: "clarify" },
-      );
-    if (!fits(d, s, p))
-      return say(
-        "That dish no longer matches your preferences. What would you like instead?",
-        { phase: "clarify" },
-      );
-    const total = c.total + (count - d.quantity) * d.price;
-    if (s.cap != null && total > s.cap)
-      return say(
-        count +
-          " × " +
-          d.name +
-          " would bring your total to ₹" +
-          total +
-          " and exceed your ₹" +
-          s.cap +
-          " limit. Your cart is unchanged.",
-      );
-    if (count === d.quantity) return preview(undefined, c);
-    const { cart: updated } = await m.call("update_cart_item", {
-      dish_id: d.id,
-      quantity: count,
-    });
-    s.ref = d.id;
-    return preview(undefined, updated);
+    return setQuantity({ p, s, m, c, say, preview }, d, count);
   }
   const milder = /less spicy|milder/.test(request);
   const target = action.target?.trim().replace(/[.!?]+$/, "");
@@ -167,4 +135,55 @@ export async function editCart({
       query: target?.match(names)?.[1] ?? target,
     },
   };
+}
+
+// Resolved and legacy edits share ownership, preference and budget checks.
+export async function setQuantity(
+  {
+    p,
+    s,
+    m,
+    c,
+    say,
+    preview,
+  }: Pick<EditContext, "p" | "s" | "m" | "c" | "say" | "preview">,
+  d: Cart["items"][number],
+  count: number | undefined,
+) {
+  if (!d.mine)
+    return say("Only your own items can be changed.", { phase: "blocked" });
+  if (count == null || count > 99)
+    return say("How many of " + d.name + " would you like, from 1 to 99?", {
+      phase: "clarify",
+    });
+  if (count <= 0)
+    return say(
+      "That would leave no servings. Say “remove it” to take it out of your cart.",
+      { phase: "clarify" },
+    );
+  if (!fits(d, s, p))
+    return say(
+      "That dish no longer matches your preferences. What would you like instead?",
+      { phase: "clarify" },
+    );
+  const total = c.total + (count - d.quantity) * d.price;
+  if (s.cap != null && total > s.cap)
+    return say(
+      count +
+        " × " +
+        d.name +
+        " would bring your total to ₹" +
+        total +
+        " and exceed your ₹" +
+        s.cap +
+        " limit. Your cart is unchanged.",
+    );
+  s.qty = count;
+  if (count === d.quantity) return preview(undefined, c);
+  const { cart: updated } = await m.call("update_cart_item", {
+    dish_id: d.id,
+    quantity: count,
+  });
+  s.ref = d.id;
+  return preview(undefined, updated);
 }

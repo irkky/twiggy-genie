@@ -8,6 +8,8 @@ export const proposal = z.strictObject({
     "recommend",
     "compare",
     "details",
+    "ingredients",
+    "receipt",
     "cart",
     "history",
     "track",
@@ -38,6 +40,11 @@ export const proposal = z.strictObject({
   quantity: z.number().int().min(1).max(99).optional(),
   constraints: z.array(z.string().max(60)).max(8).optional(),
   correction: z.boolean().optional(),
+  relation: z.enum(["continue", "switch", "resume", "interrupt"]).optional(),
+  reference: z.enum(["selection", "cart", "order", "list"]).optional(),
+  followUp: z
+    .enum(["review", "track", "compare", "details", "receipt"])
+    .optional(),
   comparison: intent.shape.comparison,
   craving: intent.shape.craving,
   language: z.enum(["en", "hinglish", "hi"]),

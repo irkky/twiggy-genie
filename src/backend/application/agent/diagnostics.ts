@@ -26,6 +26,7 @@ type StageRecord = {
 export type Routing = "hybrid" | "llm_first" | "local";
 export type Diagnostics = {
   routing: Routing;
+  timing?: { retrievalMs: number; executionMs: number };
   interpret: StageRecord;
   reply: StageRecord;
 };

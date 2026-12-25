@@ -25,7 +25,7 @@ export function conversationTopic(text: string, hint?: Proposal) {
   )
     return "about";
   if (
-    /\b(?:frustrat\w*|rubbish|useless|dumb|not listening|pagal|smajh nahi|samajh nahi|didn't add\w*|not added)\b|पागल|नहीं समझ|नहीं हुआ है/i.test(
+    /\b(?:frustrat\w*|rubbish|useless|dumb\w*|not placing|not listening|pagal|smajh nahi|samajh nahi|didn't add\w*|not added)\b|पागल|नहीं समझ|नहीं हुआ है/i.test(
       text,
     )
   )
@@ -37,7 +37,7 @@ export function conversationTopic(text: string, hint?: Proposal) {
   )
     return "farewell";
   if (
-    /^(?:how (?:are you|is it going)|how's it going|kaise ho|कैसे हो)[?!. ।]*$/i.test(
+    /^(?:how (?:are you|is it going)|how's it going|(?:aap )?kaise (?:ho|hai|hain)|(?:आप )?कैसे (?:हो|हैं))[?!. ।]*$/i.test(
       text,
     )
   )
@@ -226,7 +226,10 @@ export function renderReply(
   lang: Language,
   slots: Record<string, string> = {},
 ) {
-  const text = value.trim().normalize("NFC");
+  const text = value
+    .trim()
+    .normalize("NFC")
+    .replace(/\{facts\}[.।]$/, "{facts}");
   const keys = Object.keys(slots);
   const markers = Array.from(text.matchAll(/\{(\w+)\}/g), (m) => m[1]);
   if (!text || text.length > 280 || keys.join(",") !== markers.join(","))

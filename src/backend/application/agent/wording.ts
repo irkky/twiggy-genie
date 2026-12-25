@@ -15,6 +15,21 @@ export function replyLanguage(text: string, selected?: "en" | "hi"): Language {
       ? "hinglish"
       : "en";
 }
+export function messageLanguage(
+  text: string,
+  selected?: "hi" | "en",
+): Language {
+  if (/[\u0900-\u097f]/.test(text)) return "hi";
+  if (
+    /\b(?:aap|kaise|hai|isme|kisse|banta|banti|rakhna|swad|swaad|karo|karna|mera|mere|wale|chahiye|dhundho|khaane|krdo|daal|dijiye|ko|kya|tikha|aur|haan|ji|dikhao|bhai|mujhe|chuno|rha|wala|ek|do plate|ka|ke|ki|mein)\b/i.test(
+      text,
+    )
+  )
+    return "hinglish";
+  return /[a-z]/i.test(text)
+    ? replyLanguage(text)
+    : replyLanguage(text, selected);
+}
 export type WritingBrief = {
   language: Language;
   preference?: Craving;

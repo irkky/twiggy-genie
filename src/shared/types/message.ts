@@ -13,5 +13,6 @@ export type Message = {
   order?: Order;
   mode?: string;
   weather?: boolean;
+  guideSources?: { name: string; url: string }[];
   phase?: string;
 };

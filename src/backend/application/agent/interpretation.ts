@@ -1,6 +1,9 @@
+import { foodQuestion } from "./food-question";
+import type { Operation } from "./operation";
+import { approval } from "../nlu/checkout";
 import { parseTurn, affirm, injection } from "../nlu/parse";
 import { names } from "../nlu/actions";
-import { selection } from "../nlu/selection";
+import { selection, orderEvidence } from "../nlu/selection";
 import { ordinal } from "../nlu/dialogue";
 import { personalRequest } from "../nlu/personal";
 import { conversationTopic, localize, social } from "./conversational-replies";
@@ -10,25 +13,10 @@ import type { Cart } from "../../../shared/types/cart";
 import type { Proposal } from "../nlu/proposal";
 import type { Food } from "../../../shared/types/food";
 
-// An ordinal alone can complete an explicit add only when the immediately
-// preceding lookup asked the user to choose among its own fresh listings.
-export function choosingForAdd(s: State) {
-  const t = s.tracking;
-  return !!(
-    t &&
-    t.status === "clarifying" &&
-    t.progress === "skipped" &&
-    t.intents.length === 1 &&
-    t.intents[0] === "add" &&
-    s.display?.revision === t.revision &&
-    s.display.until > Date.now() &&
-    !s.alternativeFor &&
-    t.outcomes.some((e) => e.tool === "search_restaurants" && e.status === "ok")
-  );
-}
 export function control(text: string) {
   const t = text.trim().toLowerCase();
   return (
+    !!approval(t) ||
     injection.test(t) ||
     /^(?:चेकआउट|चेक आउट|ऑर्डर की पुष्टि|ऑर्डर कन्फर्म|मेरा कार्ट दिखाओ|कार्ट दिखाओ|ऑर्डर (?:करो|कर दो)|(?:मेरा )?ऑर्डर (?:रद्द|कैंसिल) (?:करो|कर दो))[।.! ]*$/.test(
       t,
@@ -42,11 +30,15 @@ export function control(text: string) {
 
 type Route = {
   query?: string;
+  operation?: Operation;
+  awaitListing?: boolean;
+  freshCategory?: boolean;
+
   readOnly?: boolean;
   qty?: number;
-  reviewExisting?: boolean;
   reply?: string;
   foods?: Food[];
+  guideSources?: { name: string; url: string }[];
   topic?: string;
   conflict?: boolean;
 };
@@ -62,6 +54,59 @@ export function decide(
 ): Route {
   const tr = localize(lang);
   const topic = conversationTopic(text, hint);
+  const normal = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.,!।]+$/, "")
+    .replace(/\s+/g, " ");
+  const reordering =
+    /^(?:(?:can|could|would|will) you )?(?:please )?(?:reorder|repeat (?:my |the |that |this |last |previous )*(?:order|meal)|order again|dobara order|phir se order|दोबारा ऑर्डर)(?: (?:my|the|this|that|last|previous|same|order|it|one|again|please|kar|do|karo|करो|कर|दो))*[?]?$/u.test(
+      normal,
+    );
+  if (reordering && !state.pending) {
+    if (
+      hint &&
+      (hint.ambiguous || hint.intent !== "action" || hint.action !== "reorder")
+    )
+      return { reply: social("help", lang, state), conflict: true };
+    return {
+      operation: {
+        kind: "reorder",
+        id: /last|previous/.test(normal) ? undefined : state.orderRef?.id,
+      },
+    };
+  }
+  if (
+    /\b(?:receipt|invoice|download (?:my |the )?bill|raseed)\b|रसीद/.test(
+      normal,
+    ) ||
+    hint?.intent === "receipt"
+  )
+    return {
+      operation: { kind: "receipt", id: state.orderRef?.id },
+      readOnly: true,
+    };
+  if (
+    /^(?:please )?(?:review|preview|check out|checkout|place|order|confirm)(?: (?:my|this|that|the|current|cart|items|order|it|now|please|for me))*$/.test(
+      normal,
+    ) &&
+    cart.items.length &&
+    !state.options?.length &&
+    !/^(?:order|confirm)$/.test(normal)
+  )
+    return { operation: { kind: "review" } };
+  if (
+    /\b(?:order|place)\b.*\b(?:in (?:my|the) cart|cart right now)\b/.test(
+      normal,
+    ) &&
+    !/[?]|\b(?:if|never|not|don't|unless)\b/.test(normal)
+  )
+    return { operation: { kind: "review" } };
+
+  const guide =
+    topic !== "health" &&
+    foodQuestion(text, state, lang, hint?.intent === "ingredients");
+  if (guide) return guide;
   if (topic) return { topic, reply: social(topic, lang, state) };
   const raw = text
     .trim()
@@ -87,13 +132,47 @@ export function decide(
     "Kitni plates chahiye?",
   );
   const current = state.options ?? [];
+  const restaurant = normal
+    .replace(/^(?:choose |pick |from |select |the one from )/, "")
+    .replace(/ please$/, "");
+  const byName = current.filter(
+    (d) => d.restaurant.toLowerCase() === restaurant,
+  );
+  const namedChoice =
+    state.choiceTask && byName.length === 1 ? byName[0] : undefined;
   const pick =
     state.display &&
     state.display.until > Date.now() &&
     !state.edit &&
     !state.swap
-      ? selection(raw, current, state.focus)
+      ? namedChoice
+        ? {
+            dish: namedChoice,
+            pointed: true,
+            explicit: false,
+            edit: false,
+            index: current.indexOf(namedChoice),
+            qty: undefined,
+            problem: undefined,
+          }
+        : selection(raw, current, state.focus)
       : undefined;
+  if (
+    state.choiceTask &&
+    state.choiceTask.cartVersion === cart.version &&
+    state.display &&
+    state.choiceTask.until > Date.now() &&
+    parsed.entities.dish &&
+    t === parsed.entities.dish &&
+    current.every((d) => d.name.toLowerCase().includes(t))
+  ) {
+    return {
+      reply: ask,
+      foods: current,
+      qty: state.choiceTask.quantity,
+      awaitListing: true,
+    };
+  }
   const ambiguity = tr(
     "I’m not sure which change you want. Please tell me the dish and quantity.",
     "कौन सा बदलाव करना है? डिश और मात्रा बताइए।",
@@ -110,19 +189,22 @@ export function decide(
       raw,
     )
   )
-    return { query: "show my last order", readOnly: true };
+    return { operation: { kind: "history" }, readOnly: true };
   if (
     /^(?:when|how long|how soon|what time)\b.*\b(?:reach|arriv\w*|deliver\w*|my order|eta)\b/i.test(
       raw,
     )
   )
-    return { query: "track my order", readOnly: true };
+    return {
+      operation: { kind: "track", id: state.orderRef?.id },
+      readOnly: true,
+    };
   const imperative =
     /\b(?:add|order|buy|put|place|remove|edit|cancel|delete|empty|clear|change|swap|switch|replace|make|set|repeat|reorder|get me|hata|kar do|karo|rakhna)\b|ऑर्डर|ओर्डर|ओडर|ओरर|आडर|डाल|कर दो|हटा|जोड़ो|जोड़ दीजिए|बदलो/i.test(
       raw,
     );
   if (hint?.intent === "cart" && hint.action === "none")
-    return { query: "show cart", readOnly: true };
+    return { operation: { kind: "cart" }, readOnly: true };
   if (imperative && /[-−–+]\s*\d|\d[.,/]\d/.test(raw)) return { reply: count };
   if (
     imperative &&
@@ -130,12 +212,38 @@ export function decide(
       raw,
     ) ||
       /^my order\b/i.test(raw)) &&
+    !pick &&
     !["track", "history", "capability", "details"].includes(parsed.primary)
   )
     return { reply: ambiguity };
   // Repeating an order request during review must not increment a line again.
   const mine = cart.items.filter((d) => d.mine);
   const item = mine.length === 1 ? mine[0] : undefined;
+  if (item && !current.length && !state.edit && !state.swap) {
+    const evidence = orderEvidence(raw);
+    if (
+      evidence &&
+      !evidence.problem &&
+      evidence.qty &&
+      evidence.index == null &&
+      !evidence.rank &&
+      (evidence.edit || (evidence.reference && state.ref === item.id)) &&
+      (!evidence.named || item.name.toLowerCase().includes(evidence.named)) &&
+      (evidence.reference || !!state.pending || !!evidence.named)
+    ) {
+      if (
+        hint &&
+        (hint.ambiguous ||
+          (hint.quantity != null && hint.quantity !== evidence.qty) ||
+          hint.intent !== "action" ||
+          !["add", "edit"].includes(hint.action))
+      )
+        return { reply: ambiguity, conflict: true };
+      return {
+        operation: { kind: "edit", id: item.id, quantity: evidence.qty },
+      };
+    }
+  }
   const retry = t
     .replace(/[.!]+$/, "")
     .replace(/^please /, "")
@@ -153,13 +261,42 @@ export function decide(
           (/^order \d+ (?:quantity|qty)$/.test(retry) &&
             Number(retry.split(" ")[1]) === item.quantity))))
   )
-    return { query: "checkout", reviewExisting: true };
+    return { operation: { kind: "review" } };
   if (pick) {
-    if (pick.problem)
+    if (pick.problem) {
+      const updating =
+        state.choiceTask &&
+        state.choiceTask.cartVersion === cart.version &&
+        pick.qty &&
+        "choices" in pick &&
+        pick.choices?.map((d) => d.id).join() === state.choiceTask.ids.join() &&
+        orderEvidence(raw)?.edit;
+      if (
+        updating &&
+        (!hint || hint.action === "edit" || hint.action === "add") &&
+        (!hint?.quantity || hint.quantity === pick.qty)
+      )
+        return {
+          reply: ask,
+          qty: pick.qty,
+          foods: current,
+          awaitListing: true,
+        };
       return pick.problem === "quantity"
         ? { reply: count }
-        : { reply: ask, qty: pick.qty, foods: pick.choices ?? current };
-    const qty = pick.qty ?? state.qty ?? 1;
+        : {
+            reply: ask,
+            qty: pick.qty,
+            foods: ("choices" in pick && pick.choices) || current,
+            awaitListing:
+              !!pick.explicit &&
+              (!!("choices" in pick && pick.choices) ||
+                (!!state.choiceTask &&
+                  state.choiceTask.cartVersion === cart.version)) &&
+              (!hint || hint.action === "add" || hint.action === "edit"),
+          };
+    }
+    const qty = pick.qty ?? state.choiceTask?.quantity ?? state.qty ?? 1;
     if (
       (hint?.action === "add" &&
         hint.target &&
@@ -168,14 +305,35 @@ export function decide(
           .toLowerCase()
           .includes(hint.target.toLowerCase().match(names)![0])) ||
       (hint?.position != null && hint.position !== pick.index + 1) ||
-      (hint?.quantity != null && hint.quantity !== qty)
+      // "the second one" identifies a listing. A model's default count of one
+      // cannot replace a previous explicit quantity when no new count was spoken.
+      (hint?.quantity != null &&
+        hint.quantity !== qty &&
+        !(
+          state.choiceTask &&
+          pick.qty == null &&
+          hint.quantity === 1 &&
+          pick.pointed
+        ))
     )
       return { reply: ambiguity, conflict: true };
+    const waiting = state.choiceTask;
     const completing =
-      choosingForAdd(state) &&
-      /^(?:the )?(?:first|second|third|1st|2nd|3rd)(?: one| wala| wali| option| dish)?[.! ]*$/.test(
-        t,
-      );
+      !pick.edit &&
+      !!waiting &&
+      waiting.until > Date.now() &&
+      waiting.cartVersion === cart.version &&
+      waiting.ids.includes(pick.dish.id) &&
+      (pick.pointed ||
+        /^(?:choose|select|pick|i choose|let's go with) /i.test(t));
+    if (waiting && waiting.cartVersion !== cart.version)
+      return {
+        reply: tr(
+          "Your cart changed. Please choose again.",
+          "कार्ट बदल गया है। फिर से चुनें।",
+          "Cart badal gaya. Phir se chuno.",
+        ),
+      };
     if (!pick.explicit && !completing) {
       const label =
         qty +
@@ -205,30 +363,7 @@ export function decide(
         !["add", "edit"].includes(hint.action))
     )
       return { reply: ambiguity, conflict: true };
-    if (pick.index >= 3) return { reply: ask };
-    return {
-      query: "order the " + ["first", "second", "third"][pick.index] + " one",
-      qty,
-    };
-  }
-  const edit =
-    /^(?:okay?[, ]+|ok[, ]+|actually[, ]+)?make (?:it|that) (\d+|one|two|three|four|five|six|seven|eight|nine|ten) and (?:order|checkout|place (?:the )?order)[.! ]*$/i.exec(
-      raw,
-    );
-  if (
-    edit &&
-    cart.items.filter((x) => x.mine).length === 1 &&
-    !current.length
-  ) {
-    if (
-      hint &&
-      (hint.ambiguous ||
-        hint.intent !== "action" ||
-        !["edit", "add"].includes(hint.action) ||
-        (hint.quantity != null && hint.quantity !== parsed.action.quantity))
-    )
-      return { reply: ambiguity, conflict: true };
-    return { query: "make it " + edit[1] };
+    return { operation: { kind: "add", id: pick.dish.id, quantity: qty }, qty };
   }
   if (
     /\b(?:to|too) (?:quantity|qty|portions?)\b/i.test(raw) &&
@@ -244,9 +379,16 @@ export function decide(
     !parsed.negated &&
     !/\d|₹|allerg|without|under|avoid|बिना/i.test(raw);
   const read = (query: string) => ({ query, readOnly: true });
-  if (hint?.intent === "track") return read("track my order");
+  if (
+    hint?.intent === "track" &&
+    !/\b(place|confirm|add|cancel|order it)\b/i.test(raw)
+  )
+    return {
+      operation: { kind: "track", id: state.orderRef?.id },
+      readOnly: true,
+    };
   if (hint?.intent === "history" && !personalRequest(raw))
-    return read("show my last order");
+    return { operation: { kind: "history" }, readOnly: true };
   if (
     unconstrained &&
     (hint?.intent === "weather" ||
@@ -263,7 +405,19 @@ export function decide(
     !parsed.limits.mild
   ) {
     if (hint?.intent === "compare" && hint.comparison && current.length)
-      return read(hint.comparison);
+      return [
+        "cheapest",
+        "fastest",
+        "highest rated",
+        "most expensive",
+        "mildest",
+        "spiciest",
+      ].includes(hint.comparison)
+        ? {
+            operation: { kind: "compare", comparison: hint.comparison },
+            readOnly: true,
+          }
+        : read(hint.comparison);
     if (
       hint?.intent === "details" &&
       hint.position &&
@@ -271,11 +425,10 @@ export function decide(
       hint.position <= 3 &&
       ordinal(t) == null
     )
-      return read(
-        "tell me about the " +
-          ["first", "second", "third"][hint.position - 1] +
-          " one",
-      );
+      return {
+        operation: { kind: "details", position: hint.position },
+        readOnly: true,
+      };
     if (
       hint?.intent === "recommend" &&
       !hint.craving &&
@@ -284,6 +437,29 @@ export function decide(
       parsed.primary === "unknown"
     )
       return read("suggest food");
+  }
+  // A misspelled directive can start a read-only lookup, never an add.
+  const request = orderEvidence(raw);
+  if (
+    !current.some(
+      (d) =>
+        parsed.entities.dish &&
+        d.name.toLowerCase().includes(parsed.entities.dish),
+    ) &&
+    parsed.entities.dish &&
+    ((request?.explicit && request.named) ||
+      /\b(?:oerder|ordr|oder|ordar)\b/i.test(raw)) &&
+    unconstrained &&
+    !parsed.restaurant &&
+    !parsed.limits.spicy &&
+    !parsed.limits.mild &&
+    /\b(?:ko|karo|krdo|oerder|ordr|oder|ordar)\b/i.test(raw)
+  ) {
+    return {
+      ...read("show " + parsed.entities.dish),
+      freshCategory: true,
+      awaitListing: !!request?.explicit && !parsed.fuzzy,
+    };
   }
   if (
     (hint?.ambiguous && hint.intent === "action") ||
@@ -304,7 +480,11 @@ export function decide(
     parsed.index !== hint.position - 1
   )
     return { reply: ask, conflict: true };
-  if (hint?.intent === "action" && parsed.primary === "unknown")
+  if (
+    hint?.intent === "action" &&
+    parsed.primary === "unknown" &&
+    !/कर दो/.test(raw)
+  )
     return { reply: current.length ? ask : ambiguity };
   if (
     /^(?:hi[, ]+)?i (?:would like|want) to order something (?:spicy|mild|light|sweet)[.!]*$/i.test(

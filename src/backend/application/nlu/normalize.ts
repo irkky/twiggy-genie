@@ -153,6 +153,7 @@ export function prepare(original: string) {
     )
     .replace(/^take (.+?) out of (?:my |the )?cart$/, "remove $1")
 
+    .replace(/\bsweets\b/g, "sweet")
     .replace(/\b(?:idlis|idly)\b/g, "idli")
     .replace(/\b(?:dosas|dosaa|dosaah)\b/g, "dosa")
     .replace(/\b(?:restuarant|restraunt)\b/g, "restaurant")

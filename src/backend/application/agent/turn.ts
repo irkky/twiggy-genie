@@ -1,3 +1,5 @@
+import { resolvedInput, type Operation } from "./operation";
+import type { Cart } from "../../../shared/types/cart";
 import { recall, remember } from "./adaptation";
 import type { MCP, State } from "./agent-types";
 import { isMemory, personalRequest } from "../nlu/personal";
@@ -38,6 +40,8 @@ export async function prepareTurn(
   send: Send,
   interpret?: Interpreter,
   now = Date.now(),
+  operation?: Operation,
+  cartSnapshot?: Cart,
 ) {
   const requestedOrder =
     /^track order #([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i
@@ -48,33 +52,48 @@ export async function prepareTurn(
     interpret = undefined;
   }
   const previous = expire(state, p.city, now);
-  const command = changeRequest(text, {
-    ...previous,
-    query: previous.filters?.query,
-    cart: previous.topic === "cart",
-  });
-  const answer = command ? undefined : slotReply(text, previous);
-  const request = command || answer ? undefined : personalRequest(text);
+  const command = operation
+    ? undefined
+    : changeRequest(text, {
+        ...previous,
+        query: previous.filters?.query,
+        cart: previous.topic === "cart",
+      });
+  const answer = operation || command ? undefined : slotReply(text, previous);
+  const request =
+    operation || command || answer ? undefined : personalRequest(text);
   const adapted =
-    command || answer || request ? undefined : recall(text, previous, now);
-  const input = await interpretMessage(
-    command?.query ??
-      answer?.query ??
-      request?.query ??
-      (adapted ? "show me " + adapted.dish : text),
-    p,
-    previous,
-    m,
-    send,
-    command || answer || request || adapted ? undefined : interpret,
-  );
-  const plan = planTurn(
-    previous,
-    input.turn,
-    now,
-    command?.kind,
-    command?.target,
-  );
+    operation || command || answer || request
+      ? undefined
+      : recall(text, previous, now);
+  const input = operation
+    ? resolvedInput(text, operation, previous, p.city, cartSnapshot)
+    : await interpretMessage(
+        command?.query ??
+          answer?.query ??
+          request?.query ??
+          (adapted ? "show me " + adapted.dish : text),
+        p,
+        previous,
+        m,
+        send,
+        command || answer || request || adapted ? undefined : interpret,
+      );
+  const plan: ReturnType<typeof planTurn> = operation
+    ? {
+        draft: structuredClone(previous),
+        goal:
+          operation.kind === "confirm" || operation.kind === "review"
+            ? "checkout"
+            : operation.kind === "track" ||
+                operation.kind === "history" ||
+                operation.kind === "receipt"
+              ? "track"
+              : operation.kind === "compare" || operation.kind === "details"
+                ? "compare"
+                : "cart",
+      }
+    : planTurn(previous, input.turn, now, command?.kind, command?.target);
   if (!plan.reply && input.turn.validation === "valid") {
     if (command?.omit) {
       const omitted = [...new Set([...(previous.omitted ?? []), command.omit])];
@@ -90,6 +109,7 @@ export async function prepareTurn(
     if (answer?.qty) plan.draft.qty = answer.qty;
   }
   if (
+    !operation &&
     input.turn.objectives.length === 1 &&
     input.turn.primary === "edit" &&
     previous.topic === "offers" &&
@@ -136,6 +156,7 @@ export async function prepareTurn(
   const { turn } = input;
   let personal: PersonalTurn | undefined;
   if (
+    !operation &&
     !plan.reply &&
     turn.validation === "valid" &&
     turn.objectives.length === 1
@@ -203,6 +224,9 @@ export async function prepareTurn(
       };
   }
   return {
+    language: undefined as
+      import("../nlu/proposal").Proposal["language"] | undefined,
+    operation,
     readOnly: false,
     localized: false,
     requestedOrder,

@@ -62,7 +62,9 @@ export function conversationTools(seed = false) {
   function place() {
     orders.unshift({
       summary: cart,
-      order_id: "11111111-1111-4111-8111-111111111111",
+      order_id:
+        "11111111-1111-4111-8111-" +
+        String(orders.length + 1).padStart(12, "0"),
       status: "DELIVERED",
       created: new Date(Date.now() - 240000).toISOString(),
     });
@@ -112,8 +114,11 @@ export function conversationTools(seed = false) {
           if (!confirmation || args.confirmation_id !== confirmation)
             throw Error("Invalid confirmation");
           return place();
-        case "track_order":
-          return { order: orders[0] };
+        case "track_order": {
+          const order = orders.find((o) => o.order_id === args.order_id);
+          if (!order) throw Error("Unknown order reference");
+          return { order };
+        }
         default:
           throw Error("Unexpected tool " + t);
       }
@@ -122,6 +127,7 @@ export function conversationTools(seed = false) {
   return {
     m,
     trace,
+    orders,
     get cart() {
       return cart;
     },

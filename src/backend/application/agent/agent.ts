@@ -1,3 +1,4 @@
+import { invalidate } from "./state";
 import { verified } from "./adaptation";
 import {
   eligibleForWording,
@@ -25,7 +26,13 @@ import {
 import { hindiReply } from "./hindi";
 import { recovery, distinct } from "./recovery";
 import { applyPreferences } from "./preferences";
-import { followUp, names, resolveEdit, editCart } from "./follow-ups";
+import {
+  followUp,
+  names,
+  resolveEdit,
+  editCart,
+  setQuantity,
+} from "./follow-ups";
 import type { Profile } from "../../../shared/types/profile";
 import type { Message } from "../../../shared/types/message";
 import type { Filters } from "../../../shared/types/food";
@@ -56,16 +63,50 @@ export async function executePrepared(
   language?: "en" | "hi",
   interpret = false,
 ) {
-  const lang = replyLanguage(text, language);
+  const lang = prepared.language ?? replyLanguage(text, language);
   const hindi = lang === "hi";
   const { turn } = prepared;
   let invitation = eligibleForWording(prepared)
     ? safeInvitation(turn.invitation, lang)
     : undefined;
   const msg = await runTurn(state, prepared, m, (s, tools) =>
-    dispatch(prepared, text, p, s, tools, hindi ? "hi" : language, invitation),
+    dispatch(
+      prepared,
+      text,
+      p,
+      s,
+      tools,
+      hindi ? "hi" : prepared.language ? "en" : language,
+      invitation,
+    ),
   );
   if (prepared.localized) return msg;
+  if (msg.phase === "cancellation" && hindi && msg.order) {
+    msg.text =
+      hindiReply(msg, state, text) +
+      " ऑर्डर की तैयारी शुरू होने से पहले ही उसे रद्द किया जा सकता है।";
+    return msg;
+  }
+  if (msg.phase === "receipt" && hindi) {
+    msg.text = "रसीद सेव करने के लिए इस ऑर्डर पर Download receipt चुनें।";
+    return msg;
+  }
+  if (lang === "hinglish" && msg.preview && msg.phase === "confirm") {
+    const c = msg.preview;
+    msg.text =
+      c.items.map((d) => d.quantity + " × " + d.name).join(", ") +
+      " · " +
+      c.items[0].restaurant +
+      ". Total ₹" +
+      c.total +
+      ", delivery kareeb " +
+      c.eta +
+      " min mein. " +
+      (c.total > c.budget
+        ? "Ye ₹" + c.budget + " ke budget se zyada hai. "
+        : "") +
+      "Order confirm karun?";
+  }
   if (hindi && !prepared.personal) msg.text = hindiReply(msg, state, text);
   if (
     msg.phase === "clarify" &&
@@ -136,6 +177,8 @@ export async function executePrepared(
 }
 async function dispatch(
   {
+    language: detected,
+    operation,
     readOnly,
     requestedOrder,
     turn,
@@ -169,7 +212,9 @@ async function dispatch(
   }
   const hi =
     language !== "hi" &&
-    (replyLanguage(text, language) === "hinglish" || hinglish.test(t));
+    (detected === "hinglish" ||
+      replyLanguage(text, language) === "hinglish" ||
+      hinglish.test(t));
   if (personal)
     return personalReply(
       personal,
@@ -177,11 +222,84 @@ async function dispatch(
       p,
       s,
       m,
-      replyLanguage(text, language),
+      detected ?? replyLanguage(text, language),
       snapshot,
       invitation,
       compose,
     );
+  if (operation && operation.kind !== "confirm") {
+    const { cart, select, preview, usual } = cartActions(
+      p,
+      s,
+      m,
+      hi,
+      say,
+      snapshot,
+    );
+    invalidate(s);
+    s.swap = undefined;
+    s.edit = undefined;
+    s.awaiting = undefined;
+    delete s.choiceTask;
+    const op = operation;
+    if (op.kind === "add") {
+      const picked = s.options?.find((d) => d.id === op.id);
+      if (!picked || !s.display || s.display.until <= Date.now())
+        return say("Please request fresh options before adding it.", {
+          phase: "clarify",
+        });
+      return select(picked, op.quantity);
+    }
+    if (op.kind === "edit") {
+      const c = await cart(),
+        line = c.items.find((d) => d.mine && d.id === op.id);
+      check(line, "The cart changed. Please review it again.");
+      return setQuantity({ p, s, m, c, say, preview }, line, op.quantity);
+    }
+    if (op.kind === "review") return preview(undefined, await cart());
+    if (op.kind === "cart") {
+      const c = await cart();
+      return say(cartSummary(c), c.items.length ? { preview: c } : {});
+    }
+    if (op.kind === "reorder")
+      return usual(await cart(), true, undefined, op.id);
+    if (op.kind === "track" || op.kind === "receipt" || op.kind === "history") {
+      const order = op.id
+        ? (await m.call("track_order", { order_id: op.id })).order
+        : (await m.call("get_order_history")).orders[0];
+      if (!order) return say("You have no orders to check yet.");
+      if (op.kind === "receipt")
+        return say(
+          hi
+            ? "Receipt ke liye Download receipt chuno."
+            : "Choose Download receipt on this order to save a copy.",
+          { order, phase: "receipt" },
+        );
+      const current =
+        op.kind === "track" && !op.id
+          ? (await m.call("track_order", { order_id: order.order_id })).order
+          : order;
+      return say(
+        "Order #" +
+          current.order_id.slice(0, 8) +
+          " is " +
+          current.status.toLowerCase().replaceAll("_", " ") +
+          ".",
+        { order: current },
+      );
+    }
+    if (op.kind === "details" || op.kind === "compare") {
+      if (op.kind === "details") s.focus = s.options?.[op.position - 1]?.id;
+      const response = answerQuestion(
+        op.kind === "details" ? "tell me about that" : op.comparison,
+        s,
+        await cart(),
+      );
+      return response
+        ? say(response)
+        : say("Which dishes should I compare?", { phase: "clarify" });
+    }
+  }
   const [first, second] = turn.objectives;
   if (
     turn.objectives.length === 2 &&
@@ -257,7 +375,8 @@ async function dispatch(
   // Only the unmodified message can authorize a pending order.
   const approved =
     !readOnly &&
-    (yes.test(text.trim().toLowerCase()) ||
+    (operation?.kind === "confirm" ||
+      yes.test(text.trim().toLowerCase()) ||
       /^(हाँ|हां|जी हाँ|जी हां|हाँ,? ऑर्डर कर दो|ऑर्डर पक्का करो)[।.! ]*$/.test(
         text.trim(),
       ));
@@ -272,6 +391,9 @@ async function dispatch(
         phase: "blocked",
       });
     }
+    const track =
+      s.trackAfterApproval ||
+      (operation?.kind === "confirm" && operation.track);
     const r = await m.call("place_order", {
       confirmation_id: s.pending,
       accept_budget: true,
@@ -279,6 +401,7 @@ async function dispatch(
     });
     if (r.requires_second_confirmation) {
       s.second = true;
+      s.trackAfterApproval = track;
       const c = await cart();
       return say(
         "This order is above ₹2,000. Please confirm again to spend ₹" +
@@ -289,6 +412,28 @@ async function dispatch(
     }
     Object.keys(s).forEach((k) => delete s[k as keyof State]);
     const placed = r.order;
+    if (placed && track) {
+      try {
+        const { order } = await m.call("track_order", {
+          order_id: placed.order_id,
+        });
+        return say(
+          "Order placed for ₹" +
+            placed.summary.total +
+            ". Order #" +
+            order.order_id.slice(0, 8) +
+            " is " +
+            order.status.toLowerCase().replaceAll("_", " ") +
+            ".",
+          { order, phase: "tracking" },
+        );
+      } catch {
+        return say(
+          "Order placed. Live tracking is unavailable. Check Orders for updates.",
+          { order: placed },
+        );
+      }
+    }
     return say(
       placed
         ? "Order placed with " +
@@ -320,14 +465,32 @@ async function dispatch(
         : "Use Clear cart to remove your items. I’ve left your cart as it is.",
     );
   if (turn.primary === "track" || turn.primary === "cancel") {
-    const o = requestedOrder
-      ? { order_id: requestedOrder }
+    const orderId =
+      requestedOrder ??
+      (turn.primary === "cancel" ? s.orderRef?.id : undefined);
+    const o = orderId
+      ? { order_id: orderId }
       : (await m.call("get_order_history")).orders[0];
     if (!o) return say("You have no orders to track yet.");
     const cancel =
       /^(?:please )?(?:cancel (?:my |the )?order|order cancel)(?: please| kar do)?[.! ]*$/.test(
         t,
       );
+    if (cancel) {
+      const latest = orderId
+        ? (await m.call("track_order", { order_id: o.order_id })).order
+        : "status" in o
+          ? o
+          : undefined;
+      if (latest && !["PLACED", "ACCEPTED"].includes(latest.status)) {
+        return say(
+          "This order is " +
+            latest.status.toLowerCase().replaceAll("_", " ") +
+            ". Cancellation is only available before preparation begins.",
+          { order: latest, phase: "cancellation" },
+        );
+      }
+    }
     const { order } = await m.call(cancel ? "cancel_order" : "track_order", {
       order_id: o.order_id,
     });

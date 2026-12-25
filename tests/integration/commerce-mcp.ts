@@ -147,7 +147,7 @@ async function testRestBoundary() {
     ).requires_second_confirmation,
   );
 }
-async function conversationSession() {
+async function conversationSession(fallback = true) {
   const response = await fetch(root + "/api/eval/token", {
     method: "POST",
     body: JSON.stringify({ city: "Bengaluru", diet: "veg", budget: 1500 }),
@@ -156,14 +156,18 @@ async function conversationSession() {
   const { token } = await response.json();
   const mcp = await connectMcp(token);
   let cid: string | undefined;
-  async function chat(text: string, language?: "en" | "hi") {
+  async function chat(
+    text: string,
+    language?: "en" | "hi",
+    allowPlacement = false,
+  ) {
     const result = await fetch(root + "/api/chat", {
       method: "POST",
       headers: {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ text, cid, fallback: true, language }),
+      body: JSON.stringify({ text, cid, fallback, language }),
     });
     assert.equal(result.status, 200);
     const events = (await result.text())
@@ -174,7 +178,14 @@ async function conversationSession() {
     assert(cid);
     const message: Message = events.find((x) => x.message)?.message;
     assert(message, text);
-    assert(!message.trace?.includes("place_order"));
+    assert.equal(
+      message.trace?.filter((t) => t === "place_order").length,
+      allowPlacement ? 1 : 0,
+    );
+    if (!fallback) {
+      const timing = events.find((x) => x.message).timing;
+      assert(timing.firstTextMs >= 0 && timing.totalMs >= timing.firstTextMs);
+    }
     return message;
   }
   return {
@@ -184,6 +195,41 @@ async function conversationSession() {
       cid = undefined;
     },
   };
+}
+async function testApprovalAndTracking() {
+  const { chat, mcp } = await conversationSession(false);
+  const shown = await chat("show dosa", "hi");
+  assert(shown.foods && shown.foods.length >= 2);
+  assert.doesNotMatch(shown.text, /[\u0900-\u097f]/);
+  const asked = await chat("order three of those");
+  assert.equal(asked.phase, "clarify");
+  await chat("actually make it two");
+  const preview = await chat("choose the second one");
+  assert.equal(preview.preview?.items[0].id, shown.foods[1].id);
+  assert.equal(preview.preview?.items[0].quantity, 2);
+  const tracked = await chat(
+    "Yes, order it and track it for me",
+    undefined,
+    true,
+  );
+  assert.deepEqual(tracked.trace?.slice(-2), ["place_order", "track_order"]);
+  assert.equal(
+    tracked.order?.order_id,
+    (await mcp("get_order_history")).orders[0].order_id,
+  );
+  await chat("yes order it and track it");
+  assert.equal((await mcp("get_order_history")).orders.length, 1);
+  const receipt = await chat("Could I get the receipt?");
+  assert.equal(receipt.order?.order_id, tracked.order?.order_id);
+  await chat("show dosa");
+  await chat("order ten of the first one");
+  const challenge = await chat("yes order it and track it", undefined, true);
+  assert.equal(challenge.phase, "again");
+  assert(!challenge.trace?.includes("track_order"));
+  const placed = await chat("yes", undefined, true);
+  assert.equal(placed.trace?.at(-1), "track_order");
+  assert.notEqual(placed.order?.order_id, tracked.order?.order_id);
+  assert.equal((await mcp("get_order_history")).orders.length, 2);
 }
 async function testOrderReference() {
   const { chat, mcp } = await conversationSession();
@@ -668,6 +714,7 @@ async function main() {
   await testCompound();
   await testConversation();
   await testRestBoundary();
+  if (process.env.TEST_LLM_FIRST === "1") await testApprovalAndTracking();
   await testOrderReference();
   assert.equal((await fetch(root + "/mcp", { method: "POST" })).status, 401);
   const a = await session(),

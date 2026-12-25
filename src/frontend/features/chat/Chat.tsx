@@ -123,6 +123,9 @@ export function Chat({
     S("");
     L("");
     T("");
+    const start = performance.now();
+    let firstText = false;
+    let result: Message | undefined;
     let complete = false;
     try {
       const r = await fetch("/api/chat", {
@@ -154,9 +157,17 @@ export function Chat({
             localStorage.setItem("twig-thread", x.cid);
           }
           if (x.tool) L(x.tool);
-          if (x.delta) S((v) => v + x.delta);
+          if (x.delta) {
+            if (!firstText) {
+              performance.measure("genie.firstText", { start });
+              firstText = true;
+            }
+            S((v) => v + x.delta);
+          }
           if (x.message) {
             S("");
+            result = x.message;
+            performance.measure("genie.total", { start });
             complete = true;
             set((s) => ({ messages: [...s.messages, x.message] }));
             voice.speak(x.message.text);
@@ -178,7 +189,24 @@ export function Chat({
       if (!thread) localStorage.removeItem("twig-thread");
     } finally {
       if (current()) set({ sending: undefined });
-      await qc.invalidateQueries();
+      const keys = ["chats"];
+      if (
+        !result ||
+        result.preview ||
+        result.trace?.some((t) =>
+          /cart_item|to_cart|from_cart|clear_cart|reorder|place_order/.test(t),
+        )
+      )
+        keys.push("cart");
+      if (
+        !result ||
+        result.order ||
+        result.trace?.some((t) => /place_order|cancel_order/.test(t))
+      )
+        keys.push("orders");
+      await Promise.all(
+        keys.map((key) => qc.invalidateQueries({ queryKey: [key] })),
+      );
     }
   }
   return (
@@ -294,12 +322,30 @@ export function Chat({
                   ))}
                 </details>
               )}
+              {msg.guideSources?.map(({ name, url }) => (
+                <a key={name} href={url} rel="noreferrer" target="_blank">
+                  {name} · {tr("Example recipe", "उदाहरण रेसिपी")} ↗{" "}
+                </a>
+              ))}
               {!!msg.foods?.length && (
                 <Comparison foods={msg.foods} hi={hi}>
                   <Grid foods={msg.foods} cart={cart} />
                 </Comparison>
               )}
               {msg.preview && <ReceiptView cart={msg.preview} />}
+              {msg.order &&
+                orders.some(
+                  (o) =>
+                    o.order_id === msg.order?.order_id &&
+                    o.status !== msg.order.status,
+                ) && (
+                  <small>
+                    {tr(
+                      "Status has changed since this reply. The card shows the latest update.",
+                      "जवाब के बाद स्थिति बदल गई। नीचे नई स्थिति देखें।",
+                    )}
+                  </small>
+                )}
               {msg.order && (
                 <OrderCard
                   o={

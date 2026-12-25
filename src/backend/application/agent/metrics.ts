@@ -95,7 +95,19 @@ export function summarize(rows: Metric[]) {
         v?.length,
       ]),
     );
+  const measured = rows.flatMap((r) =>
+    r.diagnostics?.timing ? [r.diagnostics.timing] : [],
+  );
+  const mean = (k: "retrievalMs" | "executionMs") =>
+    measured.length
+      ? Math.round(measured.reduce((n, x) => n + x[k], 0) / measured.length)
+      : null;
   return {
+    tools: {
+      samples: measured.length,
+      meanRetrievalMs: mean("retrievalMs"),
+      meanExecutionMs: mean("executionMs"),
+    },
     turns: rows.length,
     latencyMs: {
       mean: rows.length ? Math.round(sum("latencyMs") / rows.length) : null,

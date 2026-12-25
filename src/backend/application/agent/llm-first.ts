@@ -1,10 +1,12 @@
+import { approval } from "../nlu/checkout";
+import { parseTurn } from "../nlu/parse";
 import type { Profile } from "../../../shared/types/profile";
 import type { Cart } from "../../../shared/types/cart";
 import type { Message } from "../../../shared/types/message";
 import { ProviderFailure, type Send, type Interpreter } from "../nlu/contract";
 import { groundedProposal, type Proposal } from "../nlu/proposal";
 import { prepareTurn, type Prepared } from "./turn";
-import { replyLanguage, type Language } from "./wording";
+import { messageLanguage, type Language } from "./wording";
 import {
   type ReplyBrief,
   renderReply,
@@ -15,7 +17,8 @@ import {
 } from "./conversational-replies";
 import type { MCP, State } from "./agent-types";
 import type { Monitor } from "./diagnostics";
-import { control, decide, choosingForAdd } from "./interpretation";
+import { orderEvidence } from "../nlu/selection";
+import { control, decide } from "./interpretation";
 import { fits } from "./preferences";
 import { freshness } from "./state";
 import { isMemory } from "../nlu/personal";
@@ -56,14 +59,14 @@ function context(
     city: p.city,
     goal: s.tracking?.goal,
     pending: !!s.pending,
-    waitingFor: choosingForAdd(s) ? "choice to add" : s.awaiting?.kind,
+    waitingFor: s.choiceTask ? "choice to add" : s.awaiting?.kind,
     choices: s.options?.slice(0, 6).map(({ name, restaurant, id }, i) => ({
       position: i + 1,
       name,
       restaurant,
       focused: id === s.focus || undefined,
     })),
-    quantity: s.qty,
+    quantity: s.choiceTask?.quantity ?? s.qty,
     cart: c.items.slice(0, 6).map(({ name, quantity, restaurant, mine }) => ({
       name,
       quantity,
@@ -86,9 +89,9 @@ function context(
       },
       omit: s.omitted,
     },
-    recent: recent.slice(-3).map((x) => ({
-      user: redact(x.request).slice(0, 140),
-      assistant: redact(x.response).slice(0, 160),
+    recent: recent.slice(-2).map((x) => ({
+      user: redact(x.request).slice(0, 100),
+      assistant: redact(x.response).slice(0, 96),
     })),
   };
 }
@@ -110,7 +113,7 @@ type Input = {
 };
 export async function prepareFirst(input: Input) {
   const { text, p, state, m, send, model, monitor, replies, deadline } = input;
-  const lang = replyLanguage(text, input.language);
+  const lang = messageLanguage(text, input.language);
   const { interpret, reply } = monitor.data;
   const offer = state.spiceOffer;
   delete state.spiceOffer;
@@ -144,9 +147,50 @@ export async function prepareFirst(input: Input) {
     prepared.readOnly = true;
     return { prepared };
   }
+  const consent = approval(text);
+  if (
+    consent &&
+    state.pending &&
+    state.approval &&
+    state.approval.until > Date.now() &&
+    state.approval.revision === state.tracking?.revision
+  ) {
+    interpret.outcome = "control";
+    const prepared = await prepareTurn(
+      text,
+      p,
+      state,
+      m,
+      send,
+      undefined,
+      Date.now(),
+      { kind: "confirm", track: consent.track },
+    );
+    prepared.language = lang;
+    return { prepared };
+  }
   if (control(text)) {
     interpret.outcome = "control";
-    return { prepared: await prepareTurn(text, p, state, m, send) };
+    const prepared = await prepareTurn(text, p, state, m, send);
+    if (
+      consent &&
+      !state.pending &&
+      /\b(?:yes|yeah|yep)\b.*\border\b/i.test(text)
+    ) {
+      prepared.plan.reply = {
+        role: "assistant",
+        phase: "clarify",
+        text: localize(lang)(
+          "There’s no active preview. Say “checkout” to review your cart first.",
+          "पहले चेकआउट पर कार्ट की समीक्षा करें।",
+          "Pehle checkout se cart review karo.",
+        ),
+      };
+      prepared.readOnly = true;
+      prepared.localized = true;
+    }
+    prepared.language = lang;
+    return { prepared };
   }
   const snapshot = (await m.call("view_cart")).cart;
   // Reuse the same versioned snapshot throughout preparation, never across a write.
@@ -202,16 +246,66 @@ export async function prepareFirst(input: Input) {
           comparison: hint?.comparison,
         })
       : undefined;
+  const raw = parseTurn(text);
+  const category =
+    /\b(?:sweets?|desserts?|mithai|breakfast|dinner|lunch|snacks?|meetha|south indian|north indian|chinese|street food)\b|मिठाई|मीठा|नाश्ता/i.test(
+      text,
+    );
+  const switchTopic =
+    route.freshCategory ||
+    (!route.operation &&
+      !route.reply &&
+      !raw.limits.spicy &&
+      !raw.limits.mild &&
+      !raw.limits.exclude.length &&
+      (category ||
+        !!raw.entities.cuisine ||
+        (!!raw.entities.dish &&
+          (hint?.relation === "switch" ||
+            /\b(?:instead|switch|rather|now)\b/i.test(text)))));
+  const base = structuredClone(state);
+  if (switchTopic && base.casualSpice && base.filters) {
+    delete base.filters.min_spice;
+    delete base.filters.max_spice;
+    delete base.casualSpice;
+    if (base.tracking)
+      base.tracking.slots = base.tracking.slots.filter(
+        (x) => x.kind !== "spice",
+      );
+  }
   const prepared = await prepareTurn(
     route.query ?? text,
     p,
-    state,
+    base,
     reads,
     send,
     semantic,
+    Date.now(),
+    route.operation,
+    snapshot,
   );
   const { plan, turn } = prepared;
   prepared.snapshot = snapshot;
+  prepared.language = lang;
+  if (raw.limits.spicy || raw.limits.mild)
+    plan.draft.casualSpice =
+      !/\b(?:(?:only|always|strictly|must be|no|never|avoid|sirf|hamesha) (?:spicy|mild|tikha|teekha)|(?:spicy|mild|tikha|teekha) only)\b|(?:सिर्फ|हमेशा|बिना) तीख|तीखा नहीं/i.test(
+        text,
+      );
+  if (plan.operation === "suspend" && state.filters) {
+    plan.draft.cap ??= state.cap;
+    plan.draft.unitCap ??= state.unitCap;
+    plan.draft.filters = {
+      ...plan.draft.filters,
+      max_eta: state.filters.max_eta,
+      ...(base.casualSpice === false
+        ? {
+            min_spice: base.filters?.min_spice,
+            max_spice: base.filters?.max_spice,
+          }
+        : {}),
+    };
+  }
   if (turn.provider === "ungrounded" || turn.provider === "invalid")
     interpret.outcome = turn.provider;
   if (hint && hint.intent === "action" && route.readOnly && !route.reply)
@@ -278,10 +372,32 @@ export async function prepareFirst(input: Input) {
       text: answer,
       phase: route.topic ?? "clarify",
       foods: route.foods,
+      guideSources: route.guideSources,
       mode: "Local",
     };
     prepared.localized = true;
   }
+  if (route.awaitListing && route.foods?.length && state.display) {
+    const quantity = route.qty ?? state.qty ?? 1;
+    plan.draft.qty = quantity;
+    if (plan.reply && quantity > 1)
+      plan.reply.text = localize(lang)(
+        "Which restaurant for " + quantity + " portions?",
+        "किस रेस्टोरेंट से " + quantity + " प्लेट चाहिए?",
+        quantity + " plates kis restaurant se chahiye?",
+      );
+  }
+  // Bind the request to the version actually seen before searching. Only the
+  // transition can bind it to displayed results, once tools have completed.
+  if (
+    route.awaitListing ||
+    (!route.reply &&
+      !route.operation &&
+      turn.primary === "add" &&
+      !turn.fuzzy &&
+      orderEvidence(text)?.explicit)
+  )
+    plan.choiceVersion = snapshot.version;
   if (route.qty) plan.draft.qty = route.qty;
   if (route.topic || route.reply) prepared.personal = undefined;
   // Proposals never elevate a read to a write, even on an interpreter mismatch.
@@ -298,18 +414,16 @@ export async function prepareFirst(input: Input) {
       !state.edit &&
       turn.primary !== "affirm")
   );
-  if (hint && writes && !plan.reply) {
+  if (hint && writes && !plan.reply && !route.operation) {
     const action = hint.action;
-    const compatible =
-      (route.reviewExisting && ["add", "edit", "review"].includes(action)) ||
-      turn.objectives.some(
-        (o) =>
-          o.id === action ||
-          (o.id === "select" && action === "add") ||
-          (o.id === "add" && action === "edit") ||
-          (o.id === "edit" && action === "add") ||
-          (o.id === "repeat" && action === "reorder"),
-      );
+    const compatible = turn.objectives.some(
+      (o) =>
+        o.id === action ||
+        (o.id === "select" && action === "add") ||
+        (o.id === "add" && action === "edit") ||
+        (o.id === "edit" && action === "add") ||
+        (o.id === "repeat" && action === "reorder"),
+    );
     if (hint.intent !== "action" || hint.ambiguous || !compatible) {
       prepared.readOnly = true;
       plan.draft = structuredClone(prepared.previous);
@@ -339,7 +453,11 @@ export async function prepareFirst(input: Input) {
       return;
     }
     if (state.spiceOffer) return;
-    if (msg.order && ["track", "history"].includes(turn.primary))
+    if (
+      msg.phase !== "receipt" &&
+      msg.order &&
+      ["track", "history"].includes(turn.primary)
+    )
       orderAnswer(msg, lang, turn.primary === "history");
 
     if (
@@ -356,10 +474,30 @@ export async function prepareFirst(input: Input) {
     )
       return;
     if (!msg.foods?.length && !state.options?.length) return;
+    if (msg.phase === "suggest" && !prepared.personal && hint?.reply) {
+      const phrase = renderReply(
+        hint.reply,
+        lang,
+        replySlots(msg, state, lang, false),
+      );
+      if (phrase) {
+        msg.text = phrase;
+        reply.outcome = "accepted";
+      } else reply.outcome = "invalid";
+    }
+    const explain =
+      turn.primary === "compare" ||
+      turn.primary === "details" ||
+      hint?.followUp === "compare" ||
+      hint?.followUp === "details";
     if (
-      msg.phase !== "suggest" &&
-      msg.phase !== "alternative" &&
-      !(["details", "compare"].includes(turn.primary) && !msg.phase)
+      !explain ||
+      msg.phase === "alternative" ||
+      !(
+        /\b(?:why|compare|explain|difference|better|kyun|behtar)\b|तुलना|क्यों|बेहतर/i.test(
+          text,
+        ) || hint?.intent === "compare"
+      )
     )
       return;
     if (deadline - Date.now() < 750) {

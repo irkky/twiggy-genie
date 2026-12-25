@@ -41,6 +41,7 @@ function classifyGoal(t: Understanding): Goal | undefined {
 }
 export type Plan = {
   draft: State;
+  choiceVersion?: number;
   operation?: Operation;
   reply?: Message;
   goal?: Goal;
@@ -243,6 +244,7 @@ export function planTurn(
     t.objectives.length === 1;
   if ((interruption || newSearch) && old?.goal) {
     const frame = searchFrame.parse(previous);
+    delete frame.choiceTask;
     const suspended = [
       ...old.suspended,
       { goal: old.goal, until: now + lifetime, frame, slots: old.slots },
@@ -411,6 +413,33 @@ export function transition(
     )
   )
     next.display = { revision, until: now + freshness };
+  if (msg.order?.order_id && /^[a-f0-9-]{36}$/i.test(msg.order.order_id))
+    next.orderRef = { id: msg.order.order_id, until: now + lifetime };
+  else if (!next.orderRef && !reset) next.orderRef = previous.orderRef;
+  delete next.choiceTask;
+  if (
+    plan.choiceVersion != null &&
+    next.display &&
+    next.display.until > now &&
+    msg.foods?.length &&
+    msg.foods.map((d) => d.id).join() ===
+      next.options?.map((d) => d.id).join() &&
+    !failed &&
+    !reset &&
+    !rejected &&
+    !next.alternativeFor &&
+    (msg.phase === "suggest" || msg.phase === "clarify") &&
+    (plan.reply?.foods ||
+      events.some((e) => e.tool === "search_restaurants" && e.status === "ok"))
+  ) {
+    next.choiceTask = {
+      kind: "add",
+      quantity: next.qty ?? 1,
+      ids: msg.foods.map((d) => d.id),
+      cartVersion: plan.choiceVersion,
+      until: next.display.until,
+    };
+  }
   if (next.browse) next.browse.seen = next.browse.seen.slice(-60);
   const pending = !!next.pending;
   const confirmed = placed || events.some((e) => e.status === "challenge");

@@ -95,7 +95,10 @@ function session(start: State = {}) {
 }
 it("interprets a confident local match before retrieval and only words verified results", async () => {
   const s = session();
-  const model = proposed("search", { target: "dosa" });
+  const model = proposed("search", {
+    target: "dosa",
+    reply: "How about {pick}? {facts} What do you think?",
+  });
   const read = model.interpret;
   model.interpret = async (b) => {
     expect(s.tools.trace).toEqual(["view_cart"]);
@@ -103,7 +106,7 @@ it("interprets a confident local match before retrieval and only words verified 
   };
   const { msg, d } = await s.ask("show dosa under 300", model);
   expect(read).toHaveBeenCalledTimes(1);
-  expect(model.write).toHaveBeenCalledTimes(1);
+  expect(model.write).not.toHaveBeenCalled();
   expect(msg.text).toContain("How about " + msg.foods![0].name);
   expect(msg.text).toContain("₹" + msg.foods![0].price);
   expect(msg.foods!.every((x) => x.price < 300)).toBe(true);
@@ -116,7 +119,7 @@ it("uses the proposed read for unfamiliar phrasing and honors local wording", as
     model,
     false,
   );
-  expect(pr.turn.canonical).toBe("show cart");
+  expect(pr.operation).toEqual({ kind: "cart" });
   expect(msg.text).toMatch(/empty/i);
   expect(d.reply.outcome).toBe("disabled");
   expect(model.write).not.toHaveBeenCalled();
@@ -275,13 +278,19 @@ it("never substitutes a new price, overrides a hard cap or revives an expired ch
 });
 it("limits wording by remaining deadline and retains verified fallback on unsafe wording", async () => {
   const s = session();
-  const model = proposed("search");
+  await s.ask("show dosa");
+  const model = proposed("compare", { comparison: "cheapest" });
   model.write = vi.fn(async () => "{pick} is 100% safe! {facts}");
-  const { msg, d } = await s.ask("show dosa", model);
+  const { msg, d } = await s.ask("compare the options", model);
   expect(d.reply.outcome).toBe("invalid");
   expect(msg.text).not.toMatch(/safe/);
-  expect(msg.text).toContain(msg.foods![0].name);
-  const later = await s.ask("show biryani", model, true, Date.now() + 50);
+  expect(msg.text).toContain("₹");
+  const later = await s.ask(
+    "compare the options",
+    model,
+    true,
+    Date.now() + 50,
+  );
   expect(later.d.reply.outcome).toBe("deadline");
   expect(model.write).toHaveBeenCalledTimes(1);
 });
@@ -407,14 +416,15 @@ it("accepts filler omissions in read evidence and a compatible cart action only 
 
 it("uses a separately validated phrase selected in the same response when the draft misplaces facts", async () => {
   const s = session();
-  const model = proposed("search");
+  await s.ask("show dosa");
+  const model = proposed("compare", { comparison: "cheapest" });
   model.write = vi.fn(async () => ({
     draft: "Kya {pick} {facts}?",
-    alternative: "Aaj {pick} ho jaye? {facts}",
+    alternative: "Here you go. {answer}",
   }));
-  const { msg, d } = await s.ask("Kuch spicy veg dikhao under 300", model);
-  expect(msg.text).toContain("Aaj " + msg.foods![0].name + " ho jaye?");
-  expect(msg.text).toContain("₹" + msg.foods![0].price);
+  const { msg, d } = await s.ask("compare the options", model);
+  expect(msg.text).toContain("Here you go.");
+  expect(msg.text).toContain("₹");
   expect(d.reply.constrained).toBe(true);
   expect(model.write).toHaveBeenCalledTimes(1);
 });
@@ -426,4 +436,268 @@ it("routes Hindi order questions to the existing history and tracking tools with
   await s.ask("मेरा पिछला ऑर्डर दिखाओ");
   expect(s.tools.trace).toContain("get_order_history");
   expect(s.tools.cart.items).toHaveLength(0);
+});
+
+// Exercise new combinations independently of the replay scripts. A simulator
+// supplies a plausible proposal, never a catalogue ID or an approved mutation.
+const additions = [
+  "put # of those in my basket",
+  "could you get me # of these please?",
+  "I’ll have # of those",
+  "I'll take # of that",
+  "please add # portions of this one",
+  "bring me # plates of that",
+  "send me # of this",
+  "order that for me, # portions",
+  "put that in my bag, # servings",
+  "add that, actually make it #",
+  "is wale ke # plate daal do",
+  "# plates isi ka order krdo",
+  "mujhe ye # plate order kar do",
+  "isko # baar add karo",
+  "ye wala # quantity order karo",
+  "mere liye # plate ye order karna",
+  "isse # plate order kar do",
+  "us wale ko add karo # plate",
+  "bas # plate isko add kar do",
+  "wahi # order karo",
+  "इसकी # प्लेट डाल दो",
+  "उसकी # प्लेट जोड़ दीजिए",
+  "इसी को # ऑर्डर कर दो",
+  "ये # प्लेट ऑर्डर करो",
+  "मेरे लिए # प्लेट इसे ऑर्डर करो",
+  "कृपया # प्लेट इसकी डाल दो",
+  "इसे # पीस ऑर्डर करो",
+  "उसको # प्लेट ऑर्डर कर दो",
+  "# प्लेट इसकी कार्ट में डाल दो",
+  "मेरे लिए इसकी # प्लेट जोड़ो",
+];
+it.each(
+  additions.map(
+    (q, i) =>
+      [
+        q.replace(
+          "#",
+          (i < 10
+            ? ["two", "3", "four"]
+            : i < 20
+              ? ["do", "teen", "chaar"]
+              : ["दो", "तीन", "चार"])[i % 3],
+        ),
+        2 + (i % 3),
+      ] as const,
+  ),
+)("grounds the count in %s", async (text, quantity) => {
+  const s = session(shown());
+  const { msg } = await s.ask(text, proposed("action", { quantity }));
+  expect(msg.preview?.items[0]).toMatchObject({ id: listing.id, quantity });
+  expect(msg.phase).toBe("confirm");
+  expect(s.tools.trace.filter((x) => x === "add_to_cart")).toHaveLength(1);
+});
+const choices = [
+  "the second one",
+  "first one",
+  "choose the second",
+  "pick first",
+  "I’ll take the second one please",
+  "select the first one",
+  "second wala",
+  "pehla wala",
+  "दूसरा वाला",
+  "पहला वाला",
+];
+it.each(
+  [1, 2, 3].flatMap((q) =>
+    choices.map((choice, i) => [q, choice, i % 2 ? listing : other] as const),
+  ),
+)("holds %i portions while resolving %s", async (q, choice, want) => {
+  const s = session(shown(true));
+  await s.ask(
+    "order the dosa, make it " + q + " portions",
+    proposed("action", { quantity: q, ambiguous: true }),
+  );
+  expect(s.tools.cart.items).toHaveLength(0);
+  expect(s.state.choiceTask?.quantity).toBe(q);
+  const { msg } = await s.ask(choice, proposed("action", { quantity: 1 }));
+  expect(msg.preview?.items[0]).toMatchObject({ id: want.id, quantity: q });
+  expect(msg.preview?.total).toBe(q * want.price);
+});
+it.each([
+  "confirm if it arrives soon",
+  "don't place it",
+  "don't confirm",
+  "no, order something else",
+  "yes but only under 100",
+  "confirm it?",
+  "I said yes yesterday",
+  "what if I confirm",
+  "please don't order that",
+  "yes and add more",
+  "haan lekin ruk jao",
+  "haan par order mat karna",
+  "order nahi karna",
+  "mat karo",
+  "agar sasta hai to haan",
+  "haan?",
+  "kar do agar free hai",
+  "pehle dikhao phir confirm",
+  "haan aur quantity badal do",
+  "nahi order mat karo",
+  "हाँ लेकिन रुको",
+  "ऑर्डर मत करो",
+  "कन्फर्म नहीं",
+  "हाँ?",
+  "हाँ, अगर सस्ता है",
+  "नहीं, रहने दो",
+  "क्या मैं हाँ बोलूँ",
+  "हाँ, पर अभी नहीं",
+  "रुक जाओ",
+  "अगर जल्दी आए तो हाँ",
+])("never approves a preview on %s", async (text) => {
+  const s = session(shown());
+  await s.ask("order this");
+  expect(s.state.pending).toBeTruthy();
+  await s.ask(text, proposed("action", { action: "review" }));
+  expect(s.tools.orders).toHaveLength(0);
+  expect(s.state.pending).toBeFalsy();
+});
+const recipes = [
+  "Masala Dosa",
+  "Idli Sambar",
+  "Aloo Paratha",
+  "Dal Makhani",
+  "Medu Vada",
+  "Butter Chicken",
+  "Kadai Paneer",
+  "Pani Puri",
+  "Veg Thali",
+  "Gulab Jamun",
+];
+it.each(
+  recipes.flatMap((name) =>
+    ["How is # prepared?", "# kaise banta hai?", "# में क्या पड़ता है?"].map(
+      (q) => [q.replace("#", name), name] as const,
+    ),
+  ),
+)("grounds food questions about %s", async (text, name) => {
+  const s = session();
+  const { msg } = await s.ask(text);
+  expect(msg.guideSources?.[0].name).toBe(name);
+  expect(msg.text).toMatch(/vary|alag|अलग/);
+  expect(s.tools.trace).toEqual(["view_cart"]);
+});
+
+it("resolves an exact restaurant name after a revised count", async () => {
+  const s = session(shown(true));
+  await s.ask("order three of them");
+  await s.ask("actually make it two");
+  const { msg } = await s.ask(other.restaurant);
+  expect(msg.preview?.items[0]).toMatchObject({ id: other.id, quantity: 2 });
+});
+it.each([
+  "show cart",
+  "order it without peanuts",
+  "how are you?",
+  "what is dosa made of?",
+])("ends implicit permission after %s", async (interruption) => {
+  const s = session(shown(true));
+  await s.ask("order a pair of those");
+  expect(s.state.choiceTask).toBeTruthy();
+  await s.ask(interruption);
+  expect(s.state.choiceTask).toBeUndefined();
+  await s.ask("first one");
+  expect(s.tools.cart.items).toHaveLength(0);
+});
+it("binds a clarification to the current cart version", async () => {
+  const s = session(shown(true));
+  await s.ask("order two of them");
+  await s.tools.m.call("add_to_cart", { dish_id: listing.id, quantity: 1 });
+  await s.ask("first one");
+  expect(s.tools.cart.items[0].quantity).toBe(1);
+  expect(s.tools.trace).not.toContain("add_to_cart");
+});
+it.each([
+  "yes please place it and track it",
+  "haan order kar do aur track karo",
+  "हाँ ऑर्डर कर दो और ट्रैक करो",
+])("places once and reads the resulting order on %s", async (text) => {
+  const s = session(shown());
+  await s.ask("order this");
+  const { msg } = await s.ask(text);
+  expect(s.tools.trace.slice(-2)).toEqual(["place_order", "track_order"]);
+  expect(msg.order?.order_id).toBe(s.tools.orders[0].order_id);
+  await s.ask(text);
+  expect(s.tools.orders).toHaveLength(1);
+});
+it("drops a craving on a new category, retaining hard constraints", async () => {
+  const s = session();
+  await s.ask("show spicy veg food under 200 without peanuts");
+  expect(s.state.filters?.min_spice).toBe(4);
+  const { msg } = await s.ask("now show sweets");
+  expect(s.state.cap).toBe(199);
+  expect(s.state.filters).toMatchObject({
+    diet: "veg",
+    exclude_allergens: ["peanut"],
+  });
+  expect(s.state.filters?.min_spice).toBeUndefined();
+  expect(msg.foods?.length).toBeGreaterThan(0);
+  expect(
+    msg.foods?.every(
+      (x) =>
+        x.price <= 199 &&
+        !x.allergens.includes("peanut") &&
+        x.cuisine === "Desserts",
+    ),
+  ).toBe(true);
+});
+it("retains an explicit spice requirement even after a category switch", async () => {
+  const s = session();
+  await s.ask("show spicy only");
+  await s.ask("show sweets");
+  expect(s.state.filters?.min_spice).toBe(4);
+});
+it("separates a recipe comparison from a listing's allergen declaration", async () => {
+  const s = session(shown());
+  const diff = await s.ask("What is the difference between dosa and idli?");
+  expect(diff.msg.guideSources?.map((x) => x.name)).toEqual(["Dosa", "Idli"]);
+  const detail = await s.ask(
+    "Are the ingredients in this one safe for allergies?",
+  );
+  expect(detail.msg.text).toContain("Listed allergens");
+  expect(detail.msg.text).toContain("cross-contact");
+  expect(detail.msg.guideSources).toBeUndefined();
+});
+
+it("keeps placement final if the immediate tracking read fails", async () => {
+  const s = session(shown());
+  await s.ask("order that");
+  const call = s.tools.m.call;
+  s.tools.m.call = async (name, args) => {
+    if (name === "track_order") throw Error("Tracking unavailable");
+    return call(name, args);
+  };
+  const result = await s.ask("yes order it and track it");
+  expect(result.msg.text).toMatch(/placed.*tracking is unavailable/i);
+  expect(result.msg.order?.order_id).toBe(s.tools.orders[0].order_id);
+  expect(s.state.pending).toBeUndefined();
+  await s.ask("yes order it and track it");
+  expect(s.tools.orders).toHaveLength(1);
+});
+
+it("covers every catalogue family and never invents a recipe for an unknown dish", async () => {
+  const { guide } =
+    await import("../../src/backend/application/agent/food-guide");
+  const { default: dishes } = await import("../../data/original/dishes.json");
+  expect(Object.keys(guide).sort()).toEqual(
+    [...new Set(dishes.map((d) => d.name.split(" (")[0]))].sort(),
+  );
+  for (const [en, hi, url] of Object.values(guide)) {
+    expect(en.length).toBeGreaterThan(20);
+    expect(hi).toMatch(/[\u0900-\u097f]/);
+    expect(new URL(url).protocol).toBe("https:");
+  }
+  const s = session(shown());
+  const question = await s.ask("What is dragonfruit soup made of?");
+  expect(question.msg.guideSources).toBeUndefined();
+  expect(question.msg.text).not.toContain("Dosa");
 });

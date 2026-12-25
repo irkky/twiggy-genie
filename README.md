@@ -81,13 +81,16 @@ Search also understands spelling and pronunciation variants such as “biryni”
 
 ### Conversation routing
 
-Set `GROQ_API_KEY` on the server and restart. With `GROQ_ROUTING=llm_first`, Groq interprets free-form English, Hindi and Hinglish before the local dialogue policy runs. Simple controls and checkout confirmations stay local. A reply can use one more call for wording after retrieval. The server supplies the dish, restaurant, price, rating and ETA. Both stages share `MODEL_TIMEOUT_MS` (default 9000) and one retry. The default model is `openai/gpt-oss-120b`.
+Set `GROQ_API_KEY` on the server and restart. With `GROQ_ROUTING=llm_first`, Groq interprets free-form English, Hindi and Hinglish before the local dialogue policy runs. Simple controls and checkout confirmations stay local. Ordinary suggestions use the same call for a short invitation. Complex comparisons and explanations can use one more call after retrieval. The server supplies the dish, restaurant, price, rating and ETA. Both stages share `MODEL_TIMEOUT_MS` (default 9000) and one retry. The default model is `openai/gpt-oss-120b`.
 
-Try “Kuch spicy veg dikhao under 300”, select a listing, then ask “order two of that”. A clear, eligible choice opens a verified preview. Confirm separately to place it. An ambiguous choice prompts for a listing. “How Genie helped” shows which stages contributed and any fallback reason.
+Try “Kuch spicy veg dikhao under 300”, select a listing, then ask “order two of that”. A clear, eligible choice opens a verified preview. Confirm separately to place it. If several restaurants match, Genie keeps the quantity while you choose by name or position. After checking the preview, “yes, order it and track it” places the order and checks its status. Orders above ₹2,000 still require another confirmation. “How Genie helped” shows which stages contributed and any fallback reason.
+
+Typed replies follow the message script, even with Hindi controls. A new food category clears casual spice cravings while retaining explicit restrictions. General preparation questions use a [sourced guide](src/backend/application/agent/food-guide.ts) covering 46 catalogue dish families. Restaurants can use different ingredients. A receipt request opens the order card with its existing download action.
 
 - Use `GROQ_REPLIES=false` for local wording, `GROQ_ROUTING=local` for deterministic chat, or `GROQ_ROUTING=hybrid` for the previous router. Missing keys and outages retain local handling. Voice transcription has separate settings.
 - An unset route defaults to `llm_first` locally and on Preview. Vercel Production retains `hybrid` until explicitly enabled. See the [rollout guide](docs/guides/DEPLOYMENT.md#conversation-rollout).
 - Run `npm run eval:conversations` for 54 English, Hindi and Hinglish turns against the original catalogue and an in-memory cart. It compares the previous parser with a stub interpreter, deterministic routing, scripted Groq proposals and simulated timeouts. This tests behavior and tool use. Live provider accuracy and latency require separate measurements.
+- Run `npm run eval:reasoning` for the 38 V2 turns in three offline modes and the focused conversation tests. With a local server running `llm_first` and the key unset, `TEST_LLM_FIRST=1 npm run test:api` also exercises multi-turn selection, approval, tracking, the high-value challenge and duplicate prevention with isolated test accounts.
 - Run `npm run eval:metrics` against the target database for per-stage attempts, retries, outcomes, elapsed time, constrained phrases, reported token use and overall fallback rate. An inline greeting uses the interpretation call. A successful reply can therefore have zero additional attempts.
 
 ## Connect an MCP client

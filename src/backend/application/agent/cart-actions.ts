@@ -151,14 +151,19 @@ export function cartActions(
       updated,
     );
   };
-  const usual = async (c: Cart, commit: boolean, quantity?: number) => {
+  const usual = async (
+    c: Cart,
+    commit: boolean,
+    quantity?: number,
+    orderId?: string,
+  ) => {
     s.focus = undefined;
     s.topic = "offers";
     s.browse = undefined;
     s.options = undefined;
     s.swap = undefined;
     const latest = (await m.call("get_order_history")).orders.find(
-      personalDelivery,
+      (o) => personalDelivery(o) && (!orderId || o.order_id === orderId),
     );
     if (!latest)
       return say(

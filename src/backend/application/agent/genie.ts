@@ -40,6 +40,7 @@ function awaitingAction(state: State) {
     state.approval ||
     state.edit ||
     state.swap ||
+    state.choiceTask ||
     state.awaiting
   );
 }
@@ -59,6 +60,7 @@ export function chatStream(
   return new Response(
     new ReadableStream({
       async start(ctrl) {
+        const started = performance.now();
         const meter = turnMeter();
         let active: Stage = "interpret";
         const routing = b.fallback ? "local" : config.routing;
@@ -79,7 +81,7 @@ export function chatStream(
           } catch {}
         };
         const trace: string[] = [];
-        const m = await connect(uid, (t) => {
+        const client = await connect(uid, (t) => {
           if (b.retry)
             check(
               readOnlyTool(t),
@@ -89,14 +91,34 @@ export function chatStream(
           trace.push(t);
           send({ tool: t });
         });
+        const timing = (monitor.data.timing = {
+          retrievalMs: 0,
+          executionMs: 0,
+        });
+        const m: typeof client = {
+          ...client,
+          call: async (name, args) => {
+            if (!readOnlyTool(name)) return client.call(name, args);
+            const start = performance.now();
+            try {
+              return await client.call(name, args);
+            } finally {
+              timing.retrievalMs += Math.round(performance.now() - start);
+            }
+          },
+        };
+        const first = !b.fallback && routing !== "hybrid";
         let cid = b.cid,
           acquired = false;
         let lock: import("pg").PoolClient | undefined;
         try {
           // Interpret a read-only snapshot without holding a row lock or a database connection.
           const load = await pool.query(
-            "select p.data-'saved' as data,c.state,c.id from profiles p left join conversations c on c.uid=p.uid and c.id=$2 where p.uid=$1",
-            [uid, cid ?? null],
+            `select p.data-'saved' as data,c.state,c.id,
+            case when $3 then (select json_agg(recent order by recent.id desc) from
+              (select id,body->>'role' as role,left(body->>'text',220) as text from messages where cid=c.id order by id desc limit 6) recent)
+            end as recent from profiles p left join conversations c on c.uid=p.uid and c.id=$2 where p.uid=$1`,
+            [uid, cid ?? null, first && !!cid && !control(b.text)],
           );
           const row = load.rows[0];
           check(row && (!cid || row.id), "Conversation unavailable.");
@@ -139,13 +161,9 @@ export function chatStream(
                     ),
                   )
               : undefined;
-          const first = !b.fallback && routing !== "hybrid";
           const recent = [];
-          if (first && cid && !control(b.text)) {
-            const { rows } = await pool.query(
-              "select body->>'role' as role,left(body->>'text',220) as text from messages where cid=$1 order by id desc limit 6",
-              [cid],
-            );
+          if (row.recent) {
+            const rows = row.recent;
             for (let i = 0; i + 1 < rows.length; i += 2)
               if (rows[i].role === "assistant" && rows[i + 1].role === "user")
                 recent.unshift({
@@ -179,19 +197,33 @@ export function chatStream(
                   ? "no key"
                   : prepared.turn.provider));
           // Never hold a chat lock during model or weather requests.
-          if (prepared.personal && !isMemory(prepared.personal.kind))
+          if (
+            prepared.personal?.forWeather &&
+            !isMemory(prepared.personal.kind)
+          )
             prepared.personal.weather = await cityWeather(row.data.city);
           if (!replies) prepared.turn.invitation = undefined;
-          const execute = () =>
-            executePrepared(
-              prepared,
-              b.text,
-              row.data,
-              state,
-              m,
-              b.language,
-              !!provider,
-            );
+          const execute = async () => {
+            const start = performance.now(),
+              before = timing.retrievalMs;
+            try {
+              return await executePrepared(
+                prepared,
+                b.text,
+                row.data,
+                state,
+                m,
+                b.language,
+                !!provider,
+              );
+            } finally {
+              timing.executionMs = Math.max(
+                0,
+                Math.round(performance.now() - start) -
+                  (timing.retrievalMs - before),
+              );
+            }
+          };
           let retrieved: Message | undefined;
           // Read-only semantic turns can finish retrieval and wording outside the
           // transaction. Recheck cart, conversation and profile before saving.
@@ -319,11 +351,17 @@ export function chatStream(
           await lock.query("COMMIT");
           lock.release();
           lock = undefined;
-          for (const part of msg.text.match(/.{1,18}(\s|$)/g) ?? [msg.text]) {
-            send({ delta: part });
-            if (!b.fallback) await new Promise((r) => setTimeout(r, 24));
-          }
-          send({ message: msg });
+          // Emit only committed text, without simulated typing delays.
+          send({ delta: msg.text });
+          const firstTextMs = Math.round(performance.now() - started);
+          send({
+            message: msg,
+            timing: {
+              ...timing,
+              firstTextMs,
+              totalMs: Math.round(performance.now() - started),
+            },
+          });
         } catch (e) {
           await lock?.query("ROLLBACK");
           if (acquired && !(e instanceof Problem)) report("chat.turn", e);
