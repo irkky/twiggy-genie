@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 882" width="960" height="882" role="img" aria-labelledby="system-title system-desc">
+  <title id="system-title">Twiggy Genie system architecture</title>
+  <desc id="system-desc">React sends requests to Next.js and receives chat replies and order events. Account and group routes manage profiles and shared carts. Web commerce routes call the same service as the MCP tools. Genie uses those tools in memory and external clients use Streamable HTTP. PostgreSQL stores identity, dialogue, catalogue, cart and order data. Groq and Open-Meteo are optional.</desc>
+  <style>
+    svg {
+      --paper:#faf5e9; --surface:#fffdf7; --inset:#eee8d8;
+      --ink:#173f2f; --muted:#435d50; --rule:#a9bdab;
+      --green:#246348; --tint:#dfeddf; --line:#377555;
+      --red:#aa381e; --peach:#fce4d5; --coral:#eb5839;
+      --bar:#1d4a35; --on-bar:#fff9e9; --sub-bar:#d9ebda;
+    }
+    @media (prefers-color-scheme:dark) {
+      svg {
+        --paper:#102d22; --surface:#1c4133; --inset:#16372b;
+        --ink:#fff5e1; --muted:#d0dfd1; --rule:#547866;
+        --green:#9ad9af; --tint:#224e3b; --line:#9ad9af;
+        --red:#ffa58b; --peach:#50382e; --coral:#ff876a;
+        --bar:#d9edce; --on-bar:#123a2a; --sub-bar:#244c37;
+      }
+    }
+    text { text-anchor:middle; fill:var(--muted); font:18px Arial,Helvetica,sans-serif }
+    .label { fill:var(--ink); font-size:22px; font-weight:700 }
+    .note { font-size:17px }
+    .panel { fill:var(--surface); stroke:var(--rule); stroke-width:1.5 }
+    .rule { stroke:var(--rule); stroke-width:1.5; fill:none }
+    .api { fill:var(--on-bar); font-size:23px; font-weight:700 }
+    .auth { fill:var(--sub-bar) }
+    .tool { fill:var(--red) }
+    .flow,.return { fill:none; stroke:var(--line); stroke-width:2.6; marker-end:url(#down) }
+    .return { stroke:var(--red); marker-end:url(#up) }
+    .short { display:none }
+    @media (max-width:619px) {
+      .full { display:none }
+      .short { display:inline }
+      text { font-size:33px }
+      .label,.api { font-size:37px }
+      .note,.auth { font-size:31px }
+      .flow,.return { stroke-width:4 }
+    }
+  </style>
+  <defs>
+    <marker id="down" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" refX="18" refY="11" orient="auto-start-reverse">
+      <path d="M9 3l9 8-9 8" fill="none" stroke="var(--line)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="up" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" refX="18" refY="11" orient="auto">
+      <path d="M9 3l9 8-9 8" fill="none" stroke="var(--red)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect width="960" height="882" rx="23" fill="var(--paper)"/>
+    <!-- The browser and the MCP client use separate credentials. -->
+    <g transform="matrix(1 .15 -.38 .86 80 17)">
+      <rect y="4" width="134" height="91" rx="8" fill="var(--rule)" stroke="var(--ink)" stroke-width="1.4"/>
+      <rect width="134" height="91" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/>
+      <path d="M0 18h134" class="rule"/>
+      <circle cx="11" cy="9" r="3" fill="var(--coral)"/>
+      <g fill="var(--rule)"><circle cx="21" cy="9" r="3"/><circle cx="31" cy="9" r="3"/><rect x="48" y="7" width="71" height="4" rx="2"/></g>
+      <rect x="8" y="26" width="73" height="56" rx="5" fill="var(--tint)"/>
+      <path d="M19 51h25a12.5 12.5 0 0 1-25 0" fill="var(--green)"/>
+      <path d="M29 48q-4-4 3-10M39 34v8m-4-4h8" stroke="var(--coral)" stroke-width="2.7" fill="none"/>
+      <path d="M53 49h17m-17 8h10M18 73h53" stroke="var(--green)" stroke-width="3"/>
+      <rect x="89" y="26" width="37" height="56" rx="5" fill="var(--peach)"/>
+      <path d="M99 38h17m-17 9h12m-12 9h15" stroke="var(--red)" stroke-width="2.5"/>
+      <rect x="96" y="65" width="23" height="10" rx="3" fill="var(--coral)"/>
+    </g>
+    <g class="full">
+      <text x="440" y="47" class="label">React web app</text>
+      <text x="440" y="76">Chat · Explore · Cart · Groups · Orders</text>
+      <text x="440" y="102" class="note">TanStack Query cache · Zustand UI state</text>
+      <g transform="matrix(.73 .11 -.27 .66 684 33)">
+        <rect y="5" width="109" height="81" rx="8" fill="var(--rule)" stroke="var(--ink)" stroke-width="2"/>
+        <rect width="109" height="81" rx="8" fill="var(--bar)"/>
+        <path d="M14 18l8 6-8 6m17-6h56m-56 13h26m9 0h26M31 50h40" stroke="var(--on-bar)" stroke-width="4" fill="none"/>
+        <path d="M31 64h11" stroke="var(--coral)" stroke-width="6"/>
+      </g>
+      <text x="850" y="49" class="label">MCP clients</text>
+      <text x="850" y="76">External apps</text>
+      <text x="850" y="101">or Playground</text>
+    </g>
+    <g class="short">
+      <text x="433" y="62" class="label">React web app</text>
+      <text x="433" y="104">Chat, shop, track</text>
+      <text x="801" y="62" class="label">MCP client</text>
+      <text x="801" y="104">or Playground</text>
+    </g>
+    <path d="M36 128H658M685 128H924" class="rule"/>
+    <path d="M58 139V187" class="flow"/>
+    <path d="M239 187V139" class="return"/>
+    <path d="M449 187V139" class="return"/>
+    <path d="M702 139V187" class="flow" marker-start="url(#down)"/>
+    <g class="full">
+      <text x="133" y="170">HTTP requests</text>
+      <text x="339" y="170" class="tool">Chat · NDJSON</text>
+      <text x="548" y="170" class="tool">Orders · SSE</text>
+      <text x="818" y="170">Streamable HTTP</text>
+    </g>
+    <g class="short">
+      <text x="136" y="174">HTTP</text>
+      <text x="335" y="174" class="tool">Chat</text>
+      <text x="556" y="174" class="tool">Orders</text>
+      <text x="815" y="174">HTTP</text>
+    </g>
+    <!-- One Next.js application. Profile and group operations have their own handlers. -->
+    <rect x="16" y="188" width="928" height="551" rx="20" fill="var(--inset)" stroke="var(--rule)"/>
+    <rect x="30" y="201" width="630" height="89" rx="13" fill="var(--bar)"/>
+    <rect x="676" y="201" width="254" height="89" rx="13" fill="var(--bar)"/>
+    <g class="full">
+      <text class="api" x="345" y="237">Next.js App Router · /api/*</text>
+      <text class="auth" x="345" y="266">Better Auth session or guest cookie</text>
+      <text class="api" x="803" y="237">/mcp</text>
+      <text class="auth" x="803" y="266">Evaluation bearer token</text>
+    </g>
+    <g class="short">
+      <text class="api" x="345" y="239">Next.js · /api/*</text>
+      <text class="auth" x="345" y="276">Session or guest cookie</text>
+      <text class="api" x="803" y="239">/mcp</text>
+      <text class="auth" x="803" y="276">Bearer token</text>
+    </g>
+    <path d="M160 299V328" class="flow"/>
+    <path d="M553 299V328" class="flow"/>
+    <path d="M803 299V511" class="flow"/>
+    <path d="M358 299V403" class="rule" style="stroke:var(--line);stroke-width:2.6"/>
+    <text x="358" y="437" class="full">Direct</text>
+    <text x="358" y="462" class="full">API calls</text>
+    <text x="358" y="447" class="short">Direct</text>
+    <path d="M358 480V596" class="flow"/>
+    <rect x="30" y="337" width="260" height="386" rx="14" class="panel"/>
+    <g class="full">
+      <g transform="translate(160 378)" stroke="var(--green)" fill="var(--tint)" stroke-width="2.5">
+        <circle cx="-16" cy="-8" r="9"/><circle cx="16" cy="-8" r="9"/>
+        <path d="M-32 15q1-14 16-14t16 14M0 15Q1 1 16 1t16 14"/>
+        <circle cy="-2" r="11"/><path d="M-20 23q0-15 20-15t20 15Z"/>
+      </g>
+      <text x="160" y="435" class="label">Profiles &amp; groups</text>
+      <text x="160" y="467">Preferences, favourites</text>
+      <text x="160" y="494">Room membership</text>
+      <text x="160" y="521">Host controls</text>
+      <path d="M53 545H267" class="rule"/>
+      <text x="160" y="582" class="label">Optional APIs</text>
+      <text x="160" y="617" class="tool">Groq Whisper</text>
+      <text x="160" y="641" class="note">Voice transcription</text>
+      <text x="160" y="675" class="tool">Open-Meteo</text>
+      <text x="160" y="699" class="note">City weather</text>
+    </g>
+    <g class="short">
+      <text x="160" y="397" class="label">Profiles</text>
+      <text x="160" y="443" class="label">&amp; groups</text>
+      <text x="160" y="493">Members</text>
+      <text x="160" y="535">Host rules</text>
+      <path d="M53 558H267" class="rule"/>
+      <text x="160" y="603" class="label">Optional</text>
+      <text x="160" y="651">Voice</text>
+      <text x="160" y="694">Weather</text>
+    </g>
+    <rect x="425" y="337" width="310" height="129" rx="14" class="panel"/>
+    <g class="full">
+      <text class="label" x="580" y="368">Genie · /api/chat</text>
+      <text x="580" y="397">Local language rules</text>
+      <text x="580" y="421">Conversation state</text>
+      <text x="580" y="446" class="tool">Optional Groq assistance</text>
+    </g>
+    <g class="short">
+      <text class="label" x="580" y="375">Genie</text>
+      <text x="580" y="415">Intent + state</text>
+      <text x="580" y="453" class="tool">Optional Groq</text>
+    </g>
+    <path d="M503 475V511" class="flow"/>
+    <text x="607" y="501" class="full">In memory</text>
+    <text x="634" y="504" class="short">In memory</text>
+    <rect x="425" y="520" width="505" height="48" rx="12" fill="var(--peach)" stroke="var(--red)" stroke-width="1.5"/>
+    <path class="full" d="M470 535l-11 10 11 10m26-20 11 10-11 10m-10-24-7 28" fill="none" stroke="var(--red)" stroke-width="3"/>
+    <text x="677" y="552" class="label tool full">15 shared MCP tools</text>
+    <text x="677" y="557" class="label tool short">15 MCP tools</text>
+    <path d="M677 576V596" class="flow"/>
+    <rect x="310" y="605" width="620" height="118" rx="14" fill="var(--tint)" stroke="var(--line)" stroke-width="1.5"/>
+    <g class="full">
+      <text class="label" x="620" y="637">Commerce service</text>
+      <text x="620" y="666">Zod validation · Cart locks · Transactional writes</text>
+      <path d="M332 681H908" class="rule"/>
+      <text x="620" y="708" style="fill:var(--ink)">Menu search · Cart edits · Checkout approval · Tracking</text>
+    </g>
+    <g class="short">
+      <text class="label" x="620" y="650">Commerce service</text>
+      <text x="620" y="699">Search · Cart · Checkout · Orders</text>
+    </g>
+    <!-- All application state shares one database, including Genie conversations. -->
+    <path d="M480 749V783" class="flow" marker-start="url(#down)"/>
+    <text x="370" y="773" class="full">Read and write</text>
+    <text x="583" y="773" class="full">node-postgres</text>
+    <g transform="translate(57 799)" stroke="var(--green)" stroke-width="2.2">
+      <path d="M0 10v40a33 10 0 0 0 66 0V10Z" fill="var(--tint)"/>
+      <ellipse cx="33" cy="10" rx="33" ry="10" fill="var(--surface)"/>
+      <path d="M0 24a33 10 0 0 0 66 0M0 37a33 10 0 0 0 66 0" fill="none"/>
+      <path d="M11 28v0m0 13v0m0 13v0" stroke-width="4"/>
+    </g>
+    <g class="full">
+      <text class="label" x="223" y="836">PostgreSQL</text>
+      <path d="M322 804v52M514 804v52M715 804v52" class="rule"/>
+      <text x="417" y="822">Accounts, profiles</text>
+      <text x="417" y="849">Sessions, tokens</text>
+      <text x="614" y="822">Conversations</text>
+      <text x="614" y="849">Messages, state</text>
+      <text x="822" y="822">Menus, carts, orders</text>
+      <text x="822" y="849">Confirmations</text>
+    </g>
+    <g class="short">
+      <text class="label" x="277" y="842">PostgreSQL</text>
+      <text x="676" y="819">Profiles, chats, menus</text>
+      <text x="676" y="859">Carts and orders</text>
+    </g>
+  </g>
+</svg>

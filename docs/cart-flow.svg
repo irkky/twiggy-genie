@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 864 702" width="864" height="702" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">Twiggy Genie · Three ways to add a dish</title>
+  <desc id="arch-desc">The web Add button calls the commerce service through an HTTP handler. Genie uses MCP tools in memory, with optional language help from Groq. External clients use those tools over Streamable HTTP with a bearer token. The same commerce service checks each request and saves valid cart changes in PostgreSQL.</desc>
+  <style>
+    svg {
+      --paper: #faf5e9; --surface: #fffdf7; --inset: #eee8d8;
+      --ink: #173f2f; --muted: #435d50; --rule: #aec0af;
+      --green: #246348; --tint: #dfeddf; --line: #487c60;
+      --red: #b83c23; --peach: #fce4d5; --coral: #eb5839;
+      --bar: #1d4a35; --on-bar: #fff9e9; --sub-bar: #d9ebda;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --paper: #102d22; --surface: #1c4133; --inset: #16372b;
+        --ink: #fff5e1; --muted: #d0dfd1; --rule: #547866;
+        --green: #9ad9af; --tint: #224e3b; --line: #9ad9af;
+        --red: #ffa58b; --peach: #50382e; --coral: #ff876a;
+        --bar: #d9edce; --on-bar: #123a2a; --sub-bar: #244c37;
+      }
+    }
+    text { text-anchor: middle; font: 17px Arial, Helvetica, sans-serif; fill: var(--muted) }
+    .title { font-weight: 700; font-size: 22px; fill: var(--ink) }
+    .code { font: 16px Consolas, "Liberation Mono", monospace; fill: var(--green) }
+    .heading { font: bold 14px Arial, Helvetica, sans-serif; letter-spacing: 2px; fill: var(--muted) }
+    .face { fill: var(--surface); stroke: var(--ink); stroke-width: 1.6 }
+    .panel { fill: var(--surface); stroke: var(--rule); stroke-width: 1.4 }
+    .wire { fill: none; stroke: var(--line); stroke-width: 2.6; marker-end: url(#arrow) }
+    .tools { fill: var(--red) }
+    .line { stroke: var(--rule); fill: none; stroke-width: 3 }
+    .compact { display: none }
+    @media (max-width: 599px) {
+      .wide { display: none }
+      .compact { display: inline }
+      .title { font-size: 36px }
+      .wire { stroke-width: 4 }
+      .route { font-size: 32px }
+      .heading { font-size: 25px }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="21" markerHeight="21" refX="17" refY="10" orient="auto">
+      <path d="M9 3l8 7-8 7" stroke="var(--line)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+    </marker>
+    <!-- The two browser actions share a window frame. -->
+    <g id="window">
+      <rect x="1" y="5" width="131" height="85" rx="8" fill="var(--rule)" stroke="var(--ink)" stroke-width="1.4"/>
+      <rect width="132" height="86" rx="8" class="face"/>
+      <path d="M0 18h132" stroke="var(--rule)" stroke-width="1.4"/>
+      <circle cx="11" cy="9" r="3" fill="var(--coral)"/>
+      <g fill="var(--rule)"><circle cx="21" cy="9" r="3"/><circle cx="31" cy="9" r="3"/><rect x="48" y="7" width="71" height="4" rx="2"/></g>
+    </g>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect width="864" height="702" rx="24" fill="var(--paper)"/>
+    <!-- A menu, a chat and an external tool call. -->
+    <g transform="matrix(1 .15 -.39 .86 107 17)">
+      <use href="#window"/>
+      <rect x="10" y="28" width="49" height="48" rx="6" fill="var(--peach)"/>
+      <circle cx="34" cy="52" r="19" class="face"/>
+      <path d="M22 49l18-10 6 15-18 10Z" fill="var(--coral)"/>
+      <path d="M27 57l14-8" fill="none" stroke="var(--paper)" stroke-width="2"/>
+      <path d="M70 33h49" stroke="var(--ink)" stroke-width="5"/>
+      <path d="M70 44h32" class="line"/>
+      <rect x="69" y="55" width="51" height="20" rx="6" fill="var(--green)"/>
+      <path d="M89 65h11m-5.5-5.5v11" stroke="var(--paper)" stroke-width="2.4"/>
+      <path d="M106 68l4 22 5-7 9-1Z" class="face"/>
+    </g>
+    <g transform="matrix(1 .15 -.39 .86 383 17)">
+      <use href="#window"/>
+      <rect x="50" y="26" width="71" height="17" rx="8" fill="var(--green)"/>
+      <path d="M61 34h46" stroke="var(--paper)" stroke-width="3"/>
+      <path d="M11 52h24a12 12 0 0 1-24 0" fill="var(--green)"/>
+      <path d="M22 50q-4-3 2-9M30 39v7m-3.5-3.5h7" stroke="var(--coral)" stroke-width="2.8" fill="none"/>
+      <path d="M44 53h56m-56 8h36" class="line"/>
+      <rect x="12" y="70" width="108" height="10" rx="5" fill="var(--inset)"/>
+      <circle cx="115" cy="75" r="5" fill="var(--coral)"/>
+    </g>
+    <g transform="matrix(1 .15 -.39 .86 659 17)">
+      <use href="#window"/>
+      <rect x="7" y="24" width="118" height="56" rx="5" fill="var(--bar)"/>
+      <path d="M17 34l7 6-7 6" stroke="var(--on-bar)" stroke-width="3" fill="none"/>
+      <path d="M34 40h51m-51 12h20m8 0h32M34 64h35" stroke="var(--sub-bar)" stroke-width="4" fill="none"/>
+      <path d="M78 64h7" stroke="var(--coral)" stroke-width="5"/>
+    </g>
+    <g class="wide">
+      <text class="title" x="156" y="143">Web app</text>
+      <text class="title" x="432" y="143">Web chat</text>
+      <text class="title" x="708" y="143">External MCP client</text>
+      <text x="156" y="169">Tap “Add” on a dish</text>
+      <text x="432" y="169">“Add a masala dosa”</text>
+      <text x="708" y="169">Call <tspan class="code">add_to_cart</tspan></text>
+    </g>
+    <g class="compact">
+      <text class="title" x="156" y="158">Web app</text>
+      <text class="title" x="432" y="158">Web chat</text>
+      <text class="title" x="708" y="158">MCP client</text>
+    </g>
+    <!-- Next.js hosts the HTTP handlers, Genie and commerce operations. -->
+    <rect x="15" y="202" width="834" height="389" rx="20" fill="var(--inset)" stroke="var(--rule)"/>
+    <text x="86" y="230" class="heading">NEXT.JS</text>
+    <path d="M156 182V235" class="wire"/>
+    <path d="M432 182V235" class="wire"/>
+    <path d="M708 182V235" class="wire"/>
+    <g class="panel">
+      <rect x="31" y="245" width="250" height="90" rx="13"/>
+      <rect x="307" y="245" width="250" height="90" rx="13"/>
+      <rect x="583" y="245" width="250" height="90" rx="13"/>
+    </g>
+    <g class="wide">
+      <text class="title" x="156" y="284">Cart API</text>
+      <text class="code" x="156" y="311">/api/tool/add_to_cart</text>
+      <text class="title" x="432" y="272">Genie <tspan class="code">/api/chat</tspan></text>
+      <text x="432" y="297">Intent and context</text>
+      <text x="432" y="320">Optional Groq support</text>
+      <text class="title" x="708" y="284">MCP endpoint</text>
+      <text x="708" y="311"><tspan class="code">/mcp</tspan> · bearer token</text>
+    </g>
+    <g class="compact">
+      <text class="title" x="156" y="302">Cart API</text>
+      <text class="title" x="432" y="302">Genie</text>
+      <text class="title" x="708" y="302">/mcp</text>
+    </g>
+    <text x="156" y="371" class="route">Direct call</text>
+    <text x="432" y="371" class="route">In memory</text>
+    <text x="708" y="371" class="route wide">Streamable HTTP</text>
+    <text x="708" y="371" class="route compact">HTTP</text>
+    <path d="M156 385V487" class="wire"/>
+    <path d="M432 385V405" class="wire"/>
+    <path d="M708 385V405" class="wire"/>
+    <rect x="307" y="414" width="526" height="49" rx="13" fill="var(--peach)" stroke="var(--red)" stroke-width="1.5"/>
+    <path d="M353 429l-11 10 11 10m26-20 11 10-11 10m-10-24-7 28" fill="none" stroke="var(--red)" stroke-width="3"/>
+    <text x="570" y="446" class="title tools wide">Shared MCP tools</text>
+    <text x="570" y="451" class="title tools compact">MCP tools</text>
+    <path d="M570 470V487" class="wire"/>
+    <!-- Both incoming paths end at the same transaction boundary. -->
+    <rect x="31" y="497" width="802" height="77" rx="13" fill="var(--bar)"/>
+    <g transform="translate(70 513)" stroke="var(--on-bar)" stroke-width="2.5" fill="none">
+      <path d="M22 0Q10 7 2 7v11q0 17 20 27 20-10 20-27V7Q32 7 22 0Z"/>
+      <path d="M12 21l7 7 13-14"/>
+    </g>
+    <text class="title wide" x="432" y="529" style="fill:var(--on-bar)">Commerce service</text>
+    <text class="wide" x="432" y="555" style="fill:var(--sub-bar)">Checks availability, diet, listed allergens and cart rules</text>
+    <text class="title compact" x="432" y="548" style="fill:var(--on-bar)">Commerce service</text>
+    <path d="M432 583V612" class="wire"/>
+    <g transform="translate(235 625)" stroke="var(--green)" stroke-width="2">
+      <path d="M0 10v40a30 10 0 0 0 60 0V10Z" fill="var(--tint)"/>
+      <ellipse cx="30" cy="10" rx="30" ry="10" fill="var(--surface)"/>
+      <path d="M0 24a30 10 0 0 0 60 0M0 37a30 10 0 0 0 60 0" fill="none"/>
+      <path d="M10 27v0m0 13v0m0 13v0" stroke-width="4"/>
+    </g>
+    <text class="title wide" x="471" y="648">PostgreSQL</text>
+    <text class="wide" x="471" y="674">Stores the updated cart for the user</text>
+    <text class="title compact" x="471" y="668">PostgreSQL</text>
+  </g>
+</svg>

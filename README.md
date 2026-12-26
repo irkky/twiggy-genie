@@ -175,28 +175,64 @@ Set these on the server and restart after changes. See the [configuration](src/b
 
 ## Architecture
 
-Next.js serves the website, HTTP API and Model Context Protocol (MCP) endpoint. Genie calls [MCP tools](src/shared/contracts/mcp-tools.ts) in memory. External clients call them over Streamable HTTP. The tools and the website’s cart controls use the same [commerce service](src/backend/application/commerce/execute.ts).
+**One Next.js application** serves the React website, the HTTP API and the Model Context Protocol (MCP) endpoint. Web routes call the [commerce service](src/backend/application/commerce/execute.ts) directly. Genie and external clients reach it through the same [15 MCP tools](src/shared/contracts/mcp-tools.ts).
+
+<picture>
+  <img src="docs/architecture.svg" width="100%" alt="Twiggy Genie system overview. Next.js handles browser sessions, profiles, groups and chat. Genie uses MCP in memory, while external clients use a bearer token over HTTP. Direct requests and MCP tools share search, cart, checkout and order logic. PostgreSQL stores application state. Chat replies and order updates stream back to the browser.">
+</picture>
+
+- **[Identity](src/backend/infrastructure/authentication/auth.ts)** comes from a Better Auth session or guest cookie on the website. The [MCP endpoint](src/app/mcp/route.ts) requires an evaluation bearer token, including for the built-in Playground.
+- **[Genie](src/backend/application/agent/genie.ts)** uses the message, profile and conversation state to decide whether to ask a question or [call tools in memory](src/backend/interfaces/mcp/client.ts). Groq can help interpret requests and phrase replies. Typed chat works without a model key.
+- **[Commerce](src/backend/application/commerce/commerce-service.ts)** handles menu search, dietary checks, cart edits and orders. The [checkout service](src/backend/application/checkout/checkout-service.ts) checks the current bill and the user’s approval before saving an order.
+- **Live updates** travel back to the browser on two streams. Chat replies arrive as newline-delimited JSON. [Order events](src/backend/interfaces/events/order-events.ts) use server-sent events (SSE) with [polling as a fallback](src/frontend/components/layout/AppShell.tsx). The [delivery simulation](src/backend/domain/orders/order-lifecycle.ts) derives status from elapsed time and cancellation state.
+
+[Architecture notes](ARCHITECTURE.md) · [Database relationships](ARCHITECTURE.md#storage) · [Conversation state](docs/reports/DST.md)
+
+<details>
+<summary><strong>How Genie handles a message</strong> · Context, tools and memory</summary>
 
 ```mermaid
-flowchart TD
-    Web(["Web app"]) -->|Chat| Genie["Genie · intent and context"]
-    Web -->|Cart edits| API["HTTP routes"]
-    Genie <-.->|Optional| Groq["Groq"]
-    Genie -->|In memory| Tools["MCP tools"]
-    Client(["External client"]) -->|"/mcp · bearer token"| Tools
-    API --> Service["Commerce service"]
-    Tools --> Service
-    Service --> DB[("PostgreSQL")]
-    classDef primary fill:#1D4A35,stroke:#759B83,color:#FAF5E9
-    classDef paper fill:#FAF5E9,stroke:#B95039,color:#1D4A35
-    class Web,Client,DB primary
-    class Genie,Tools,API,Service,Groq paper
+sequenceDiagram
+    participant Web as Browser
+    participant G as Genie
+    participant DB as PostgreSQL
+    participant T as MCP tools
+    Web->>G: POST /api/chat
+    G->>DB: Load profile and conversation
+    DB-->>G: Preferences, state and revision
+    G->>G: Interpret the request locally or with Groq
+    opt Read data for the reply
+        G->>T: Search the menu or inspect the cart
+        T-->>G: Validated results
+    end
+    G->>DB: Lock the conversation and recheck context
+    alt Conversation or profile changed
+        G-->>Web: Ask the user to refresh
+    else Context is current
+        opt A cart or order change is requested
+            G->>T: Submit the action for server checks
+            T-->>G: Action result
+        end
+        G->>DB: Save messages and updated state
+        DB-->>G: Commit
+        G-->>Web: Send final reply
+    end
 ```
 
-- **[Search](src/backend/domain/catalogue/search.ts)** filters by city, diet and listed allergens before ranking dishes. It combines exact terms, regional names, spelling corrections and BM25 text scores.
-- **[Conversation](docs/reports/DST.md)** keeps the current choices and constraints in PostgreSQL. Genie checks the conversation revision and profile before saving a turn. A stale tab must refresh before continuing.
-- **[Checkout](src/backend/application/checkout/checkout-service.ts)** requires a current preview and approval. [Groq](src/backend/application/agent/llm-first.ts) can interpret a request and help phrase the reply. The server resolves the dish, calculates the bill and verifies confirmation.
-- **[Delivery](src/backend/domain/orders/order-lifecycle.ts)** advances on a timer. The browser receives server-sent events and polls if the stream drops. The [menu estimate](src/backend/infrastructure/repositories/catalogue-repository.ts) uses preparation time and distance.
+Genie also rechecks the cart version when it relied on a snapshot. The [language model](src/backend/application/agent/llm-first.ts) can suggest an interpretation. The user approves the order and the server verifies that approval.
+
+</details>
+
+<details>
+<summary><strong>How a dish gets into the cart</strong> · Web, chat and MCP</summary>
+
+<picture>
+  <img src="docs/cart-flow.svg" width="100%" alt="The Add button goes through the cart API. Genie calls add_to_cart in memory and external clients use Streamable HTTP. The commerce service checks the dish and saves the cart in PostgreSQL.">
+</picture>
+
+The [web cart](src/frontend/hooks/cartQueue.ts) queues edits in order. [Search](src/backend/domain/catalogue/search.ts) filters by city, diet and listed allergens, then ranks dishes using exact terms, regional names, spelling corrections and BM25 scores. The [menu estimate](src/backend/infrastructure/repositories/catalogue-repository.ts) uses preparation time and distance.
+
+</details>
 
 <details>
 <summary><strong>How checkout verifies approval</strong></summary>
