@@ -1,3 +1,9 @@
+import type { SearchControl } from "../../../shared/schemas/chat";
+import {
+  awaitingAction,
+  prepareControl,
+  searchContext,
+} from "./search-controls";
 import { diagnostics, processingMode, type Stage } from "./diagnostics";
 import { cartKey } from "./cart-controls";
 import { cartDirective } from "../nlu/cart-directive";
@@ -25,7 +31,7 @@ import type { Message } from "../../../shared/types/message";
 import { executePrepared } from "./agent";
 import { registry } from "../nlu/registry";
 import { prepareTurn, readOnlyTool } from "./turn";
-import { loadState, persistable, type State } from "./state";
+import { loadState, persistable } from "./state";
 import { hash } from "../../infrastructure/security/digest";
 
 import type { Interpreter, Send } from "../nlu/contract";
@@ -36,23 +42,12 @@ const chatLocks = new Pool({
   max: 2,
   connectionTimeoutMillis: 20000,
 });
-function awaitingAction(state: State) {
-  return !!(
-    state.pending ||
-    state.approval ||
-    state.edit ||
-    state.swap ||
-    state.quantityChoice ||
-    state.removal ||
-    state.choiceTask ||
-    state.awaiting
-  );
-}
 export function chatStream(
   uid: string,
   b: {
     requestId?: string;
     expectedRevision?: number;
+    searchControl?: SearchControl;
     text: string;
     cid?: string;
     fallback?: boolean;
@@ -66,7 +61,8 @@ export function chatStream(
   return new Response(
     new ReadableStream({
       async start(ctrl) {
-        const started = performance.now();
+        const started = performance.now(),
+          received = Date.now();
         const meter = turnMeter();
         let active: Stage = "interpret";
         const routing = b.fallback ? "local" : config.routing;
@@ -93,10 +89,10 @@ export function chatStream(
         const client = await connect(
           uid,
           (t) => {
-            if (b.retry)
+            if (b.retry || b.searchControl)
               check(
                 readOnlyTool(t),
-                "Only read-only replies can be retried.",
+                "Only read-only actions are available here.",
                 409,
               );
             trace.push(t);
@@ -137,7 +133,11 @@ export function chatStream(
             case when $3 then (select json_agg(recent order by recent.id desc) from
               (select id,body->>'role' as role,left(body->>'text',220) as text from messages where cid=c.id order by id desc limit 6) recent)
             end as recent from profiles p left join conversations c on c.uid=p.uid and c.id=$2 where p.uid=$1`,
-            [uid, cid ?? null, first && !!cid && !control(b.text)],
+            [
+              uid,
+              cid ?? null,
+              first && !!cid && !b.searchControl && !control(b.text),
+            ],
           );
           const row = load.rows[0];
           check(row && (!cid || row.id), "Conversation unavailable.");
@@ -148,6 +148,18 @@ export function chatStream(
             "The conversation changed. Refresh before continuing.",
             409,
           );
+          if (b.searchControl) {
+            check(
+              cid &&
+                b.expectedRevision === revision &&
+                !b.retry &&
+                !b.uncertain &&
+                b.source !== "voice",
+              "Refresh your search to use these controls.",
+              409,
+            );
+            monitor.data.interpret.outcome = "control";
+          }
           if (b.retry) {
             check(
               cid && b.expectedRevision === revision && !awaitingAction(state),
@@ -190,26 +202,38 @@ export function chatStream(
                   response: rows[i].text,
                 });
           }
-          const decision =
-            first || b.uncertain || state.removal || cartDirective(b.text)
-              ? await prepareFirst({
-                  text: b.text,
-                  p: row.data,
-                  state,
-                  m,
-                  send,
-                  language: b.language,
-                  uncertain: b.uncertain,
-                  replies,
-                  monitor,
-                  model:
-                    enabled && first
-                      ? conversationModel(budget, send)
-                      : undefined,
-                  recent,
-                  deadline: budget.deadline,
-                })
-              : undefined;
+          const decision: Awaited<ReturnType<typeof prepareFirst>> | undefined =
+            b.searchControl
+              ? {
+                  prepared: await prepareControl(
+                    b.searchControl,
+                    b.text,
+                    b.language === "hi",
+                    row.data,
+                    state,
+                    m,
+                    send,
+                  ),
+                }
+              : first || b.uncertain || state.removal || cartDirective(b.text)
+                ? await prepareFirst({
+                    text: b.text,
+                    p: row.data,
+                    state,
+                    m,
+                    send,
+                    language: b.language,
+                    uncertain: b.uncertain,
+                    replies,
+                    monitor,
+                    model:
+                      enabled && first
+                        ? conversationModel(budget, send)
+                        : undefined,
+                    recent,
+                    deadline: budget.deadline,
+                  })
+                : undefined;
           const prepared =
             decision?.prepared ??
             (await prepareTurn(b.text, row.data, state, m, send, provider));
@@ -345,8 +369,19 @@ export function chatStream(
             );
           msg.trace = trace;
           if (decision) msg.mode = processingMode(monitor.data);
+          msg.at = Date.now();
           msg.revision = saved.tracking?.revision;
+          if (!msg.order && !msg.preview) {
+            msg.search = searchContext(saved, row.data, msg.at);
+            if (
+              msg.phase === "suggest" &&
+              saved.suggestedId &&
+              msg.foods?.some((d) => d.id === saved.suggestedId && d.open)
+            )
+              msg.choiceId = saved.suggestedId;
+          }
           if (
+            !b.searchControl &&
             !msg.preview &&
             !msg.order &&
             !awaitingAction(saved) &&
@@ -364,7 +399,7 @@ export function chatStream(
             "insert into messages(cid,body) values($1,$2),($1,$3)",
             [
               cid,
-              { role: "user", text: b.text },
+              { role: "user", text: b.text, at: received },
               {
                 ...msg,
                 metrics: meter.snapshot(prepared, state, msg, monitor.data),

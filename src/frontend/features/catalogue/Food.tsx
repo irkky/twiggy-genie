@@ -81,10 +81,14 @@ export function Grid({
   foods,
   cart,
   badges,
+  featured,
+  renderAsk,
 }: {
   foods: Food[];
   cart?: Cart;
   badges?: Map<string, string>;
+  featured?: { id: string; label: string; reason: string };
+  renderAsk?: (d: Food) => React.ReactNode;
 }) {
   const { add, busy, editing, update } = useShop();
   const sending = useUI((s) => !!s.sending);
@@ -92,22 +96,37 @@ export function Grid({
     <div className="gridFood">
       {foods.map((d) => {
         const line = cart?.items.find((x) => x.mine && x.id === d.id);
+        const choice = featured?.id === d.id ? featured : undefined;
         const badge = !d.open
           ? "Closed"
-          : badges?.get(d.id) ||
-            (d.rating >= 4.8
-              ? "Top rated"
-              : d.eta <= 25
-                ? "Quick delivery"
-                : "");
+          : renderAsk
+            ? choice?.label
+            : badges?.get(d.id) ||
+              (d.rating >= 4.8
+                ? "Top rated"
+                : d.eta <= 25
+                  ? "Quick delivery"
+                  : "");
         return (
           <motion.article
             key={d.id}
+            className={
+              choice
+                ? foods.length % 2
+                  ? "genieChoice wideChoice"
+                  : "genieChoice"
+                : undefined
+            }
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
           >
             <SaveButton kind="dish" id={d.id} compactName={d.name} />
-            {badge && <span className="dishBadge">{badge}</span>}
+            {badge && (
+              <span className="dishBadge">
+                {choice && <Sparkle weight="fill" />}
+                {badge}
+              </span>
+            )}
             <button className="dish" onClick={() => openDish(d)}>
               <Photo d={d} />
               <div className="dishLine">
@@ -173,14 +192,19 @@ export function Grid({
                 </button>
               )}
             </div>
-            <button
-              className="askGenie"
-              disabled={sending}
-              onClick={() => ask(d)}
-            >
-              <Sparkle />
-              Ask Genie
-            </button>
+            {choice && <div className="choiceReason">{choice.reason}</div>}
+            {renderAsk ? (
+              renderAsk(d)
+            ) : (
+              <button
+                className="askGenie"
+                disabled={sending}
+                onClick={() => ask(d)}
+              >
+                <Sparkle />
+                Ask Genie
+              </button>
+            )}
           </motion.article>
         );
       })}

@@ -243,6 +243,21 @@ async function dispatch(
     s.awaiting = undefined;
     delete s.choiceTask;
     const op = operation;
+    if (op.kind === "refine") {
+      const c = await cart();
+      const result = await browse(
+        t,
+        browseIntent(t, s, c),
+        s,
+        c,
+        p,
+        m,
+        undefined,
+        turn.limits,
+        s.qty,
+      );
+      return say(result.text, result);
+    }
     if (op.kind === "remove" || op.kind === "clear") {
       const c = await cart();
       const tr = localize(detected ?? "en");
@@ -348,7 +363,13 @@ async function dispatch(
     if (op.kind === "details" || op.kind === "compare") {
       if (op.kind === "details") s.focus = s.options?.[op.position - 1]?.id;
       const response = answerQuestion(
-        op.kind === "details" ? "tell me about that" : op.comparison,
+        op.kind === "details"
+          ? op.question === "allergens"
+            ? "what allergens are listed for that"
+            : op.question === "spice"
+              ? "how spicy is that"
+              : "tell me about that"
+          : op.comparison,
         s,
         await cart(),
       );

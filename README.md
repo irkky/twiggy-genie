@@ -48,6 +48,10 @@ Open [localhost:3000](http://localhost:3000). For the optimized local build, sto
 
 ### Chat controls
 
+- **Genie’s choice** marks the recommended dish. Its explanation compares the displayed options or shows how the price fits your budget. **In focus** names the dish Genie is currently discussing.
+- Change the budget, delivery time or spice chips to rerun that search. A strict request like “under ₹300” shows the inclusive maximum of ₹299. Diet and exclusions stay protected. **Ask Genie** on a current result opens questions about that dish, including listed allergens. These controls use verified search data and cannot change your cart.
+- New messages show local dates and times. Long replies open at the beginning. Use **Latest** to jump to the end. Press Shift+Enter for a new line.
+
 - Open **Compare dishes** on a reply with multiple options. Choose price, delivery time, rating or spice to highlight the best values among those cards. The comparison uses that reply’s snapshot, so an older estimate may differ from the live menu.
 - Edit a message to load it into the composer. Sending adds a follow-up and keeps the original exchange. Cancel restores the previous draft. **Retry** repeats only the latest eligible read-only prompt in the current context. It cannot repeat cart changes, previews or confirmations.
 - Copy a reply or rate it helpful or unhelpful. Tap the selected thumb again to remove your rating. Feedback counts appear in `npm run eval:metrics`.

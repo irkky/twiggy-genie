@@ -251,3 +251,397 @@
   margin-bottom: 4px;
   font-size: 13px;
 }
+
+/* Active conversations */
+/* The chat scroll hook positions new turns. Browser scroll anchoring on
+   the sticky composer would otherwise pull the page past a long reply. */
+body:has(.conversation) {
+  overflow-anchor: none;
+}
+.thread .dayDivider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--tone);
+  font-size: 12px;
+  font-weight: 600;
+}
+.dayDivider::before,
+.dayDivider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--rule);
+}
+.messageTime {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--tone);
+  font-variant-numeric: tabular-nums;
+}
+.thread > .messageTime {
+  align-self: flex-end;
+  margin-top: -23px;
+}
+.who .messageTime {
+  margin-left: 3px;
+}
+.thread .replyText {
+  max-width: min(100%, 73ch);
+  line-height: 1.58;
+  overflow-wrap: anywhere;
+}
+.replyText > * + * {
+  margin-top: 0.7em;
+}
+.replyText strong {
+  font-weight: 710;
+}
+.replyText ul,
+.replyText ol {
+  padding-left: 1.3em;
+  margin-top: 0.45em;
+  list-style: disc;
+}
+.replyText ol {
+  list-style: decimal;
+}
+.replyText li + li {
+  margin-top: 0.35em;
+}
+.thread > .assistant {
+  min-width: 0;
+  gap: 12px;
+}
+.thread .assistant .prompts {
+  padding: 0;
+  width: 100%;
+  overflow: visible;
+  gap: 7px;
+}
+.thread .assistant .replyActions {
+  margin-top: -6px;
+}
+.searchControls {
+  width: 100%;
+  font-size: 13px;
+}
+.searchFocus {
+  margin-bottom: 9px;
+  overflow-wrap: anywhere;
+  color: var(--tone);
+}
+.searchFocus b {
+  color: var(--ink);
+  margin-right: 4px;
+}
+.filterRow,
+.editFilter,
+.dishQuestions > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.filterRow > *,
+.editFilter button,
+.dishQuestions > div button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 11px;
+  min-height: 34px;
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  background: var(--paper);
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.filterRow .unset {
+  background: transparent;
+  border-style: dashed;
+  color: var(--tone);
+}
+.filterRow svg {
+  font-size: 14px;
+}
+.filterRow button:hover,
+.filterRow button[aria-expanded="true"],
+.editFilter button:hover,
+.editFilter button[type="submit"],
+.dishQuestions > div button:hover {
+  color: var(--milk);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.editFilter {
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--paper);
+  margin-top: 8px;
+  gap: 8px;
+}
+.editFilter label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-weight: 650;
+}
+.editFilter input {
+  font-size: 16px;
+  max-width: 94px;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  padding: 5px 7px;
+}
+.thread .gridFood {
+  row-gap: 18px;
+  column-gap: 14px;
+}
+.thread .gridFood article {
+  padding: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--paper) 48%, transparent);
+}
+.thread .gridFood .cardHeart {
+  top: 17px;
+  right: 17px;
+}
+.thread .gridFood .genieChoice {
+  background: var(--paper);
+  border-color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}
+.genieChoice .dishBadge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--ink);
+  color: var(--paper);
+  top: 17px;
+  left: 17px;
+  line-height: 1.25;
+  max-width: calc(100% - 70px);
+}
+.genieChoice .dishBadge svg {
+  font-size: 15px;
+}
+.choiceReason {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--link);
+  font-weight: 650;
+  line-height: 1.35;
+}
+.thread .gridFood .askGenie {
+  color: var(--ink);
+  font-size: 13px;
+}
+.dishQuestions > div {
+  font-size: 12px;
+  margin-top: 4px;
+  scroll-margin-block-end: 210px;
+}
+.dishQuestions > div button {
+  padding: 6px 9px;
+}
+.dishQuestions .askGenie[aria-expanded="true"] {
+  color: var(--link);
+}
+.thread .gridFood article:only-child {
+  grid-column: 1/-1;
+  max-width: 360px;
+}
+.conversation .composer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: center;
+  padding: 9px 11px 9px 16px;
+}
+.conversation .composer > .between {
+  display: contents;
+}
+.conversation .composer .editBanner,
+.conversation .composer .voiceStatus {
+  grid-column: 1/-1;
+  grid-row: 1;
+}
+.conversation .composer .voiceStatus {
+  grid-row: 2;
+}
+.conversation .composer .row {
+  grid-row: 3;
+  gap: 5px;
+}
+.conversation .composer .row:first-child {
+  grid-column: 1;
+}
+.conversation .composer .row:last-child {
+  grid-column: 3;
+}
+.chat .composer textarea {
+  max-height: 144px;
+  line-height: 1.5;
+  overflow-y: auto;
+}
+.chat.conversation .composer textarea {
+  grid-row: 3;
+  grid-column: 2;
+  min-height: 24px;
+  font-size: 16px;
+}
+.conversation .composer .tiny {
+  padding: 0 9px 0 0;
+  min-height: 32px;
+}
+.conversation .jumpLatest {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 14px;
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  font-size: 13px;
+  box-shadow: 0 2px 10px #0002;
+  border: 1px solid var(--milk);
+}
+.jumpLatest svg {
+  font-size: 16px;
+}
+@media (max-width: 600px) {
+  .conversation .jumpLatest {
+    right: calc(50% - 18px);
+    width: 36px;
+    height: 36px;
+    justify-content: center;
+    padding: 0;
+  }
+  .conversation .jumpLatest span {
+    display: none;
+  }
+  .conversation .composer {
+    gap: 0 6px;
+    padding: 7px 8px 7px 12px;
+  }
+  .conversation .composer .row {
+    gap: 3px;
+  }
+  .conversation .composer .icon {
+    width: 34px;
+    height: 38px;
+  }
+  .conversation .composer .send {
+    width: 38px;
+    height: 38px;
+  }
+  .conversation .composer .tiny {
+    font-size: 12px;
+    padding-right: 6px;
+  }
+  .filterRow {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .filterRow > * {
+    min-height: 33px;
+    padding: 6px 9px;
+    gap: 4px;
+  }
+  .thread .gridFood {
+    gap: 12px 10px;
+  }
+  .thread .gridFood article {
+    padding: 7px;
+    border-radius: 14px;
+  }
+  .thread .gridFood .cardHeart {
+    top: 13px;
+    right: 13px;
+  }
+  .thread .gridFood .wideChoice {
+    grid-column: 1/-1;
+    max-width: none;
+    padding: 11px 11px 8px;
+    --thumb: min(35%, 132px);
+  }
+  .thread .wideChoice .dish .photo {
+    position: absolute;
+    left: 11px;
+    top: 11px;
+    width: var(--thumb);
+    height: 120px;
+    aspect-ratio: auto;
+  }
+  .thread .wideChoice :is(.dishLine, .menuLink, .metrics, .between) {
+    margin-left: calc(var(--thumb) + 22px);
+  }
+  .thread .wideChoice .dishLine {
+    margin-top: 34px;
+    line-height: 1.2;
+  }
+  .thread .wideChoice .dishLine strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .thread .wideChoice .menuLink {
+    max-width: calc(100% - var(--thumb) - 22px);
+  }
+  .thread .wideChoice .dishBadge {
+    top: 10px;
+    left: calc(var(--thumb) + 25px);
+    max-width: calc(100% - var(--thumb) - 72px);
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .thread .wideChoice .cardHeart {
+    top: 7px;
+    right: 7px;
+    background: transparent;
+    box-shadow: none;
+  }
+  .thread .wideChoice .metrics {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .thread .wideChoice .metrics svg {
+    width: 13px;
+  }
+  .thread .wideChoice .metrics span {
+    padding: 0;
+  }
+  .thread .wideChoice .between {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .thread .wideChoice .choiceReason {
+    border-top: 1px solid var(--rule);
+    padding-top: 8px;
+  }
+  .thread .genieChoice .choiceReason {
+    font-size: 12px;
+  }
+  .thread .gridFood .askGenie {
+    margin-top: 3px;
+  }
+}
+@media (max-width: 380px) {
+  .thread .wideChoice .dishBadge svg {
+    display: none;
+  }
+  .thread .wideChoice .metrics .heat {
+    display: none;
+  }
+  .thread .gridFood article .between {
+    flex-wrap: wrap;
+  }
+}

@@ -1,3 +1,4 @@
+import { recognize } from "../nlu/recognize";
 import { parseTurn } from "../nlu/parse";
 import { registry } from "../nlu/registry";
 import { classify } from "../nlu/classify";
@@ -14,7 +15,12 @@ export type Operation =
   | { kind: "confirm"; track: boolean }
   | { kind: "track" | "reorder" | "history" | "receipt"; id?: string }
   | { kind: "review" | "cart" }
-  | { kind: "details"; position: number }
+  | { kind: "refine" }
+  | {
+      kind: "details";
+      position: number;
+      question?: "details" | "allergens" | "spice";
+    }
   | { kind: "compare"; comparison: string };
 
 export function resolvedInput(
@@ -41,7 +47,7 @@ export function resolvedInput(
     validation: "valid",
     provider: "skipped",
     objectives,
-    mentions: [],
+    mentions: op.kind === "refine" ? recognize(node, 0, 0) : [],
     fuzzy: undefined,
     reference: op.kind === "add" ? "focus" : undefined,
   };

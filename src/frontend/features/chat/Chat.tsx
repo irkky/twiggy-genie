@@ -4,7 +4,14 @@ import { Comparison } from "./Comparison";
 import { Progress, Welcome, stepLabel } from "./ChatProgress";
 import { ReplyActions } from "./ReplyActions";
 import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
-import { useState, useEffect, useRef } from "react";
+import { Fragment, useState, useEffect } from "react";
+import { ArrowDown } from "@phosphor-icons/react/dist/csr/ArrowDown";
+import { controlText } from "@/shared/search-control";
+import type { SearchControl } from "@/shared/schemas/chat";
+import { SearchControls, DishQuestions, useLiveSearch } from "./SearchControls";
+import { MessageBody, DayDivider, MessageTime } from "./MessageBody";
+import { featuredChoice } from "./choice";
+import { useChatScroll } from "./useChatScroll";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUp } from "@phosphor-icons/react/dist/csr/ArrowUp";
 import { ArrowRight } from "@phosphor-icons/react/dist/csr/ArrowRight";
@@ -20,7 +27,15 @@ import type { Food } from "@/shared/types/food";
 import type { Cart } from "@/shared/types/cart";
 import type { Message } from "@/shared/types/message";
 import type { Order } from "@/shared/types/order";
-import { useUI, go, set, show, fail, fresh } from "@/frontend/store/ui-store";
+import {
+  useUI,
+  openDish,
+  go,
+  set,
+  show,
+  fail,
+  fresh,
+} from "@/frontend/store/ui-store";
 import { QuickReplies } from "./QuickReplies";
 import { usePendingCart } from "@/frontend/hooks/cartQueue";
 import { usePicks } from "./usePicks";
@@ -67,8 +82,18 @@ export function Chat({
     [stopPlayback],
   );
   const tr = (en: string, hindi: string) => (hi ? hindi : en);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const { input, end, composer, away, jump } = useChatScroll(
+    messages,
+    busy,
+    text,
+  );
+  const search = useLiveSearch(messages.at(-1)?.search);
+  const disabled =
+    !ready || busy || syncing || voice.active || !!text.trim() || !!editing;
+  function apply(action: SearchControl, dish?: string) {
+    if (!disabled && search)
+      void send(controlText(action, hi, dish), false, action);
+  }
   const chatting = messages.length > 0;
   const sections = usePicks(
     ready && !chatting,
@@ -92,9 +117,7 @@ export function Chat({
       budget={Math.min(300, user.profile.budget)}
       hi={hi}
       send={send}
-      disabled={
-        !ready || busy || syncing || voice.active || !!text.trim() || !!editing
-      }
+      disabled={disabled}
     />
   );
   const weatherLabel =
@@ -118,11 +141,8 @@ export function Chat({
       });
       return () => cancelAnimationFrame(task);
     }
-  }, [prefill]);
-  useEffect(() => {
-    if (chatting) end.current?.scrollIntoView({ block: "nearest" });
-  }, [messages.length, busy, chatting]);
-  async function send(prompt: string, retry = false) {
+  }, [prefill, input]);
+  async function send(prompt: string, retry = false, action?: SearchControl) {
     if (
       !ready ||
       usePendingCart.getState().cart ||
@@ -132,7 +152,10 @@ export function Chat({
     )
       return;
     voice.stopPlayback();
-    const next: Message[] = [...messages, { role: "user", text: prompt }];
+    const next: Message[] = [
+      ...messages,
+      { role: "user", text: prompt, at: Date.now() },
+    ];
     const token = Symbol();
     const current = () => useUI.getState().sending === token;
     set({ messages: next, sending: token });
@@ -150,6 +173,7 @@ export function Chat({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: prompt,
+          searchControl: action,
           source: prompt === text && !retry ? voice.source : undefined,
           uncertain: prompt === text && !retry ? voice.uncertain : undefined,
           retry: retry || undefined,
@@ -204,7 +228,7 @@ export function Chat({
     } catch (e) {
       if (!current() || complete) return;
       fail(e);
-      if (!retry) T((draft) => draft || prompt);
+      if (!retry && !action) T((draft) => draft || prompt);
       set((s) => ({ messages: s.messages.slice(0, messages.length), thread }));
       if (!thread) localStorage.removeItem("twig-thread");
     } finally {
@@ -286,142 +310,182 @@ export function Chat({
         </div>
       ) : (
         <div className="thread">
-          {messages.map((msg, i) => (
-            <div className={msg.role} key={i}>
-              {msg.role === "user" && (
-                <button
-                  className="editPrompt"
-                  title={tr("Edit message", "संदेश बदलें")}
-                  aria-label={tr("Edit message", "संदेश बदलें")}
-                  disabled={busy || voice.active}
-                  onClick={() => {
-                    edit({ index: i, draft: editing?.draft ?? text });
-                    voice.clearReview();
-                    T(msg.text);
-                    input.current?.focus();
-                    input.current?.scrollIntoView({ block: "nearest" });
-                  }}
+          {messages.map((msg, i) => {
+            const last = i === messages.length - 1;
+            const active =
+              last && msg.role === "assistant" ? search : undefined;
+            return (
+              <Fragment key={i}>
+                <DayDivider at={msg.at} prior={messages[i - 1]?.at} hi={hi} />
+                <div
+                  className={msg.role}
+                  data-latest-reply={
+                    last && msg.role === "assistant" ? true : undefined
+                  }
                 >
-                  <PencilSimple />
-                </button>
-              )}
-              {msg.role === "assistant" && (
-                <strong className="who">
-                  <Mark />
-                  Genie
-                </strong>
-              )}
-              <p
-                aria-live={
-                  msg.role === "assistant" && i === messages.length - 1
-                    ? "polite"
-                    : undefined
-                }
-                lang={/[\u0900-\u097f]/.test(msg.text) ? "hi" : "en"}
-              >
-                {msg.text}
-              </p>
-              {msg.weather && <WeatherCredit />}
-              {(!!msg.trace?.length || !!msg.mode) && (
-                <details>
-                  <summary>
-                    {tr("How Genie helped", "जीनी ने कैसे मदद की")}
-                  </summary>
-                  {msg.mode && (
-                    <div>
-                      <CheckCircle />{" "}
-                      {msg.mode === "Local"
-                        ? tr("Local rules", "स्थानीय नियम")
-                        : msg.mode}
-                    </div>
+                  {msg.role === "user" && (
+                    <button
+                      className="editPrompt"
+                      title={tr("Edit message", "संदेश बदलें")}
+                      aria-label={tr("Edit message", "संदेश बदलें")}
+                      disabled={busy || voice.active}
+                      onClick={() => {
+                        edit({ index: i, draft: editing?.draft ?? text });
+                        voice.clearReview();
+                        T(msg.text);
+                        input.current?.focus();
+                        input.current?.scrollIntoView({ block: "nearest" });
+                      }}
+                    >
+                      <PencilSimple />
+                    </button>
                   )}
-                  {[...new Set(msg.trace)].map((t, n) => (
-                    <div key={n}>
-                      <CheckCircle /> {stepLabel(t, hi)}
-                    </div>
+                  {msg.role === "assistant" && (
+                    <strong className="who">
+                      <Mark />
+                      Genie <MessageTime at={msg.at} hi={hi} />
+                    </strong>
+                  )}
+                  <MessageBody message={msg} live={last} />
+                  {active && (
+                    <SearchControls
+                      search={active}
+                      disabled={disabled}
+                      hi={hi}
+                      apply={apply}
+                    />
+                  )}
+                  {msg.weather && <WeatherCredit />}
+                  {msg.guideSources?.map(({ name, url }) => (
+                    <a key={name} href={url} rel="noreferrer" target="_blank">
+                      {name} · {tr("Example recipe", "उदाहरण रेसिपी")} ↗{" "}
+                    </a>
                   ))}
-                </details>
-              )}
-              {msg.guideSources?.map(({ name, url }) => (
-                <a key={name} href={url} rel="noreferrer" target="_blank">
-                  {name} · {tr("Example recipe", "उदाहरण रेसिपी")} ↗{" "}
-                </a>
-              ))}
-              {!!msg.foods?.length && (
-                <Comparison foods={msg.foods} hi={hi}>
-                  <Grid foods={msg.foods} cart={cart} />
-                </Comparison>
-              )}
-              {msg.preview && <ReceiptView cart={msg.preview} />}
-              {msg.order &&
-                orders.some(
-                  (o) =>
-                    o.order_id === msg.order?.order_id &&
-                    o.status !== msg.order.status,
-                ) && (
-                  <small>
-                    {tr(
-                      "Status has changed since this reply. The card shows the latest update.",
-                      "जवाब के बाद स्थिति बदल गई। नीचे नई स्थिति देखें।",
+                  {!!msg.foods?.length && (
+                    <Comparison foods={msg.foods} hi={hi}>
+                      <Grid
+                        foods={msg.foods}
+                        cart={cart}
+                        featured={featuredChoice(msg, hi)}
+                        renderAsk={(d) =>
+                          active ? (
+                            <DishQuestions
+                              hi={hi}
+                              food={d}
+                              disabled={disabled}
+                              apply={apply}
+                            />
+                          ) : (
+                            <button
+                              className="askGenie"
+                              onClick={() => openDish(d)}
+                            >
+                              {tr("View details", "जानकारी देखें")}
+                              <ArrowRight />
+                            </button>
+                          )
+                        }
+                      />
+                    </Comparison>
+                  )}
+                  {msg.preview && <ReceiptView cart={msg.preview} />}
+                  {msg.order &&
+                    orders.some(
+                      (o) =>
+                        o.order_id === msg.order?.order_id &&
+                        o.status !== msg.order.status,
+                    ) && (
+                      <small>
+                        {tr(
+                          "Status has changed since this reply. The card shows the latest update.",
+                          "जवाब के बाद स्थिति बदल गई। नीचे नई स्थिति देखें।",
+                        )}
+                      </small>
                     )}
-                  </small>
-                )}
-              {msg.order && (
-                <OrderCard
-                  o={
-                    orders.find((o) => o.order_id === msg.order?.order_id) ||
-                    msg.order
-                  }
-                />
-              )}
-              {i === messages.length - 1 &&
-                msg.phase &&
-                ["confirm", "again", "clear-confirm"].includes(msg.phase) && (
-                  <div className="row">
-                    <Button
-                      disabled={syncing || busy}
-                      onClick={() => send(tr("Yes", "हाँ"))}
-                    >
-                      {msg.phase === "clear-confirm"
-                        ? tr("Yes, clear cart", "हाँ, कार्ट खाली करो")
-                        : msg.phase === "again"
-                          ? tr("Confirm again", "दोबारा पुष्टि करें")
-                          : tr("Yes, place order", "हाँ, ऑर्डर कर दो")}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      disabled={syncing || busy}
-                      onClick={() => send(tr("No", "नहीं"))}
-                    >
-                      {tr("No", "नहीं")}
-                    </Button>
-                  </div>
-                )}
-              {msg.role === "assistant" && (
-                <ReplyActions
-                  thread={thread}
-                  message={msg}
-                  playback={
-                    voice.playback?.index === i ? voice.playback : undefined
-                  }
-                  onReplay={() => voice.speak(msg.text, i, true)}
-                  onStop={voice.stopPlayback}
-                  recording={voice.active}
-                  hi={hi}
-                  disabled={busy || voice.active || !!text.trim() || !!editing}
-                  retry={
-                    msg.retryable &&
-                    i === messages.length - 1 &&
-                    messages[i - 1]?.role === "user"
-                      ? () => send(messages[i - 1].text, true)
-                      : undefined
-                  }
-                />
-              )}
-            </div>
-          ))}
+                  {msg.order && (
+                    <OrderCard
+                      o={
+                        orders.find(
+                          (o) => o.order_id === msg.order?.order_id,
+                        ) || msg.order
+                      }
+                    />
+                  )}
+                  {i === messages.length - 1 &&
+                    msg.phase &&
+                    ["confirm", "again", "clear-confirm"].includes(
+                      msg.phase,
+                    ) && (
+                      <div className="row">
+                        <Button
+                          disabled={syncing || busy}
+                          onClick={() => send(tr("Yes", "हाँ"))}
+                        >
+                          {msg.phase === "clear-confirm"
+                            ? tr("Yes, clear cart", "हाँ, कार्ट खाली करो")
+                            : msg.phase === "again"
+                              ? tr("Confirm again", "दोबारा पुष्टि करें")
+                              : tr("Yes, place order", "हाँ, ऑर्डर कर दो")}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          disabled={syncing || busy}
+                          onClick={() => send(tr("No", "नहीं"))}
+                        >
+                          {tr("No", "नहीं")}
+                        </Button>
+                      </div>
+                    )}
+                  {last && !busy && replies}
+                  {(!!msg.trace?.length || !!msg.mode) && (
+                    <details>
+                      <summary>
+                        {tr("How Genie helped", "जीनी ने कैसे मदद की")}
+                      </summary>
+                      {msg.mode && (
+                        <div>
+                          <CheckCircle />{" "}
+                          {msg.mode === "Local"
+                            ? tr("Local rules", "स्थानीय नियम")
+                            : msg.mode}
+                        </div>
+                      )}
+                      {[...new Set(msg.trace)].map((t, n) => (
+                        <div key={n}>
+                          <CheckCircle /> {stepLabel(t, hi)}
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                  {msg.role === "assistant" && (
+                    <ReplyActions
+                      thread={thread}
+                      message={msg}
+                      playback={
+                        voice.playback?.index === i ? voice.playback : undefined
+                      }
+                      onReplay={() => voice.speak(msg.text, i, true)}
+                      onStop={voice.stopPlayback}
+                      recording={voice.active}
+                      hi={hi}
+                      disabled={
+                        busy || voice.active || !!text.trim() || !!editing
+                      }
+                      retry={
+                        msg.retryable &&
+                        i === messages.length - 1 &&
+                        messages[i - 1]?.role === "user"
+                          ? () => send(messages[i - 1].text, true)
+                          : undefined
+                      }
+                    />
+                  )}
+                </div>
+                {msg.role === "user" && <MessageTime at={msg.at} hi={hi} />}
+              </Fragment>
+            );
+          })}
           {busy && <Progress stream={stream} tool={tool} hi={hi} />}
-          {!busy && replies}
           <div ref={end} />
         </div>
       )}
@@ -431,7 +495,17 @@ export function Chat({
           {latest.status.replaceAll("_", " ")} <ArrowRight />
         </button>
       )}
-      <div className="composer">
+      <div className="composer" ref={composer}>
+        {chatting && away && (
+          <button
+            className="jumpLatest"
+            onClick={jump}
+            aria-label={tr("Jump to latest", "नवीनतम संदेश पर जाएँ")}
+          >
+            <ArrowDown weight="bold" />
+            <span>{tr("Latest", "नवीनतम")}</span>
+          </button>
+        )}
         {editing && (
           <div className="editBanner">
             <span>
@@ -483,11 +557,15 @@ export function Chat({
           aria-label={tr("Message Genie", "जीनी को संदेश भेजें")}
           value={text}
           maxLength={1500}
-          rows={2}
-          placeholder={tr(
-            "Try “Something spicy under ₹300, no peanuts”",
-            "लिखें “₹300 से कम में कुछ तीखा, बिना मूंगफली के”",
-          )}
+          rows={1}
+          placeholder={
+            chatting
+              ? tr("Ask Genie…", "जीनी से पूछें…")
+              : tr(
+                  "Try “Something spicy under ₹300, no peanuts”",
+                  "लिखें “₹300 से कम में कुछ तीखा, बिना मूंगफली के”",
+                )
+          }
           onChange={(e) => {
             voice.clearReview();
             T(e.target.value);
@@ -511,7 +589,7 @@ export function Chat({
               disabled={voice.active || busy}
               onClick={voice.toggleLanguage}
             >
-              {hi ? "हिन्दी · EN" : "EN · हिन्दी"}
+              {chatting ? tr("EN", "हिंदी") : hi ? "हिन्दी · EN" : "EN · हिन्दी"}
             </button>
             <button
               className="icon"

@@ -83,15 +83,17 @@ export async function prepareTurn(
     ? {
         draft: structuredClone(previous),
         goal:
-          operation.kind === "confirm" || operation.kind === "review"
-            ? "checkout"
-            : operation.kind === "track" ||
-                operation.kind === "history" ||
-                operation.kind === "receipt"
-              ? "track"
-              : operation.kind === "compare" || operation.kind === "details"
-                ? "compare"
-                : "cart",
+          operation.kind === "refine"
+            ? "discover"
+            : operation.kind === "confirm" || operation.kind === "review"
+              ? "checkout"
+              : operation.kind === "track" ||
+                  operation.kind === "history" ||
+                  operation.kind === "receipt"
+                ? "track"
+                : operation.kind === "compare" || operation.kind === "details"
+                  ? "compare"
+                  : "cart",
       }
     : planTurn(previous, input.turn, now, command?.kind, command?.target);
   if (!plan.reply && input.turn.validation === "valid") {

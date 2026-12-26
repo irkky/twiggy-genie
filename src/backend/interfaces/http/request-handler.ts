@@ -1,3 +1,4 @@
+import { searchControl } from "../../../shared/schemas/chat";
 import {
   conversations,
   editConversation,
@@ -213,6 +214,7 @@ async function dispatch(req: Request) {
             cid: z.string().uuid().optional(),
             requestId: z.uuid().optional(),
             expectedRevision: z.number().int().nonnegative().optional(),
+            searchControl: searchControl.optional(),
             fallback: z.boolean().optional(),
             retry: z.boolean().optional(),
             language: z.enum(["en", "hi"]).optional(),

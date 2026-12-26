@@ -3,7 +3,20 @@ import type {
   MCP,
   State,
 } from "../../src/backend/application/agent/agent-types";
-import { respond } from "../../src/backend/application/agent/agent";
+import {
+  prepareControl,
+  searchContext,
+} from "../../src/backend/application/agent/search-controls";
+import { controlText } from "../../src/shared/search-control";
+import {
+  searchControl,
+  type SearchControl,
+} from "../../src/shared/schemas/chat";
+import { featuredChoice } from "../../src/frontend/features/chat/choice";
+import {
+  executePrepared,
+  respond,
+} from "../../src/backend/application/agent/agent";
 import { search } from "../../src/backend/domain/catalogue/search";
 import { filters, food } from "../../src/shared/schemas/catalogue";
 import { profileSchema } from "../../src/shared/schemas/profile";
@@ -314,4 +327,138 @@ it("keeps the most restrictive diet through a correction and a topic switch", as
   await send("go back to those dosas");
   expect(state.filters).toMatchObject({ diet: "jain", query: "dosa" });
   expect(state.cap).toBe(349);
+});
+
+function interactiveSearch() {
+  const chat = thread(false, []);
+  async function apply(action: SearchControl, hi = false) {
+    const dish =
+      action.kind === "dish"
+        ? chat.state.options?.find((d) => d.id === action.id)
+        : undefined;
+    const text = controlText(action, hi, dish?.name);
+    const prepared = await prepareControl(
+      action,
+      text,
+      hi,
+      p,
+      chat.state,
+      chat.mcp,
+      () => {},
+    );
+    expect(prepared.readOnly).toBe(true);
+    return executePrepared(prepared, text, p, chat.state, chat.mcp);
+  }
+  return { ...chat, apply };
+}
+
+it("filters verified suggestions across languages without losing the original constraints", async () => {
+  const { send, state, calls, apply } = interactiveSearch();
+  await send("Show me spicy vegetarian food under 500, no peanuts");
+  expect(searchContext(state, p, Date.now())).toMatchObject({
+    budget: 499,
+    diet: "veg",
+    spice: "spicy",
+    excluded: ["peanut"],
+  });
+  expect((await apply({ kind: "budget", value: 300 }, true)).text).toMatch(
+    /[अ-ह]/,
+  );
+  expect(state.cap).toBe(300);
+  expect(state.filters?.min_spice).toBe(4);
+  await apply({ kind: "eta", value: 24 });
+  expect(state.options).toEqual([]);
+  expect(state.filters?.max_eta).toBe(24);
+  const result = await apply({ kind: "spice", value: "any" });
+  expect(result.foods?.map((d) => d.name)).toEqual(["Vada Pav"]);
+  expect(state.filters?.min_spice).toBeUndefined();
+  expect(state.filters?.exclude_allergens).toEqual(["peanut"]);
+  await apply({ kind: "eta", value: null });
+  expect(state.filters?.max_eta).toBeUndefined();
+  await apply({ kind: "each", value: 155 });
+  expect(state.unitCap).toBe(155);
+  expect(state.cap).toBe(300);
+  await apply({ kind: "spice", value: "mild" });
+  expect(state.options?.length).toBeGreaterThan(0);
+  expect(
+    state.options?.every(
+      (d) =>
+        d.spice_level <= 2 && d.price <= 155 && !d.allergens.includes("peanut"),
+    ),
+  ).toBe(true);
+  expect(
+    calls.every((c) =>
+      [
+        "search_restaurants",
+        "get_recommendations",
+        "get_order_history",
+        "view_cart",
+      ].includes(c),
+    ),
+  ).toBe(true);
+});
+
+it("keeps the search subject when a chip replaces an amount", async () => {
+  const { send, state, apply } = interactiveSearch();
+  await send("Show me dosa under 250");
+  await apply({ kind: "budget", value: 210 });
+  expect(state.filters?.query).toContain("dosa");
+  expect(state.options?.map((d) => d.name)).toEqual(["Dosa"]);
+});
+
+it("validates the selected ID, handles stale and checkout state, and keeps dish questions read-only", async () => {
+  const { send, state, apply, calls, mcp } = interactiveSearch();
+  const reply = await send("Show me vegetarian food under 500");
+  const food = reply.foods![1];
+  const action = { kind: "dish", id: food.id, question: "spice" } as const;
+  const msg = await apply(action);
+  expect(msg.text).toContain(food.name);
+  expect(msg.text).toContain(food.spice_level + "/5");
+  expect(searchContext(state, p, Date.now())?.focus).toEqual({
+    id: food.id,
+    restaurant: food.restaurant,
+    name: food.name,
+  });
+  const details = await apply({ ...action, question: "allergens" });
+  expect(details.text).toContain("cross-contact");
+  expect(details.text).toContain(food.restaurant);
+  await expect(apply({ ...action, id: "invalid" })).rejects.toThrow(/refresh/);
+  await expect(
+    prepareControl(action, "place order", false, p, state, mcp, () => {}),
+  ).rejects.toThrow(/refresh/);
+  expect(searchContext(state, p, state.display!.until)).toBeUndefined();
+  state.pending = "checkout";
+  await expect(apply(action)).rejects.toThrow(/refresh/);
+  expect(state.pending).toBe("checkout");
+  expect(calls).not.toContain("place_order");
+  expect(searchControl.safeParse({ kind: "add", id: food.id }).success).toBe(
+    false,
+  );
+  expect(searchControl.safeParse({ kind: "budget", value: -1 }).success).toBe(
+    false,
+  );
+});
+
+it("distinguishes an explicit recommendation from tied results or ordinary alternatives", () => {
+  const only = menu[0];
+  const message = {
+    role: "assistant",
+    text: "",
+    phase: "suggest",
+    foods: [only, menu[1]],
+    choiceId: only.id,
+  } as const;
+  expect(
+    featuredChoice({ ...message, foods: [only, menu[1]] }, false)?.reason,
+  ).toContain("₹80");
+  expect(
+    featuredChoice({ ...message, foods: [only, { ...only, id: "tie" }] }, false)
+      ?.reason,
+  ).not.toMatch(/less|faster|highest/i);
+  expect(
+    featuredChoice({ ...message, foods: [only], phase: "alternative" }, false),
+  ).toBeUndefined();
+  expect(
+    featuredChoice({ ...message, foods: [only], choiceId: "missing" }, false),
+  ).toBeUndefined();
 });

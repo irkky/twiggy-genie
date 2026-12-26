@@ -166,3 +166,107 @@ test("shows an animated Genie while waiting and respects reduced motion", async 
   await expect(page.locator(".assistant .dish").first()).toBeVisible();
   await expect(progress).toHaveCount(0);
 });
+
+test("mobile chat keeps the start of a recommendation visible and edits the live search", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.locator(".dish").first().waitFor();
+  await send(page, "Show me spicy vegetarian food under 500");
+  const latest = page.locator(".assistant").last();
+  const start = () =>
+    latest.locator(".who").evaluate((el) => el.getBoundingClientRect().top);
+  const jump = page.getByRole("button", { name: "Jump to latest" });
+  const input = page.getByLabel("Message Genie");
+  await expect(latest.locator(".genieChoice .dishBadge")).toContainText(
+    "Genie’s choice",
+  );
+  await expect(latest.locator(".choiceReason")).not.toBeEmpty();
+  await expect(latest.locator(".dishBadge")).toHaveCount(1);
+  await expect(page.locator(".dayDivider")).toHaveCount(1);
+  await expect(page.locator("time.messageTime")).toHaveCount(2);
+  await expect.poll(start).toBeGreaterThanOrEqual(0);
+  await expect(latest.locator(".who")).toBeInViewport();
+  await jump.click();
+  await expect(jump).toHaveCount(0);
+  await expect(latest.locator(".replyActions")).toBeInViewport();
+  await input.fill("hello\n".repeat(12));
+  expect(await input.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(
+    144,
+  );
+  expect(await input.evaluate((el) => el.clientHeight)).toBeGreaterThan(90);
+  await expect(latest.locator(".askGenie").first()).toBeDisabled();
+  await input.fill("");
+  expect(await input.evaluate((el) => el.clientHeight)).toBeLessThan(40);
+  const card = latest.locator("article").nth(1);
+  const dish = await card.locator(".dishLine strong").innerText();
+  await card.locator(".askGenie").click();
+  await card.getByRole("button", { name: "How spicy?" }).click();
+  await expect(latest.locator(".searchFocus")).toContainText(dish);
+  await expect(latest.locator(".replyText")).toContainText("spice level");
+  await expect(
+    page.locator(".assistant").first().locator(".dishQuestions"),
+  ).toHaveCount(0);
+  await latest.getByRole("button", { name: /Total budget/ }).click();
+  await latest.getByRole("spinbutton").fill("260");
+  await latest.getByRole("button", { name: "Apply" }).click();
+  await expect(latest.locator(".filterRow")).toContainText("₹260");
+  await expect(latest.locator(".filterRow")).toContainText("Spicy");
+  await expect.poll(start).toBeGreaterThanOrEqual(0);
+  await expect(latest.locator(".who")).toBeInViewport();
+  await expect(page.locator(".filterRow")).toHaveCount(1);
+  const time = await latest.locator("time").getAttribute("datetime");
+  await page.reload();
+  await expect(latest.locator(".filterRow")).toContainText("₹260");
+  await expect(latest.locator("time")).toHaveAttribute("datetime", time!);
+  await expect(page.getByLabel("Open cart")).toHaveText("");
+  await page.getByLabel("Switch to Hindi").click();
+  await latest.getByRole("button", { name: /तीखापन/ }).click();
+  await latest.getByRole("button", { name: "कोई भी" }).click();
+  await expect(latest.locator(".replyText")).toContainText(/[अ-ह]/);
+  await expect(latest.getByRole("button", { name: /तीखापन/ })).toHaveText(
+    "तीखापन",
+  );
+  await expect(latest.locator(".filterRow")).toContainText("₹260");
+  await expect(latest.locator(".genieChoice .dishBadge")).toContainText(
+    "जीनी की पसंद",
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+});
+
+test("reading earlier turns is not interrupted when a reply arrives", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.locator(".dish").first().waitFor();
+  await send(page, "Show me spicy vegetarian food under 500");
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/chat", async (route) => {
+    await hold;
+    await route.continue();
+  });
+  const input = page.getByLabel("Message Genie");
+  await input.fill("Show me biryani");
+  await input.press("Enter");
+  try {
+    await expect(page.locator(".genieProgress")).toBeInViewport();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(page.locator(".dayDivider")).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: "Jump to latest" }),
+    ).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.locator(".assistant")).toHaveCount(2);
+  await expect(page.locator(".dayDivider")).toBeInViewport();
+  await page.getByRole("button", { name: "Jump to latest" }).click();
+  await expect(page.locator(".replyActions").last()).toBeInViewport();
+});

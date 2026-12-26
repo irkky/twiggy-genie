@@ -1,7 +1,21 @@
 import type { Food } from "./food";
 import type { Cart } from "./cart";
 import type { Order } from "./order";
+export type SearchContext = {
+  until: number;
+  budget: number;
+  each?: number;
+  qty: number;
+  diet: import("./profile").Profile["diet"];
+  excluded: string[];
+  eta?: number;
+  spice?: "mild" | "spicy";
+  focus?: Pick<Food, "id" | "name" | "restaurant">;
+};
 export type Message = {
+  at?: number;
+  search?: SearchContext;
+  choiceId?: string;
   role: "user" | "assistant";
   text: string;
   foods?: Food[];
