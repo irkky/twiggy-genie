@@ -164,7 +164,17 @@ test("order alerts respect opt-in and fire only once for each transition", async
     order_id: "test-id",
     status: "PLACED",
     created: new Date().toISOString(),
-    summary: { items: [], total: 0, address: "Home", eta: 10 },
+    summary: {
+      items: [],
+      total: 0,
+      address: "Home",
+      eta: 10,
+      version: 1,
+      host: true,
+      group: false,
+      locked: false,
+      budget: 500,
+    },
   };
   await page.route("**/api/orders", (route) =>
     route.fulfill({ json: { orders: [order] } }),

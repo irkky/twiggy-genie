@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MotionConfig } from "motion/react";
 import { Home } from "@/frontend/components/layout/AppShell";
 export default function Twiggy() {
   const [client] = useState(
@@ -18,9 +17,7 @@ export default function Twiggy() {
   );
   return (
     <QueryClientProvider client={client}>
-      <MotionConfig reducedMotion="user">
-        <Home />
-      </MotionConfig>
+      <Home />
     </QueryClientProvider>
   );
 }

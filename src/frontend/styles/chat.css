@@ -1,4 +1,5 @@
 .chat .hero p {
+  min-height: 1lh;
   max-width: 48ch;
   overflow-wrap: anywhere;
 }

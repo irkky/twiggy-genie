@@ -27,6 +27,14 @@ flowchart TB
 - A pending cart overlays the last confirmed result. Writes run serially and adjacent unsent quantity assignments for the same dish collapse into one. Failure drops dependent edits, restores the last confirmed view and refreshes the cart. The review shows a provisional bill while edits finish. Placement requires a verified server preview.
 - History deletion hides the conversation in cached searches, restores it on failure and resets the active thread only after success.
 
+### Recovery in the browser
+
+Profile, checkout, order history and the success view load on demand. The primary screen stays usable when order history fails. Route and root error boundaries offer recovery for render failures.
+
+The browser client budgets 15 seconds for normal requests and 30 seconds for chat. A transport failure can trigger one retry of a GET or a cart edit with the original idempotency key. A broken chat stream preserves the draft and refreshes commerce state. Chat and checkout submissions never replay automatically. Review must refresh an expired preview before the confirmation button returns. Invalid order events trigger an order refresh and polling recovery.
+
+See [performance measurements](docs/reports/PERFORMANCE_REPORT.md) and [failure checks](docs/reports/EVALUATION_REPORT.md#accessibility-and-resilience).
+
 ## Folder map
 
 | Directory | Responsibility |
@@ -34,7 +42,7 @@ flowchart TB
 | `src/app` | Next.js entry points, pages, layout and route exports |
 | `src/frontend/features` | Authentication, chat, catalogue, cart, orders, checkout, groups and MCP playground |
 | `src/frontend/components` | Layout, shared controls and illustrations |
-| `src/frontend/providers`, `hooks`, `store`, `services`, `styles`, `utils` | Query and motion providers, shopping hook, UI state, API calls, styles and formatting |
+| `src/frontend/providers`, `hooks`, `store`, `services`, `styles`, `utils` | Query provider and reduced-motion styles, shopping hook, UI state, API calls, styles and formatting |
 | `src/backend/domain` | Search, dietary rules, delivery calculations, order lifecycle and domain errors |
 | `src/backend/application` | Commerce execution, cart sessions, checkout, groups and conversation orchestration |
 | `src/backend/infrastructure` | PostgreSQL connections and transactions, catalogue repository, authentication, Groq and hashing |

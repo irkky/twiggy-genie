@@ -46,6 +46,10 @@ export function orderEvidence(text: string) {
   const raw = text
     .toLowerCase()
     .trim()
+    .replace(
+      /^actually,? (?:just|only) (\d+|one|two|three|four|five)[!. ]*$/,
+      "make it $1",
+    )
     .replaceAll("’", "'")
     .replace(/\b(?:theek|thik|thikk|thek) (?:hai|he|h)\b/g, "okay")
     .replace(

@@ -68,7 +68,14 @@ export function MessageBody({
   live: boolean;
 }) {
   const { role, text } = message;
-  if (role === "user") return <p>{text}</p>;
+  const lang = /[\u0900-\u097f]/.test(text)
+    ? "hi"
+    : /\b(?:dikhao|chahiye|kaunsa|mera|kya|hai|mujhe|lagbhag|kareeb|khaali|kaise|karun)\b/i.test(
+          text,
+        )
+      ? "hi-Latn"
+      : "en";
+  if (role === "user") return <p lang={lang}>{text}</p>;
   const blocks = text.split(/\n{2,}/).flatMap((block) => {
     if (block.length < 220 || block.includes("\n")) return [block];
     const paragraphs: string[] = [];
@@ -84,7 +91,7 @@ export function MessageBody({
   return (
     <div
       className="replyText"
-      lang={/[\u0900-\u097f]/.test(text) ? "hi" : "en"}
+      lang={lang}
       aria-live={live ? "polite" : undefined}
     >
       {blocks.map((block, i) => {

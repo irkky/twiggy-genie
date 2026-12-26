@@ -27,23 +27,7 @@ import {
   toggleSpeech,
 } from "../chat/voiceSettings";
 
-export const sections = [
-  "Profile",
-  "Food preferences",
-  "Saved addresses",
-  "Favourites",
-  "Genie memory",
-  "Language & voice",
-  "Account settings",
-];
-export function initials(name: string) {
-  if (!name.trim()) return "?";
-  const parts = name.trim().split(/\s+/);
-  return (
-    Array.from(parts[0])[0] +
-    (parts.length > 1 ? Array.from(parts.at(-1)!)[0] : "")
-  ).toUpperCase();
-}
+import { initials } from "./profile";
 async function logout() {
   try {
     await api("auth/sign-out", {});

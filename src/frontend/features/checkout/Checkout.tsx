@@ -23,7 +23,12 @@ import { Photo, Quantity } from "../catalogue/Food";
 import { GenieAdvice } from "./GenieAdvice";
 import { Payment } from "./Payment";
 
-type Preview = { confirmation_id: string; cart: Cart; high_value: boolean };
+type Preview = {
+  expires_at: string;
+  confirmation_id: string;
+  cart: Cart;
+  high_value: boolean;
+};
 export function Checkout({
   cart,
   menu,
@@ -67,8 +72,20 @@ export function Checkout({
     gcTime: 0,
   });
   const v = preview.data;
+  const [expired, expire] = useState<string>();
+  useEffect(() => {
+    if (!v) return;
+    const time = Date.parse(v.expires_at);
+    if (!Number.isFinite(time)) return;
+    const timer = setTimeout(
+      () => expire(v.confirmation_id),
+      Math.max(0, time - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [v]);
   const checked =
     !!v &&
+    expired !== v.confirmation_id &&
     !syncing &&
     !preview.isFetching &&
     !preview.error &&
@@ -94,6 +111,10 @@ export function Checkout({
           failed(v.confirmation_id);
           return;
         }
+      }
+      if (Date.parse(v.expires_at) <= Date.now()) {
+        expire(v.confirmation_id);
+        return;
       }
       work("place");
       const checkout: DemoCheckout = {
@@ -134,7 +155,8 @@ export function Checkout({
     } catch (e) {
       again(undefined);
       report(
-        e instanceof Error ? e.message : "Check Orders before trying again.",
+        (e instanceof Error ? e.message + " " : "") +
+          "Check Orders before trying again.",
       );
       await Promise.all(
         ["orders", "cart"].map((key) =>
@@ -346,7 +368,9 @@ export function Checkout({
             <p role="alert">
               {preview.error?.message ||
                 error ||
-                "Your cart changed. Refresh the review."}
+                (v && expired === v.confirmation_id
+                  ? "This review expired. Refresh it to check your total."
+                  : "Your cart changed. Refresh the review.")}
             </p>
             <Button
               disabled={!!status || preview.isFetching}

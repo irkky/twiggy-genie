@@ -9,7 +9,7 @@ const rules: Rule[] = [
     "price",
     1,
     "lowest price",
-    /\b(cheapest|costs? (?:the )?least|lowest priced|least expensive|most affordable|lowest (?:cost|price)|least costly|sabse sast[ai])\b/,
+    /\b(stretch (?:my|our|the) (?:money|budget|rupees?) (?:furthest|farthest)|cheapest|costs? (?:the )?least|lowest priced|least expensive|most affordable|lowest (?:cost|price)|least costly|sabse sast[ai])\b/,
     /\b(cheaper|less expensive|more affordable|lower (?:cost|price)|less costly|costs? less|sast[ai])\b/,
   ],
   [

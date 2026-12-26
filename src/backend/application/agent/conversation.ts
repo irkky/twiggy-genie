@@ -91,7 +91,18 @@ export function noMatch(
   return `${why}${kept} ${prompt}`;
 }
 
-export function cartSummary(c: Cart) {
+export function cartSummary(c: Cart, roman = false) {
+  if (roman) {
+    if (!c.items.length) return "Cart abhi khaali hai. Kya khana chahoge?";
+    return (
+      c.items.map((d) => d.quantity + " × " + d.name).join(", ") +
+      " cart mein hai. Total ₹" +
+      c.total +
+      ", delivery lagbhag " +
+      c.eta +
+      " minute mein."
+    );
+  }
   if (!c.items.length) return "Your cart is empty. What would you like to eat?";
   const n = c.items.reduce((sum, d) => sum + d.quantity, 0);
   return `You have ${n} ${n === 1 ? "item" : "items"} from ${c.items[0].restaurant} for ₹${c.total}. Estimated delivery is ${c.eta} minutes.`;
@@ -109,7 +120,13 @@ function allergenText(d: Food) {
 }
 
 // Questions inspect the displayed offers without running the order or filter parser.
-export function answerQuestion(t: string, s: State, c: Cart, named?: string) {
+export function answerQuestion(
+  t: string,
+  s: State,
+  c: Cart,
+  named?: string,
+  roman = false,
+) {
   const query = t.replace(/[?!.,]+$/, "").replace(/-/g, " ");
   const quantity = (d: Food) =>
     "quantity" in d && typeof d.quantity === "number"
@@ -195,6 +212,33 @@ export function answerQuestion(t: string, s: State, c: Cart, named?: string) {
     const best = Math.min(...options.map(metric));
     const ties = options.filter((x) => metric(x) === best);
     if (ties.length > 1) {
+      if (roman) {
+        const metricName = {
+          price: "price",
+          eta: "delivery time",
+          rating: "rating",
+          spice_level: "spice level",
+        }[rank.field];
+        return (
+          "Inka " +
+          metricName +
+          " ek jaisa hai. " +
+          ties
+            .map(
+              (x) =>
+                x.name +
+                " (" +
+                x.restaurant +
+                ") ₹" +
+                quantity(x) * x.price +
+                ", " +
+                x.eta +
+                " min",
+            )
+            .join(" aur ") +
+          "."
+        );
+      }
       return (
         "These tie for the " +
         rank.label +

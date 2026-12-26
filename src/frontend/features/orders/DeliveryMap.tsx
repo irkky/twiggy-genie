@@ -51,7 +51,10 @@ export function DeliveryMap({
         type="button"
         onClick={() => toggle(!expanded)}
         aria-expanded={expanded}
-        aria-label="Simulated route details"
+        aria-label={
+          (expanded ? "Hide route −" : "View route +") +
+          " · Simulated route details"
+        }
       >
         <svg viewBox="0 0 476 166" aria-hidden="true">
           <rect width="476" height="166" fill="var(--mapLand)" />

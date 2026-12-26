@@ -2,7 +2,7 @@
 import "@/frontend/styles/profile.css";
 import "@/frontend/styles/checkout.css";
 import "@/frontend/styles/orders.css";
-import { OrderHistory } from "@/frontend/features/orders/OrderHistory";
+
 import { LiveOrders } from "@/frontend/features/orders/LiveOrders";
 import {
   streamLimit,
@@ -51,11 +51,8 @@ import {
 } from "@/frontend/features/authentication/profile";
 import { Button } from "@/frontend/components/ui/Button";
 import { Sheet } from "@/frontend/components/ui/Sheet";
-import {
-  ProfilePanel,
-  sections,
-  initials,
-} from "@/frontend/features/authentication/ProfilePanel";
+import { sections, initials } from "@/frontend/features/authentication/profile";
+
 import {
   SaveButton,
   SavedContext,
@@ -64,12 +61,36 @@ import "@/frontend/styles/discovery.css";
 import { useVoiceSettings } from "@/frontend/features/chat/voiceSettings";
 import { History } from "@/frontend/features/chat/ChatHistory";
 import { Basket } from "@/frontend/features/cart/Basket";
-import { Checkout } from "@/frontend/features/checkout/Checkout";
-import { OrderSuccess } from "@/frontend/features/orders/OrderSuccess";
+
 import { OrderCard } from "@/frontend/features/orders/OrderCard";
 import { Detail, Grid } from "@/frontend/features/catalogue/Food";
 import { Mark } from "@/frontend/components/illustrations/BrandMark";
 import { Chat } from "@/frontend/features/chat/Chat";
+const OrderHistory = dynamic(
+  () =>
+    import("@/frontend/features/orders/OrderHistory").then(
+      (m) => m.OrderHistory,
+    ),
+  { loading: () => <Placeholder label="Loading panel" /> },
+);
+const OrderSuccess = dynamic(
+  () =>
+    import("@/frontend/features/orders/OrderSuccess").then(
+      (m) => m.OrderSuccess,
+    ),
+  { loading: () => <Placeholder label="Loading panel" /> },
+);
+const Checkout = dynamic(
+  () => import("@/frontend/features/checkout/Checkout").then((m) => m.Checkout),
+  { loading: () => <Placeholder label="Loading panel" /> },
+);
+const ProfilePanel = dynamic(
+  () =>
+    import("@/frontend/features/authentication/ProfilePanel").then(
+      (m) => m.ProfilePanel,
+    ),
+  { loading: () => <Placeholder label="Loading panel" /> },
+);
 const Playground = dynamic(
   () =>
     import("@/frontend/features/playground/MCPPlayground").then(
@@ -96,6 +117,7 @@ const nav = {
   Orders: Receipt,
   Group: UsersThree,
 };
+const emptyOrders: Order[] = [];
 export function Home() {
   const qc = useQueryClient();
   const { page, sheet, trackingId, notice, selected, restaurant, chatSession } =
@@ -147,7 +169,7 @@ export function Home() {
     },
   });
 
-  const list = orders.data || [];
+  const list = orders.data ?? emptyOrders;
   const placedId = useUI((s) => s.justPlaced);
   const placed = list.find(
     (o) => o.order_id === placedId && o.status !== "CANCELLED",
@@ -195,7 +217,11 @@ export function Home() {
   }, [ready]);
   const who: User = user.data || { name: "Guest", profile: start };
 
-  const error = user.error || catalog.error || basket.error || orders.error;
+  const error =
+    user.error ||
+    catalog.error ||
+    basket.error ||
+    (page === "Orders" && !orders.data ? orders.error : null);
   const menu = catalog.data?.dishes || [];
   const wide = basket.isPending ? (
     <Placeholder label="Loading cart" />
@@ -323,6 +349,17 @@ export function Home() {
                 <h1>
                   Your orders<span>.</span>
                 </h1>
+              )}
+              {orders.error && orders.data && (
+                <div role="status">
+                  Updates paused. Showing the last known status.{" "}
+                  <button
+                    className="link"
+                    onClick={() => void orders.refetch()}
+                  >
+                    Refresh orders
+                  </button>
+                </div>
               )}
               {!placed && settings}
               {placed ? null : orders.isPending ? (

@@ -60,6 +60,13 @@ Close the setup shell or clear its database override before resuming local work.
 2. Use a test account for a greeting, a mixed-language search, a listing selection and “order two of that”. Check “How Genie helped”, verify the exact dish and amount in the preview, and check that a separate confirmation is still required. Review `npm run eval:metrics` for invalid output, timeouts, rate limits and token use.
 3. After checking Preview, set the same route on Production and redeploy. To roll back, set `GROQ_ROUTING=hybrid`. Set `local` to skip all chat model calls. No database migration is required for the routing change.
 
+## Release checks
+
+- Verify the intended database, exact auth origin, server-only key and `GROQ_ROUTING` in each environment. Set `llm_first` explicitly for the tested configuration. The [older router comparison](../reports/EVALUATION_REPORT.md#verification-summary) showed context drift. Use `local` for the offline chat fallback.
+- Start with `DB_POOL_SIZE=6` and reserve two more chat connections per instance. Compare total instance demand with the database limit. Compare function and database regions and inspect cold and warm `Server-Timing` values before tuning.
+- Check provider quota and `MODEL_TIMEOUT_MS` (default 9000). Verify fallback with a keyless local build. Use `WEATHER_DISABLED=true` to isolate optional weather calls during testing.
+- Test the [guest checkout flow](../../README.md#test-access) in Preview before promotion. Check console errors, 429 and 5xx rates, timeouts, order updates, token use and the selected chat route. If checkout duplicates, previews disagree or guest isolation fails, pause the rollout and restore the previous working deployment.
+
 ## Verify the deployment
 
 Open the production URL in a private browser window. Check guest access, account registration, saved preferences and sign-in after logout. Place a simulated order and verify that its status updates.

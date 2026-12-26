@@ -73,6 +73,7 @@ export const usePendingCart = create<{ cart?: Cart }>(() => ({}));
 const edits: Edit[] = [];
 const key = ["cart"];
 export function enqueue(qc: QueryClient, edit: Edit) {
+  if (!edits.length && usePendingCart.getState().cart) return;
   const confirmed = qc.getQueryData<Cart>(key);
   if (!confirmed || confirmed.locked) return;
   const active = edits.length > 0;
@@ -99,7 +100,14 @@ async function drain(qc: QueryClient) {
     const { name, body, success } = edits[0];
     try {
       await qc.cancelQueries({ queryKey: key });
-      const { cart } = await api<{ cart: Cart }>("tool/" + name, body);
+      // Generate once per dispatched edit, after absolute quantities coalesce.
+      const { cart } = await api<{ cart: Cart }>(
+        "tool/" + name,
+        body,
+        "POST",
+        undefined,
+        crypto.randomUUID?.(),
+      );
       await qc.cancelQueries({ queryKey: key });
       qc.setQueryData(key, cart);
       edits.shift();
@@ -109,9 +117,9 @@ async function drain(qc: QueryClient) {
     } catch (e) {
       // Later commands may depend on a failed add. Never replay them.
       edits.length = 0;
-      usePendingCart.setState({ cart: undefined });
       fail(e);
-      void qc.invalidateQueries({ queryKey: key });
+      await qc.invalidateQueries({ queryKey: key });
+      usePendingCart.setState({ cart: undefined });
       return;
     }
     // A switch-restaurant callback can start a new queue.

@@ -17,14 +17,10 @@ The project owner supplied the brief, dataset and visual references, selected th
 
 ## Runtime AI
 
-For broad searches that the local parser fully recognizes, the trace shows **Local** even when a Groq key is present. For example, “Order something spicy and vegetarian under ₹300 that arrives within 30 minutes. No peanuts.” uses the local rules for diet, spice, price, delivery time and peanut exclusion.
+With `GROQ_ROUTING=llm_first` the [conversation adapter](../../src/backend/infrastructure/ai/groq-conversation.ts) can send a free-form message and bounded context to Groq. The default model is `openai/gpt-oss-120b`. A simple comparison can use verified values directly. A complex explanation can request a second wording pass. The [agent](../../src/backend/application/agent/agent.ts) chooses tools, validates the result and handles approval locally. The server checks diet, budget and the current checkout preview.
 
-For other free-form searches, when a Groq key is configured, the [interpreter](../../src/backend/infrastructure/ai/groq-interpreter.ts) extracts search criteria from a message. The default model is `openai/gpt-oss-120b`. The [agent](../../src/backend/application/agent/agent.ts) controls MCP calls and handles approval turns. The commerce service validates the cart, budget and confirmation before placing a simulated order.
+The legacy `hybrid` route consults the model selectively. `local` disables chat model calls. Voice transcription is separate. A missing key, invalid answer, timeout or rate limit can leave Genie using local logic or asking for clarification.
 
-Without a key, or when interpretation fails, the agent can use a local parser. This parser recognizes a limited set of phrases and may ask for clarification.
+## Runtime verification
 
-## Verification and limits
-
-The local production build passed TypeScript, ESLint, 13 unit and architecture tests, the REST and MCP integration suite and seven browser workflows. Testing included a simulated provider failure and a regression check for concurrent cart edits.
-
-The [saved evaluation](EVALUATION_REPORT.md) measured the deterministic fallback. It passed 35 of 40 cases with no detected constraint violations. The five misses involved unavailable menu combinations. These results do not establish live model quality or hosted performance.
+Codex helped write synthetic journeys, diagnose failures, update the interface and test the built application. On 26 December 2026 the capped smoke test used 12 attempts and 7,824 reported tokens. Five interpretations were accepted. The local policy and fallback contributed to the overall 12 successful outcomes. [Read the breakdown and limitations](EVALUATION_REPORT.md#live-groq-smoke-test). The [40 supplied cases](EVALUATION_REPORT.md) ran with provider calls disabled.

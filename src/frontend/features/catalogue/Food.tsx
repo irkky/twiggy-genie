@@ -6,7 +6,6 @@ import { Star } from "@phosphor-icons/react/dist/csr/Star";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { Minus } from "@phosphor-icons/react/dist/csr/Minus";
 import { Storefront } from "@phosphor-icons/react/dist/csr/Storefront";
-import { motion, useReducedMotion } from "motion/react";
 import type { Food } from "@/shared/types/food";
 import type { Cart } from "@/shared/types/cart";
 import { base, photo, photoCredit } from "@/frontend/utils/food-images";
@@ -108,7 +107,7 @@ export function Grid({
                   ? "Quick delivery"
                   : "");
         return (
-          <motion.article
+          <article
             key={d.id}
             className={
               choice
@@ -117,8 +116,6 @@ export function Grid({
                   : "genieChoice"
                 : undefined
             }
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
           >
             <SaveButton kind="dish" id={d.id} compactName={d.name} />
             {badge && (
@@ -205,7 +202,7 @@ export function Grid({
                 Ask Genie
               </button>
             )}
-          </motion.article>
+          </article>
         );
       })}
     </div>
@@ -309,7 +306,6 @@ export function Quantity({
   label?: string;
   removable?: boolean;
 }) {
-  const reduced = useReducedMotion();
   return (
     <div className="quantity">
       <button
@@ -322,14 +318,7 @@ export function Quantity({
       >
         <Minus />
       </button>
-      <motion.b
-        key={value}
-        initial={reduced ? false : { opacity: 0.3, y: -5, scale: 1.3 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.2 }}
-      >
-        {value}
-      </motion.b>
+      <b key={value}>{value}</b>
       <button
         aria-label={"Increase quantity" + (label ? " " + label : "")}
         disabled={disabled || value === 99}

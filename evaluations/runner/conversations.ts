@@ -173,9 +173,12 @@ async function replay(mode: "local" | "hybrid" | "llm_first" | "outage") {
         edit: ["update_cart_item", "preview_order"],
         confirm: ["place_order"],
       };
-      unexpected += trace.filter(
+      const unplanned = trace.filter(
         (t) => !readOnlyTool(t) && !allowed[want]?.includes(t),
-      ).length;
+      );
+      unexpected += unplanned.length;
+      if (unplanned.length)
+        console.warn({ mode, journey: i + 1, turn: j + 1, want, unplanned });
       let ok = matches(want, msg, s, trace);
       if (want === "add") {
         const e = selection[i]!;

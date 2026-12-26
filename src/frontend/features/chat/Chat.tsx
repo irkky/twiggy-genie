@@ -4,6 +4,7 @@ import { Comparison } from "./Comparison";
 import { Progress, Welcome, stepLabel } from "./ChatProgress";
 import { ReplyActions } from "./ReplyActions";
 import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
+import { request, readJson } from "@/frontend/services/api-client";
 import { Fragment, useState, useEffect } from "react";
 import { ArrowDown } from "@phosphor-icons/react/dist/csr/ArrowDown";
 import { controlText } from "@/shared/search-control";
@@ -95,6 +96,11 @@ export function Chat({
       void send(controlText(action, hi, dish), false, action);
   }
   const chatting = messages.length > 0;
+  const languageLabel = chatting
+    ? tr("EN", "हिंदी")
+    : hi
+      ? "हिन्दी · EN"
+      : "EN · हिन्दी";
   const sections = usePicks(
     ready && !chatting,
     user.profile,
@@ -165,22 +171,26 @@ export function Chat({
     let result: Message | undefined;
     let complete = false;
     try {
-      const r = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: prompt,
-          searchControl: action,
-          source: prompt === text && !retry ? voice.source : undefined,
-          uncertain: prompt === text && !retry ? voice.uncertain : undefined,
-          retry: retry || undefined,
-          cid: thread,
-          requestId: crypto.randomUUID?.(),
-          expectedRevision: thread ? messages.at(-1)?.revision : undefined,
-          language: hi ? "hi" : "en",
-        }),
-      });
-      if (!r.ok) throw Error((await r.json()).error);
+      const r = await request(
+        "/api/chat",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: prompt,
+            searchControl: action,
+            source: prompt === text && !retry ? voice.source : undefined,
+            uncertain: prompt === text && !retry ? voice.uncertain : undefined,
+            retry: retry || undefined,
+            cid: thread,
+            requestId: crypto.randomUUID?.(),
+            expectedRevision: thread ? messages.at(-1)?.revision : undefined,
+            language: hi ? "hi" : "en",
+          }),
+        },
+        30000,
+      );
+      if (!r.ok) await readJson(r);
       const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
       let buf = "";
       for (;;) {
@@ -224,12 +234,24 @@ export function Chat({
         );
     } catch (e) {
       if (!current() || complete) return;
-      fail(e);
+      fail(
+        e instanceof SyntaxError ||
+          e instanceof TypeError ||
+          (e instanceof DOMException && e.name === "TimeoutError")
+          ? new Error(
+              tr(
+                "Reply interrupted. Check your cart and Orders before sending again.",
+                "जवाब अधूरा है। दोबारा भेजने से पहले कार्ट और ऑर्डर देखें।",
+              ),
+            )
+          : e,
+      );
       if (!retry && !action) T((draft) => draft || prompt);
       set((s) => ({ messages: s.messages.slice(0, messages.length), thread }));
       if (!thread) localStorage.removeItem("twig-thread");
     } finally {
-      if (current()) set({ sending: undefined });
+      // On an interrupted stream, reconcile the cart and orders before allowing another turn.
+      if (result && current()) set({ sending: undefined });
       const keys = ["chats"];
       if (
         !result ||
@@ -248,6 +270,7 @@ export function Chat({
       await Promise.all(
         keys.map((key) => qc.invalidateQueries({ queryKey: [key] })),
       );
+      if (current()) set({ sending: undefined });
     }
   }
   return (
@@ -576,11 +599,13 @@ export function Chat({
           <div className="row">
             <button
               className="tiny"
-              aria-label={tr("Switch to Hindi", "अंग्रेज़ी में बदलें")}
+              aria-label={
+                languageLabel + " · " + tr("Switch to Hindi", "अंग्रेज़ी में बदलें")
+              }
               disabled={voice.active || busy}
               onClick={voice.toggleLanguage}
             >
-              {chatting ? tr("EN", "हिंदी") : hi ? "हिन्दी · EN" : "EN · हिन्दी"}
+              {languageLabel}
             </button>
             <button
               className="icon"
@@ -626,7 +651,14 @@ export function Chat({
         <>
           {replies}
           {!ready || loading ? (
-            <Skeletons />
+            <>
+              <div className="between pickTitle" aria-hidden="true">
+                <h2>
+                  <Sparkle weight="fill" /> {tr("Genie’s picks", "जीनी की पसंद")}
+                </h2>
+              </div>
+              <Skeletons />
+            </>
           ) : (
             <HomeSections
               sections={sections}

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bell } from "@phosphor-icons/react/dist/csr/Bell";
 import { X } from "@phosphor-icons/react/dist/csr/X";
+import { order } from "@/shared/schemas/order";
 import type { Order } from "@/shared/types/order";
 import { isActive, statusNames } from "./orderState";
 import { trackOrder } from "./LiveOrders";
@@ -21,7 +22,14 @@ export function useOrderUpdates(orders: Order[] | undefined) {
         "/api/orders/" + encodeURIComponent(id) + "/stream",
       );
       stream.onmessage = (e) => {
-        const next = JSON.parse(e.data) as Order;
+        let next: Order;
+        try {
+          next = order.parse(JSON.parse(e.data));
+        } catch {
+          stream.close();
+          void qc.invalidateQueries({ queryKey: ["orders"] });
+          return;
+        }
         if (next.order_id !== id) return;
         qc.setQueryData<Order[]>(["orders"], (old) =>
           old?.map((o) => (o.order_id === id && isActive(o) ? next : o)),

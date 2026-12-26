@@ -7,6 +7,8 @@ const words: Record<string, string> = {
   दिखाइये: "show",
   "दिखा दो": "show",
   मदद: "help",
+  "सबसे अच्छा": "highest rated",
+  "सबसे अच्छी": "highest rated",
   "सबसे बढ़िया": "highest rated",
   "मसाला डोसा": "masala dosa",
   "मैसूर मसाला डोसा": "mysore masala dosa",

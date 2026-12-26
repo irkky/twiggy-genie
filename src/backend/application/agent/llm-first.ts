@@ -525,6 +525,45 @@ export async function prepareFirst(input: Input) {
       );
       return;
     }
+    if (
+      msg.phase === "suggest" &&
+      msg.foods?.length &&
+      msg.text === input.recent?.at(-1)?.response
+    ) {
+      const excluded = turn.limits.exclude;
+      if (
+        excluded.length &&
+        msg.foods.every((d) => !excluded.some((x) => d.allergens.includes(x)))
+      ) {
+        const labels = excluded.join(", ").replaceAll("_", " ");
+        msg.text =
+          localize(lang)(
+            "The catalogue doesn’t list " +
+              labels +
+              ". I can’t verify kitchen cross-contact.",
+            "इनकी सूची में " + labels + " नहीं है। रसोई में संपर्क की पुष्टि नहीं हो सकती।",
+            "Inki list mein " +
+              labels +
+              " nahi hai. Kitchen mein cross-contact ka pata nahi hai.",
+          ) +
+          " " +
+          msg.text;
+      } else if (
+        turn.limits.amount != null &&
+        state.cap &&
+        msg.foods.every(
+          (d) => d.price * (state.qty ?? 1) + snapshot.total <= state.cap!,
+        )
+      ) {
+        const cap = "₹" + state.cap;
+        msg.text =
+          localize(lang)(
+            "Still within " + cap + ". ",
+            cap + " के बजट में यही पसंद है। ",
+            cap + " ke budget mein bhi ye fit hai. ",
+          ) + msg.text;
+      }
+    }
     if (msg.phase === "alternative" && prepared.readOnly)
       await offerSpiceChange(input, prepared, msg, snapshot, lang);
     if (
@@ -572,13 +611,15 @@ export async function prepareFirst(input: Input) {
       turn.primary === "details" ||
       hint?.followUp === "compare" ||
       hint?.followUp === "details";
+    // Single-metric answers already contain the verified ranking and price.
     if (
       !explain ||
       msg.phase === "alternative" ||
       !(
         /\b(?:why|compare|explain|difference|better|kyun|behtar)\b|तुलना|क्यों|बेहतर/i.test(
           text,
-        ) || hint?.intent === "compare"
+        ) ||
+        (hint?.intent === "compare" && !turn.rank)
       )
     )
       return;

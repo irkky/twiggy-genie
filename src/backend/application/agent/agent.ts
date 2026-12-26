@@ -331,7 +331,7 @@ async function dispatch(
     if (op.kind === "review") return preview(undefined, await cart());
     if (op.kind === "cart") {
       const c = await cart();
-      return say(cartSummary(c), c.items.length ? { preview: c } : {});
+      return say(cartSummary(c, hi), c.items.length ? { preview: c } : {});
     }
     if (op.kind === "reorder")
       return usual(await cart(), true, undefined, op.id);
@@ -372,6 +372,8 @@ async function dispatch(
           : op.comparison,
         s,
         await cart(),
+        undefined,
+        hi,
       );
       return response
         ? say(response)
@@ -662,7 +664,7 @@ async function dispatch(
   if ((intent === "inspect" || intent === "inspectPrevious") && !plan.rank) {
     s.topic = "cart";
     s.focus = undefined;
-    return say(cartSummary(c), c.items.length ? { preview: c } : {});
+    return say(cartSummary(c, hi), c.items.length ? { preview: c } : {});
   }
   if (
     /^(?:start over|reset (?:the )?(?:search|filters)|new search|forget (?:the )?(?:search|filters))[.! ]*$/.test(
@@ -777,6 +779,7 @@ async function dispatch(
     aboutCart ? { ...s, options: undefined } : s,
     c,
     named,
+    hi,
   );
   if (answer) {
     if (aboutCart) {

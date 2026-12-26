@@ -6,6 +6,28 @@
 
 ![Twiggy Genie desktop experience](docs/screenshots/desktop.png)
 
+## Example conversation
+
+[Test results](docs/reports/EVALUATION_REPORT.md#verification-summary) · [Performance measurements](docs/reports/PERFORMANCE_REPORT.md)
+
+Open a private window in Bengaluru and try **Mujhe masala dosa dikhao** → **Under 350** → **Which one is the cheapest?** → **order the first one**. Check the preview before sending **yes, order it and track it**. [See the conversation](docs/screenshots/conversation.png) and [simulated route](docs/screenshots/tracking.png).
+
+Genie handles English, Hindi and Hinglish. It ranks eligible dishes from 120 restaurants using catalogue terms, regional synonyms, food attributes and spelling and phonetic matches. The same commerce rules serve the website and MCP clients. Only a separate approval of a current preview can place an order.
+
+```mermaid
+flowchart LR
+  A[Text or reviewed voice draft] --> B[Dialogue state and intent]
+  B <-->|Optional interpretation| C[Groq]
+  B --> D[Validated actions]
+  D --> E[MCP tools]
+  F[External MCP client] --> E
+  E --> G[Catalogue and checkout rules]
+  G --> H[(PostgreSQL)]
+  G -->|Verified results| I[Reply, preview or tracking]
+```
+
+On 26 December the local build passed **35 of 40 supplied cases** with zero detected constraint violations. Five menu combinations were unavailable. A separate development suite matched **121 of 121 turns**. The [live smoke test](docs/reports/EVALUATION_REPORT.md#live-groq-smoke-test) hit provider limits on five turns.
+
 ## Project structure
 
 - [Frontend](src/frontend) contains screens, UI components, providers, hooks, state, styles and the browser API client.
@@ -19,6 +41,19 @@ Run all npm commands from the project root. See the [folder map](ARCHITECTURE.md
 ## Quick start
 
 Requires Node 22.17 or later in the 22 series, npm, and PostgreSQL. Use Chrome for the default Windows browser tests.
+
+For macOS or Linux, start with an empty dedicated PostgreSQL database. Keep an existing `.env.local` if already configured.
+
+```sh
+npm ci
+test -f .env.local || cp .env.example .env.local
+# Set DATABASE_URL, BETTER_AUTH_SECRET and BETTER_AUTH_URL before continuing.
+npm run db:setup
+npm run build
+npm start
+```
+
+For Windows with the local database helper, run
 
 ```powershell
 npm ci
@@ -157,11 +192,11 @@ In the browser Network panel, inspect the `Server-Timing` response header for `/
 |---|---|
 | Identity | Better Auth accounts, isolated demo users and scoped evaluation tokens |
 | Ordering | City and dietary filters, distance estimates, cart edits, confirmation and simulated delivery |
-| Genie | English and Hinglish requests, multi-turn edits, streamed text, activity trace and order memory |
+| Genie | English, Hindi and Hinglish requests, multi-turn edits, streamed text, activity trace and order memory |
 | Sharing | Two-hour invites, participant subtotals, host lock and checkout |
 | Voice | English, Hindi and Hinglish dictation, optional dish corrections, interrupted draft recovery and spoken replies |
 | Delivery | Five timestamp-based stages, SSE updates, polling recovery and early cancellation |
-| Design | Tailwind, customized shadcn-style Radix primitives, HyperUI commerce patterns, Motion, Phosphor, Fontsource and [Pexels photography](docs/reports/IMAGE_CREDITS.md) |
+| Design | Tailwind, customized shadcn-style Radix primitives, HyperUI commerce patterns, CSS transitions, Phosphor, Fontsource and [Pexels photography](docs/reports/IMAGE_CREDITS.md) |
 | Hosting | Local production build. Cloud credentials and public release are user-managed |
 
 <details><summary>Mobile preview</summary>
@@ -171,6 +206,8 @@ In the browser Network panel, inspect the `Server-Timing` response header for `/
 </details>
 
 ## Evaluation
+
+Start with `npm run eval:readiness` for 30 offline conversations. The [evaluation report](docs/reports/EVALUATION_REPORT.md#verification-summary) explains the checks, remaining misses and exact test environment. The [latest 40-case output](evaluations/results/competition.json) is separate from the December 22 baseline.
 
 The [dialogue state report](docs/reports/DST.md) covers multi-turn goals, corrections, checkout safety and concurrency. The fixture runner uses a simulated tool client. Its optional live mode sends synthetic requests to Groq. The restart check needs a running local production server and PostgreSQL. Restart only the app when the test prompts you.
 
@@ -215,6 +252,9 @@ The five misses were unavailable menu requests. The assistant did not automatica
 | `npm test` | Import boundaries and cycles, catalogue, diet, search, lifecycle, agent fallback, request validation and transaction rollback |
 | `npm run test:api` | REST concurrency and origin checks plus Streamable HTTP SDK tests for order isolation and replay |
 | `npm run test:e2e` | Chrome workflows, layout checks and a timed delivery |
+| `npm run eval:readiness` | Replay multilingual, voice transcript, context and safety cases offline |
+| `npm run eval:performance` | Sample a running local production build using Chrome |
+| `npm run eval:smoke` | Optional Groq check with synthetic input, up to 12 turns and 18 attempts |
 | `npm run eval` | Run the 40 supplied cases in fallback mode |
 | `npm run eval -- --live` | Enable provider calls against a configured server |
 | `npm run eval -- --live --resume` | Resume the provider report after interruption |

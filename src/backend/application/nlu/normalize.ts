@@ -28,7 +28,7 @@ const tens: Record<string, number> = {
 export function detectLanguage(text: string) {
   const devanagari = /[\u0900-\u097f]/.test(text);
   const roman =
-    /\b(bhai|dikhao|dikha|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana|khana|rakhna|rakho|bina|nahi|sasta|teekha|tikha|shakahari|namaste|rupaye|wala|jaldi|kam mirch|sabse|aaj|chatpata|chatpati|bhook|khau|paise|khaun|pasand|dikhaao|yaar|kaisa|chalega|batao|meri|jaisa|kya|naya|kitna|kitni|aayega|lagega|khao|badiya|kurkura|kurkuri|golgappe|nashta|baarish)\b/i.test(
+    /\b(bhai|dikhao|dikha|chahiye|kuch|mera|mujhe|kaha|kar do|andar|haan|hata|khaana|khana|rakhna|rakho|bina|nahi|sasta|teekha|tikha|shakahari|namaste|rupaye|wala|jaldi|kam mirch|sabse|se kam|wapas|aaj|chatpata|chatpati|bhook|khau|paise|khaun|pasand|dikhaao|yaar|kaisa|chalega|batao|meri|jaisa|kya|naya|kitna|kitni|aayega|lagega|khao|badiya|kurkura|kurkuri|golgappe|nashta|baarish)\b/i.test(
       text,
     );
   if (devanagari) return /[a-z]/i.test(text) ? "hinglish" : "hi";
@@ -144,6 +144,10 @@ export function prepare(original: string) {
       /^(?:mera |meri )?(?:cart|basket|bag) (?:show|dikhao|dikha do)$/,
       "show cart",
     )
+    .replace(
+      /^(?:(?:mera|meri) )?(?:cart|bag|basket) (?:mein|me) kya (?:hai|hain)[?!. ]*$/,
+      "show cart",
+    )
     .replace(/^(?:mera )?cart (?:khali|khaali) kar do$/, "clear cart")
     .replace(/^(?:mera )?total (?:batao|dikhao|show)$/, "show total")
     .replace(/^(.+?) (?:ko )?(?:cart se )?hata (?:do|dena)$/, "remove $1")
@@ -198,7 +202,7 @@ export function prepare(original: string) {
       "show",
     )
     .replace(
-      /\b(?:no more than|not more than|not above|no higher than)\b/g,
+      /\b(?:no more than|not more than|not above|nothing (?:above|over)|no higher than)\b/g,
       "up to",
     )
     .replace(/\b(?:don't make it spicy|nothing spicy|not too spicy)\b/g, "mild")
@@ -216,7 +220,7 @@ export function prepare(original: string) {
       "$1 for $2 people",
     )
     .replace(
-      /^(?:actually[, ]+|bas )?(?:just |sirf )?(\d+|one|two|three|four|five|ek|do|teen|chaar|paanch)(?: hi)? (?:rakhna|rakho|kar dena)[.! ]*$/,
+      /^(?:actually[, ]+|ab |bas )?(?:just |sirf )?(\d+|one|two|three|four|five|ek|do|teen|chaar|paanch)(?: hi)? (?:rakhna|rakho|kar dena|kar do)[.! ]*$/,
       (_, n) => "make it " + (n === "do" ? "2" : n),
     )
     .replace(
@@ -234,6 +238,10 @@ export function prepare(original: string) {
     .replace(
       /^(?:show me |tell me about )?(?:that|this|wahi|wo|woh) (?:one|wala)[.!? ]*$/,
       "tell me about that",
+    )
+    .replace(
+      /^((?:please )?(?:show|find|suggest|recommend|list|search) .+?) instead[?!. ]*$/,
+      "$1",
     )
     .replace(/\s+/g, " ")
     .trim();
