@@ -243,6 +243,131 @@ HTTP cart edits can carry an `Idempotency-Key`. Retrying the same edit with the 
 | [`database`](database) · [`data/original`](data/original) | PostgreSQL migration, Drizzle seed transaction and source data |
 | [`tests`](tests) · [`evaluations`](evaluations) | Vitest, API and MCP integration tests, Playwright, axe and conversation replays |
 
+<details>
+<summary><picture><img src="docs/badges/folder-structure.svg" align="middle" alt="Detailed folder structure"></picture></summary>
+
+```text
+twiggy-genie/
+├── src/
+│   ├── app/       Routes
+│   ├── frontend/  Browser UI
+│   ├── backend/   Services
+│   └── shared/    Contracts
+├── data/          Catalogue
+├── database/      SQL, seeds
+├── public/        Photos
+├── scripts/       Setup
+├── tests/         Test suites
+├── evaluations/   Replays
+└── docs/          Guides
+```
+
+**Follow a chat message** from the [composer](src/frontend/features/chat/Chat.tsx) through the [HTTP handler](src/backend/interfaces/http/request-handler.ts) to [Genie](src/backend/application/agent/genie.ts). When Genie needs a tool, the [MCP server](src/backend/interfaces/mcp/server.ts) passes the request to the [commerce service](src/backend/application/commerce/execute.ts).
+
+<details>
+<summary><strong>01 · Pages and routes</strong> &nbsp; <code>src/app</code></summary>
+
+**Page and layout**
+
+- [`layout.tsx`](src/app/layout.tsx) loads fonts, global styles and the saved theme.
+- [`page.tsx`](src/app/page.tsx) mounts the [React providers](src/frontend/providers/AppProviders.tsx) and the [app shell](src/frontend/components/layout/AppShell.tsx).
+- [`error.tsx`](src/app/error.tsx) and [`global-error.tsx`](src/app/global-error.tsx) provide recovery screens for page and root errors.
+
+**Route handlers**
+
+- [`api/[...path]/route.ts`](src/app/api/%5B...path%5D/route.ts) forwards chat, menu, cart, order and profile requests to the HTTP handler.
+- [`api/auth/[...all]/route.ts`](src/app/api/auth/%5B...all%5D/route.ts) connects sign-up, sign-in and session requests to Better Auth.
+- [`mcp/route.ts`](src/app/mcp/route.ts) serves external MCP clients over Streamable HTTP.
+
+</details>
+
+<details>
+<summary><strong>02 · Frontend</strong> &nbsp; <code>src/frontend</code></summary>
+
+The [features](src/frontend/features) directory groups screens and controls by what the user is doing.
+
+| Feature | Where to start |
+| --- | --- |
+| [`authentication/`](src/frontend/features/authentication) | [Account](src/frontend/features/authentication/Account.tsx), preferences, addresses and favourites |
+| [`chat/`](src/frontend/features/chat) | [Chat](src/frontend/features/chat/Chat.tsx), comparisons, history, [voice input](src/frontend/features/chat/useVoice.ts) and playback |
+| [`catalogue/`](src/frontend/features/catalogue) | [Explore](src/frontend/features/catalogue/Explore.tsx), filters, restaurant menus and dish cards |
+| [`cart/`](src/frontend/features/cart) | [Basket](src/frontend/features/cart/Basket.tsx), quantities and remaining budget |
+| [`groups/`](src/frontend/features/groups) | [Invitations](src/frontend/features/groups/Group.tsx), member subtotals and host controls |
+| [`checkout/`](src/frontend/features/checkout) | [Order review](src/frontend/features/checkout/Checkout.tsx), offers, payment simulation and the itemised bill |
+| [`orders/`](src/frontend/features/orders) | [Tracking](src/frontend/features/orders/Tracking.tsx), route map, alerts, feedback and [PDF receipts](src/frontend/features/orders/receipt.ts) |
+| [`playground/`](src/frontend/features/playground) | [MCP Playground](src/frontend/features/playground/MCPPlayground.tsx) for issuing tokens and trying tools |
+
+**Shared UI and state**
+
+- [`components/`](src/frontend/components) contains the [layout](src/frontend/components/layout), [UI controls](src/frontend/components/ui) and [illustrations](src/frontend/components/illustrations). [`styles/`](src/frontend/styles) holds global and feature CSS.
+- [`providers/`](src/frontend/providers) configures TanStack Query. The [store](src/frontend/store) tracks navigation, open panels and chat state.
+- [Shopping hooks](src/frontend/hooks) coordinate [queued cart edits](src/frontend/hooks/cartQueue.ts). The [API client](src/frontend/services/api-client.ts) handles HTTP calls. [Utilities](src/frontend/utils) format prices and select dish photos.
+
+</details>
+
+<details>
+<summary><strong>03 · Backend</strong> &nbsp; <code>src/backend</code></summary>
+
+**[Interfaces](src/backend/interfaces) · How a request enters**
+
+- [`http/`](src/backend/interfaces/http) routes web requests. [`mcp/`](src/backend/interfaces/mcp) pairs Genie's in-memory client with the tool server. [`events/`](src/backend/interfaces/events) streams order status changes.
+
+**[Application](src/backend/application) · How a request becomes an action**
+
+- [`nlu/`](src/backend/application/nlu) identifies intents, dish names, quantities and constraints. [Catalogue resolution](src/backend/application/catalogue-resolution.ts) matches a selection to candidate dishes.
+- [`agent/`](src/backend/application/agent) orchestrates [conversation turns](src/backend/application/agent/turn.ts), [dialogue state](src/backend/application/agent/state.ts), follow-ups and tool calls.
+- [`commerce/`](src/backend/application/commerce) validates and dispatches tool calls. [`cart/`](src/backend/application/cart) resolves the active basket. [`checkout/`](src/backend/application/checkout) checks previews and records approved orders.
+- [`groups/`](src/backend/application/groups) manages invitations, membership and locking. [`profile/`](src/backend/application/profile) updates saved items.
+
+**[Domain](src/backend/domain) · Rules behind the result**
+
+- [`catalogue/`](src/backend/domain/catalogue) ranks search results. [`policies/`](src/backend/domain/policies) exposes the shared diet and allergen checks.
+- [`delivery/`](src/backend/domain/delivery) estimates travel time. [`orders/`](src/backend/domain/orders) calculates the simulated order stage.
+
+**[Infrastructure](src/backend/infrastructure) · Storage and integrations**
+
+- [`database/`](src/backend/infrastructure/database) manages the connection pool, transactions and timings. [`repositories/`](src/backend/infrastructure/repositories) reads the city catalogue.
+- [`authentication/`](src/backend/infrastructure/authentication) resolves accounts, guests and evaluation tokens. [`security/`](src/backend/infrastructure/security) provides hashing helpers.
+- [`ai/`](src/backend/infrastructure/ai) handles Groq requests and transcription. [`weather.ts`](src/backend/infrastructure/weather.ts) fetches optional city weather.
+
+[Configuration](src/backend/config) · [Error handling](src/backend/errors) · [Logging](src/backend/logging)
+
+</details>
+
+<details>
+<summary><strong>04 · Shared rules</strong> &nbsp; <code>src/shared</code></summary>
+
+Both the browser and server import from this layer. The [architecture tests](tests/unit/architecture.test.ts) check that shared modules stay independent of both.
+
+- [`contracts/`](src/shared/contracts) defines the [MCP tools](src/shared/contracts/mcp-tools.ts), including each tool’s arguments and return value.
+- [`schemas/`](src/shared/schemas) validates data at runtime with Zod. [`types/`](src/shared/types) provides TypeScript definitions for food, carts, messages, orders and profiles.
+- [`constants/`](src/shared/constants) holds city coordinates, dish vocabulary, dietary categories and delivery milestones.
+- The top-level modules cover [dietary checks](src/shared/dietary.ts), [offers](src/shared/offers.ts), [recommendations](src/shared/recommendations.ts) and [chat search controls](src/shared/search-control.ts).
+
+</details>
+
+<details>
+<summary><strong>05 · Data, tests and documentation</strong></summary>
+
+**Catalogue and local setup**
+
+- [`data/original/`](data/original) contains restaurants, dishes and sample requests. [`data/food-images.json`](data/food-images.json) connects dish names to [local photos](public/food) and credits.
+- [`database/migrations/`](database/migrations) contains the PostgreSQL schema. [`database/seeds/`](database/seeds) loads the catalogue. [`scripts/`](scripts) contains the Windows database helper.
+
+**Verification**
+
+- [Unit tests](tests/unit) cover individual rules and import boundaries. [Integration tests](tests/integration) exercise HTTP, MCP and dialogue persistence. [Browser tests](tests/e2e) cover complete user journeys.
+- [Evaluation cases](evaluations) define prompts and expected behaviour. [Runners](evaluations/runner) execute the checks. [`results/`](evaluations/results) holds saved JSON reports.
+
+**Docs and project settings**
+
+- [Deployment guides](docs/guides) · [Technical reports](docs/reports) · [Screenshots](docs/screenshots) · [README badges](docs/badges)
+- [Environment template](.env.example) · [npm scripts](package.json) · [Next.js](next.config.ts) · [TypeScript](tsconfig.json) · [ESLint](eslint.config.mjs) · [PostCSS](postcss.config.mjs) · [Playwright](playwright.config.ts)
+
+</details>
+
+</details>
+
 [Full architecture](ARCHITECTURE.md) · [Database diagram](ARCHITECTURE.md#storage) · [Dependencies and scripts](package.json) · [Deployment](docs/guides/DEPLOYMENT.md)
 
 ## Connect an MCP client
