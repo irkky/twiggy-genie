@@ -12,13 +12,17 @@ export function asOrder(x: {
   id: string;
   created: Date;
   cancelled: boolean;
-  summary: Cart & { feedback?: Order["feedback"] };
+  summary: Cart & {
+    feedback?: Order["feedback"];
+    checkout?: Order["checkout"];
+  };
 }): Order {
-  const { feedback, ...summary } = x.summary;
+  const { feedback, checkout, ...summary } = x.summary;
   return {
     order_id: x.id,
     created: x.created.toISOString(),
     summary,
+    ...(checkout ? { checkout } : {}),
     ...(feedback ? { feedback } : {}),
     status: stage((Date.now() - x.created.getTime()) / 1000, x.cancelled),
   };
@@ -29,6 +33,7 @@ export async function checkout(
   tool: "preview_order" | "place_order",
   a: {
     coupon?: string;
+    checkout?: Order["checkout"];
     confirmation_id?: string;
     accept_budget?: boolean;
     confirm_high_value?: boolean;
@@ -93,7 +98,8 @@ export async function checkout(
     rows: [created],
   } = await c.query(
     "insert into orders(uid,summary) values($1,$2) returning *",
-    [uid, cart],
+    // Receipt metadata is non-financial and never used as a tool instruction.
+    [uid, a.checkout ? { ...cart, checkout: a.checkout } : cart],
   );
   await c.query("delete from items where owner=$1", [uid]);
   if (group) await dissolve(c, uid);

@@ -11,7 +11,7 @@ import { transcribe } from "../../infrastructure/ai/transcribe";
 import { orderEvents } from "../events/order-events";
 import { readJSON, errorResponse } from "../../errors/error-handler";
 import { rateOrder } from "../../application/checkout/checkout-service";
-import { feedback } from "../../../shared/schemas/order";
+import { demoCheckout, feedback } from "../../../shared/schemas/order";
 import { execute } from "../../application/commerce/execute";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -299,14 +299,21 @@ async function dispatch(req: Request) {
           ),
         );
       if (post && !sub && (!id || id === "preview")) {
-        const { coupon, ...args } = body;
+        const { coupon, checkout, ...args } = body;
+        check(
+          !id || checkout === undefined,
+          "Instructions and payment are only accepted when placing an order.",
+        );
         return json(
           await execute(
             uid,
             id ? "preview_order" : "place_order",
             args,
             undefined,
-            z.string().max(20).optional().parse(coupon),
+            {
+              coupon: z.string().max(20).optional().parse(coupon),
+              checkout: demoCheckout.optional().parse(checkout),
+            },
           ),
         );
       }

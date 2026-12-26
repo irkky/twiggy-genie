@@ -20,6 +20,16 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
     "DELIVERED",
   ]) {
     await expect(card).toHaveText(stage, { timeout: 44000 });
+    if (stage === "OUT FOR DELIVERY") {
+      const rider = page.locator(".mapRider");
+      await expect(rider).toBeVisible();
+      const origin = await rider.getAttribute("style");
+      await expect.poll(() => rider.getAttribute("style")).not.toBe(origin);
+    }
+    if (stage === "DELIVERED") {
+      await expect(page.locator(".mapRider")).toHaveCount(0);
+      await expect(page.locator(".deliverySteps time")).toHaveCount(5);
+    }
   }
   expect(connected).toBe(true);
   await page.getByRole("button", { name: "4 stars" }).click();

@@ -1,15 +1,19 @@
-import { deliverySeconds, stages } from "../../../shared/constants/order";
+import {
+  deliverySeconds,
+  stages,
+  stageSeconds,
+} from "../../../shared/constants/order";
 export function stage(seconds: number, cancelled = false) {
   return stages[
     cancelled
       ? 5
       : seconds >= deliverySeconds
         ? 4
-        : seconds >= 50
+        : seconds >= stageSeconds[3]
           ? 3
-          : seconds >= 25
+          : seconds >= stageSeconds[2]
             ? 2
-            : seconds >= 10
+            : seconds >= stageSeconds[1]
               ? 1
               : 0
   ];

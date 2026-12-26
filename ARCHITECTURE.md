@@ -191,6 +191,8 @@ The assistant message JSON stores versioned metrics in the same transaction. Str
 4. Above ₹2,000 the first placement attempt records a challenge. Even an early high-value flag cannot complete checkout. A second affirmative action must send the high-value acknowledgement.
 5. Revalidate under lock. Insert the immutable order, clear the cart and invalidate the preview in the same transaction. A racing or repeated submission cannot create another order.
 
+The web checkout computes hints locally from the eligible catalogue, profile and shared offer rules. A swap uses the existing atomic replacement tool. Financial changes require a fresh server preview. The simulated payment method and bounded kitchen and delivery notes are optional receipt metadata stored with the order. They do not affect pricing, approval or reorder. A simulated payment failure stops before the placement request.
+
 External assistants control their own conversations. They must show the user the preview and collect consent. The server can verify credentials, preview state and acknowledgements but cannot observe an independent client's human interaction.
 
 ## Delivery and recovery

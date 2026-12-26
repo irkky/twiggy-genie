@@ -7,6 +7,7 @@ import {
   type Tool,
   type Output,
 } from "../../../shared/contracts/mcp-tools";
+import type { DemoCheckout } from "../../../shared/schemas/order";
 import { run } from "./commerce-service";
 export type CartGuard = (cart: Output<"view_cart">["cart"], tool: Tool) => void;
 export async function execute<T extends Tool>(
@@ -14,7 +15,7 @@ export async function execute<T extends Tool>(
   name: T,
   args: unknown,
   key?: string,
-  coupon?: string,
+  review?: { coupon?: string; checkout?: DemoCheckout },
   guard?: CartGuard,
 ): Promise<Output<T>> {
   const [input, output] = tools[name];
@@ -39,7 +40,7 @@ export async function execute<T extends Tool>(
       client,
       uid,
       name,
-      coupon === undefined ? params : { ...params, coupon },
+      review ? { ...params, ...review } : params,
       key,
     );
     const result = output.safeParse(value);

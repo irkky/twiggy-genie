@@ -1,4 +1,5 @@
 "use client";
+import { methodLabels } from "@/shared/schemas/order";
 import { Receipt } from "@phosphor-icons/react/dist/csr/Receipt";
 import type { Order } from "@/shared/types/order";
 import { stages } from "@/shared/constants/order";
@@ -30,6 +31,7 @@ export function OrderCard({ o }: { o: Order }) {
           <small>Order details</small>
         </summary>
         <ReceiptView cart={o.summary} />
+        {o.checkout && <OrderNotes checkout={o.checkout} />}
       </details>
       {o.status === "DELIVERED" && <OrderFeedback key={o.order_id} o={o} />}
       <button
@@ -79,5 +81,29 @@ export function OrderCard({ o }: { o: Order }) {
         </Button>
       </div>
     </article>
+  );
+}
+
+export function OrderNotes({
+  checkout,
+}: {
+  checkout: NonNullable<Order["checkout"]>;
+}) {
+  return (
+    <div className="orderNotes">
+      <p>
+        <b>Demo payment</b> · {methodLabels[checkout.method]}
+      </p>
+      {checkout.kitchen && (
+        <p>
+          <b>Kitchen</b> · {checkout.kitchen}
+        </p>
+      )}
+      {checkout.delivery && (
+        <p>
+          <b>Delivery</b> · {checkout.delivery}
+        </p>
+      )}
+    </div>
   );
 }

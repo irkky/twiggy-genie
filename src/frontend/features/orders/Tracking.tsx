@@ -1,25 +1,59 @@
 import { useState, useEffect } from "react";
 import { Moped } from "@phosphor-icons/react/dist/csr/Moped";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { CookingPot } from "@phosphor-icons/react/dist/csr/CookingPot";
+import { Storefront } from "@phosphor-icons/react/dist/csr/Storefront";
+import { XCircle } from "@phosphor-icons/react/dist/csr/XCircle";
 import { Check } from "@phosphor-icons/react/dist/csr/Check";
 import type { Order } from "@/shared/types/order";
-import { deliverySeconds, stages } from "@/shared/constants/order";
+import {
+  deliverySeconds,
+  stages,
+  stageSeconds,
+} from "@/shared/constants/order";
+import { DeliveryMap } from "./DeliveryMap";
 
-function Countdown({ created }: { created: string }) {
+const icons = [
+  CheckCircle,
+  Storefront,
+  CookingPot,
+  Moped,
+  CheckCircle,
+  XCircle,
+];
+const labels = ["Placed", "Accepted", "Cooking", "On the way", "Delivered"];
+const updates = [
+  "Waiting for the restaurant",
+  "The restaurant accepted your order",
+  "Your food is being prepared",
+  "Your food is on the way",
+];
+
+function LiveRoute({ order, current }: { order: Order; current: number }) {
   const [remaining, tick] = useState<number>();
   useEffect(() => {
-    const end = Date.parse(created) + deliverySeconds * 1000;
+    const end = Date.parse(order.created) + deliverySeconds * 1000;
+    let timer: ReturnType<typeof setTimeout>;
     function refresh() {
-      tick(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+      const ms = Math.max(0, end - Date.now());
+      tick(Math.ceil(ms / 1000));
+      if (ms) timer = setTimeout(refresh, ms % 1000 || 1000);
     }
     refresh();
-    const timer = setInterval(refresh, 1000);
-    return () => clearInterval(timer);
-  }, [created]);
+    return () => clearTimeout(timer);
+  }, [order.created]);
+  const duration = deliverySeconds - stageSeconds[3];
+  const progress =
+    current === 3 && remaining !== undefined
+      ? Math.max(0, 1 - remaining / duration)
+      : 0;
   return (
-    <div className="deliveryClock">
-      <div>
-        <small>Simulated arrival</small>
+    <div className="liveRoute">
+      <div className="deliveryClock">
+        <div>
+          <small>Simulated arrival</small>
+          <strong>{updates[current]}</strong>
+        </div>
         <b role="timer">
           {remaining === undefined
             ? "…"
@@ -30,40 +64,27 @@ function Countdown({ created }: { created: string }) {
               : "Updating…"}
         </b>
       </div>
-      <div className="deliveryRoad" aria-hidden>
-        <Moped
-          size={44}
-          weight="duotone"
-          style={{
-            left:
-              Math.min(
-                100,
-                Math.max(
-                  0,
-                  (1 - (remaining ?? deliverySeconds) / deliverySeconds) * 100,
-                ),
-              ) + "%",
-          }}
-        />
-      </div>
+      <DeliveryMap order={order} progress={progress} />
     </div>
   );
 }
 export function Tracking({ o }: { o: Order }) {
   const current = stages.indexOf(o.status);
+  const Icon = icons[current];
   return (
     <>
       <div className="orderStatus">
-        {(current === 0 || current === 4) && (
-          <CheckCircle weight="fill" size={30} aria-hidden />
-        )}
+        <Icon key={current} weight="duotone" size={30} aria-hidden />
         <h3 aria-live="polite">{o.status.replaceAll("_", " ")}</h3>
       </div>
-      {current < 4 && <Countdown created={o.created} />}
+      {current < 4 && <LiveRoute order={o} current={current} />}
       {current < 5 && (
         <ol className="deliverySteps" aria-label="Delivery progress">
-          {["Placed", "Accepted", "Cooking", "On the way", "Delivered"].map(
-            (label, i) => (
+          {labels.map((label, i) => {
+            const time = new Date(
+              Date.parse(o.created) + stageSeconds[i] * 1000,
+            );
+            return (
               <li
                 key={label}
                 aria-current={current === i ? "step" : undefined}
@@ -73,9 +94,14 @@ export function Tracking({ o }: { o: Order }) {
                   {i <= current && <Check weight="bold" aria-hidden />}
                 </span>
                 {label}
+                {i <= current && (
+                  <time dateTime={time.toISOString()}>
+                    {time.toLocaleTimeString("en-GB")}
+                  </time>
+                )}
               </li>
-            ),
-          )}
+            );
+          })}
         </ol>
       )}
     </>

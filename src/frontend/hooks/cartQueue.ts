@@ -8,12 +8,14 @@ import { fail } from "@/frontend/store/ui-store";
 type Edit = {
   name:
     | "add_to_cart"
+    | "replace_cart_item"
     | "update_cart_item"
     | "remove_from_cart"
     | "clear_cart"
     | "reorder";
   body: {
     dish_id?: string;
+    replace_with?: string;
     quantity?: number;
     member?: string;
     order_id?: string;
@@ -48,7 +50,9 @@ export function project(cart: Cart, { name, body, dish }: Edit): Cart {
         quantity: items[index].quantity + (body.quantity ?? 1),
       };
   } else if (index >= 0) {
-    if (name === "remove_from_cart") items.splice(index, 1);
+    if (name === "replace_cart_item" && dish) {
+      items[index] = { ...items[index], ...dish };
+    } else if (name === "remove_from_cart") items.splice(index, 1);
     else if (name === "update_cart_item" && body.quantity)
       items[index] = { ...items[index], quantity: body.quantity };
   }

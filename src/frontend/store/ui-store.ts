@@ -10,6 +10,7 @@ export type UI = {
   selected?: Food;
   restaurant?: string;
   thread?: string;
+  justPlaced?: string;
   messages: Message[];
   chatSession: number;
   sending?: symbol;
@@ -31,7 +32,7 @@ export const go = (page: string) => {
   const fragment = page === "Genie" ? "" : "#" + page;
   if (location.hash !== fragment || location.search)
     history.pushState(null, "", "/" + fragment);
-  set({ page, sheet: "" });
+  set({ page, sheet: "", justPlaced: undefined });
   window.scrollTo(0, 0);
 };
 export const fail = (e: unknown) =>

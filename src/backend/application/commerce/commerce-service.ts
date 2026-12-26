@@ -14,6 +14,7 @@ type Params = Filters & {
   member?: string;
   order_id?: string;
   coupon?: string;
+  checkout?: import("../../../shared/schemas/order").DemoCheckout;
   confirmation_id?: string;
   accept_budget?: boolean;
   confirm_high_value?: boolean;

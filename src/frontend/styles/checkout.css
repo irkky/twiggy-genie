@@ -151,25 +151,6 @@
   font: 700 24px var(--mono);
   font-variant-numeric: tabular-nums;
 }
-.deliveryRoad {
-  flex: 1;
-  position: relative;
-  margin: 0 22px;
-  height: 44px;
-}
-.deliveryRoad:after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: -22px;
-  right: -22px;
-  border-bottom: 2px dashed var(--rule);
-}
-.deliveryRoad svg {
-  position: absolute;
-  margin-left: -22px;
-  color: var(--link);
-}
 .deliverySteps {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -218,15 +199,6 @@
   .orderStatus svg {
     animation: placed 0.55s ease-out;
   }
-  .deliveryRoad svg {
-    animation: ride 1s ease-in-out infinite;
-    transition: left 1s linear;
-  }
-}
-@keyframes ride {
-  50% {
-    transform: translateY(-3px) rotate(-3deg);
-  }
 }
 @keyframes placed {
   from {
@@ -267,5 +239,485 @@
   }
   .orderDetails .bill {
     padding: 12px;
+  }
+}
+
+.sheet:has(.checkoutReview) {
+  width: min(524px, 100%);
+  padding-bottom: 0;
+  scroll-padding-bottom: 150px;
+}
+.sheet:has(.checkoutReview) > header {
+  margin-bottom: 14px;
+}
+.sheet .checkoutReview {
+  font-size: 15px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.checkoutReview
+  :is(.deliveryChoice, .bill, .reviewNotes, .demoPayment, .genieAdvice) {
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--paper);
+}
+.checkoutReview .deliveryChoice {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+}
+.checkoutReview .deliveryChoice > svg {
+  font-size: 24px;
+  color: var(--link);
+}
+.checkoutReview .deliveryChoice p {
+  margin: 4px 0 0;
+}
+.checkoutReview .deliveryChoice .link,
+.genieAdvice .link {
+  font-size: 13px;
+  min-height: 30px;
+}
+.checkoutReview .bill {
+  font-family: inherit;
+}
+.checkoutReview .bill > strong {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+.reviewLine {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+.checkoutReview .reviewLine .photo,
+.checkoutReview .suggestedChange .photo,
+.placedSummary .photo {
+  aspect-ratio: 1;
+}
+.reviewLine .quantity {
+  width: fit-content;
+  margin-top: 6px;
+}
+.reviewLine .quantity button {
+  width: 34px;
+  height: 33px;
+}
+.reviewLine small,
+.genieAdvice small,
+.placedSummary small,
+.reviewDiet,
+.demoPayment small,
+.routeStops small {
+  display: block;
+  color: var(--tone);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.reviewDiet {
+  padding-inline: 4px;
+}
+.checkoutReview .reviewBreakdown {
+  font-family: inherit;
+  color: var(--tone);
+}
+.reviewBreakdown .between {
+  padding-inline: 0;
+  font-size: 13px;
+}
+.checkoutReview summary {
+  font-weight: 650;
+}
+.checkoutReview .reviewNotes {
+  padding-block: 12px;
+}
+.checkoutReview .reviewNotes label {
+  display: block;
+  margin: 12px 0 5px;
+}
+.reviewNotes textarea {
+  font-size: 16px;
+  background: var(--milk);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: block;
+  resize: vertical;
+  width: 100%;
+  margin: 4px 0;
+  min-height: 64px;
+}
+.checkoutReview .genieAdvice {
+  background: color-mix(in srgb, var(--paper) 84%, var(--ink));
+  font-size: 14px;
+}
+.genieAdvice h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+.genieAdvice h3 svg {
+  width: 27px;
+}
+.offerTip {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.offerTip .tiny {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 8px 12px;
+  min-height: 36px;
+  border-radius: 20px;
+}
+.suggestedChange,
+.placedSummary {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.suggestedChange {
+  border-top: 1px dashed var(--rule);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.checkoutReview .offerPicker {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+}
+.checkoutReview .offerPicker select {
+  min-width: 0;
+  padding: 11px;
+  font-size: 14px;
+  font-weight: 500;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+.checkoutReview .demoPayment {
+  min-width: 0;
+  padding-top: 8px;
+}
+.demoPayment legend {
+  font-weight: 700;
+  padding: 0 6px;
+}
+.demoPayment legend span {
+  font-size: 12px;
+  color: var(--link);
+  margin-left: 4px;
+}
+.demoPayment > div {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 9px;
+  flex-wrap: wrap;
+}
+.demoPayment > div label {
+  flex: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+.demoPayment label:has(input[type="radio"]:checked) {
+  background: var(--ink);
+  color: var(--paper);
+}
+.demoPayment input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.demoPayment label:focus-within {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+.demoPayment label svg {
+  font-size: 18px;
+}
+.declineToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-top: 10px;
+}
+.demoPayment .declineToggle input {
+  width: 16px;
+  flex: none;
+  accent-color: var(--ink);
+}
+.reviewActions {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 8px;
+  padding: 12px var(--inset) calc(12px + env(safe-area-inset-bottom));
+  margin-inline: calc(-1 * var(--inset));
+  border-top: 1px solid var(--rule);
+  box-shadow: 0 -8px 24px #00000008;
+  background: var(--paper);
+  z-index: 2;
+  text-align: center;
+  font-size: 13px;
+}
+.reviewActions [role="alert"],
+.reviewActions > b {
+  color: var(--link);
+}
+.reviewActions .btn {
+  font-size: 16px;
+  min-height: 48px;
+  width: 100%;
+}
+.reviewActions .between {
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.reviewActions .link {
+  justify-content: center;
+  font-size: 13px;
+  min-height: 28px;
+}
+.paymentSpinner {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+}
+.successPanel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: clamp(18px, 3vw, 38px);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+}
+.successArt {
+  position: relative;
+  flex: none;
+  width: 96px;
+  height: 96px;
+}
+.successArt svg {
+  width: 100%;
+  height: 100%;
+}
+.successArt:after,
+.successArt:before {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  transform: rotate(25deg);
+  background: var(--pop);
+  top: -2%;
+  left: 10%;
+  box-shadow:
+    75px -22px var(--ink),
+    103px 46px var(--pop),
+    30px 96px var(--ink);
+}
+.successArt:after {
+  transform: rotate(65deg);
+  left: 56%;
+  top: -8%;
+  opacity: 0.6;
+}
+.successInfo h1 {
+  font-size: clamp(34px, 4vw, 54px);
+  margin: 8px 0 12px;
+}
+.successInfo .row {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.placedSummary {
+  padding: 14px 0 18px;
+}
+.placedTracking {
+  scroll-margin: 20px;
+  border-radius: 12px;
+}
+.orderNotes {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  color: var(--tone);
+}
+.liveRoute {
+  --mapLand: #e9e3d3;
+  --mapTree: #87a679;
+  --mapPark: #c4d7ad;
+  --mapWater: #b4d5db;
+  background: var(--milk);
+  border-radius: 14px;
+  overflow: hidden;
+}
+[data-theme="dark"] .liveRoute {
+  --mapLand: #345542;
+  --mapTree: #76937a;
+  --mapPark: #496b45;
+  --mapWater: #456d76;
+}
+.deliveryClock {
+  justify-content: space-between;
+  padding: 12px 16px;
+}
+.deliveryClock strong {
+  display: block;
+}
+.deliveryClock small {
+  color: var(--tone);
+}
+.deliveryClock b {
+  flex: none;
+}
+.routeMap button {
+  width: 100%;
+  display: block;
+  position: relative;
+  background: var(--mapLand);
+}
+.routeMap button > svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.routeMap button:focus-visible {
+  outline-offset: -4px;
+}
+.routeMap button span {
+  position: absolute;
+  top: 5%;
+  left: 5%;
+  border-radius: 20px;
+  font-size: 12px;
+  padding: 5px 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 2px 6px #0001;
+}
+.routeStops {
+  padding: 12px 16px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.routeStops > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.routeStops svg {
+  font-size: 20px;
+}
+.deliverySteps time {
+  display: block;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin-top: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mapRider {
+    transition: transform 1s linear;
+  }
+  .successArt {
+    animation: placed 0.54s ease-out;
+  }
+  .successArt:before,
+  .successArt:after {
+    animation: celebrate 0.7s ease-out;
+  }
+  .paymentSpinner {
+    animation: paying 0.75s linear infinite;
+  }
+}
+@keyframes paying {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes celebrate {
+  from {
+    scale: 0.3;
+    opacity: 0;
+  }
+  75% {
+    scale: 1.2;
+  }
+}
+@media (max-width: 600px) {
+  .sheet:has(.checkoutReview) {
+    width: 100%;
+    --inset: 16px;
+  }
+  .successPanel {
+    flex-direction: column;
+    gap: 12px;
+    text-align: center;
+  }
+  .successArt {
+    width: 67px;
+    height: 67px;
+  }
+  .successArt:after,
+  .successArt:before {
+    box-shadow:
+      48px -16px var(--ink),
+      65px 21px var(--pop),
+      12px 56px var(--ink);
+  }
+  .successInfo .eyebrow,
+  .successInfo .row {
+    justify-content: center;
+  }
+  .placedSummary {
+    text-align: left;
+  }
+  .deliveryClock {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .deliveryClock b {
+    font-size: 19px;
+  }
+  .deliverySteps time {
+    font-size: 10px;
+  }
+}
+@media (max-width: 370px) {
+  .reviewLine {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .checkoutReview
+    :is(.deliveryChoice, .bill, .reviewNotes, .demoPayment, .genieAdvice) {
+    padding: 12px;
+  }
+  .deliverySteps time {
+    font-size: 9px;
   }
 }

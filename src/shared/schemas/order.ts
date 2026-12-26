@@ -7,10 +7,22 @@ export const feedback = z
     comment: z.string().trim().max(300).default(""),
   })
   .strict();
+export const demoCheckout = z.strictObject({
+  method: z.enum(["cod", "upi", "card"]),
+  kitchen: z.string().trim().max(160).optional(),
+  delivery: z.string().trim().max(160).optional(),
+});
+export type DemoCheckout = z.infer<typeof demoCheckout>;
+export const methodLabels: Record<DemoCheckout["method"], string> = {
+  cod: "Cash on delivery",
+  upi: "UPI",
+  card: "Card",
+};
 export const order = z.object({
   order_id: z.string(),
   status: z.enum(stages),
   created: z.string(),
   summary: cart,
   feedback: feedback.optional(),
+  checkout: demoCheckout.optional(),
 });

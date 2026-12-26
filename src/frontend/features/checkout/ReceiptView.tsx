@@ -1,21 +1,28 @@
 "use client";
 import type { Cart } from "@/shared/types/cart";
 import { price } from "@/frontend/utils/currency";
-export function ReceiptView({ cart }: { cart: Cart }) {
+export function ReceiptView({
+  cart,
+  children,
+}: {
+  cart: Cart;
+  children?: React.ReactNode;
+}) {
   return (
     <div className="bill">
       <strong>{cart.items[0]?.restaurant}</strong>
-      {cart.items.map((d) => (
-        <p className="between" key={d.id + d.member}>
-          <span>
-            {d.quantity} × {d.name}
-            <small>
-              {price(d.price)} each{cart.group ? " · " + d.by : ""}
-            </small>
-          </span>
-          <b>{price(d.price * d.quantity)}</b>
-        </p>
-      ))}
+      {children ??
+        cart.items.map((d) => (
+          <p className="between" key={d.id + d.member}>
+            <span>
+              {d.quantity} × {d.name}
+              <small>
+                {price(d.price)} each{cart.group ? " · " + d.by : ""}
+              </small>
+            </span>
+            <b>{price(d.price * d.quantity)}</b>
+          </p>
+        ))}
       {cart.offer && (
         <>
           <p className="between">

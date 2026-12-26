@@ -54,6 +54,7 @@ import { useVoiceSettings } from "@/frontend/features/chat/voiceSettings";
 import { History } from "@/frontend/features/chat/ChatHistory";
 import { Basket } from "@/frontend/features/cart/Basket";
 import { Checkout } from "@/frontend/features/checkout/Checkout";
+import { OrderSuccess } from "@/frontend/features/orders/OrderSuccess";
 import { OrderCard } from "@/frontend/features/orders/OrderCard";
 import { Detail, Grid } from "@/frontend/features/catalogue/Food";
 import { Mark } from "@/frontend/components/illustrations/BrandMark";
@@ -128,6 +129,10 @@ export function Home() {
   });
 
   const list = orders.data || [];
+  const placedId = useUI((s) => s.justPlaced);
+  const placed = list.find(
+    (o) => o.order_id === placedId && o.status !== "CANCELLED",
+  );
   const active = list.find(
     (o) => !["DELIVERED", "CANCELLED"].includes(o.status),
   )?.order_id;
@@ -305,10 +310,14 @@ export function Home() {
             <Group cart={cart} />
           ) : (
             <section className="stack">
-              <h1>
-                Your orders<span>.</span>
-              </h1>
-              {orders.isPending ? (
+              {placed ? (
+                <OrderSuccess order={placed} />
+              ) : (
+                <h1>
+                  Your orders<span>.</span>
+                </h1>
+              )}
+              {placed ? null : orders.isPending ? (
                 <Placeholder label="Loading orders" />
               ) : list.length ? (
                 list.map((o) => <OrderCard key={o.order_id} o={o} />)
@@ -389,7 +398,7 @@ export function Home() {
           ) : sheet === "MCP Playground" ? (
             <Playground profile={profile} />
           ) : sheet === "Review order" && cart ? (
-            <Checkout key={cart.version} cart={cart} />
+            <Checkout cart={cart} menu={menu} profile={profile} />
           ) : sheet === "Restaurant menu" ? (
             <div className="stack">
               <h3>

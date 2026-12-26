@@ -6,4 +6,6 @@ export const stages = [
   "DELIVERED",
   "CANCELLED",
 ] as const;
-export const deliverySeconds = 90;
+// Scheduled demo milestones in seconds since placement.
+export const stageSeconds = [0, 10, 25, 50, 90] as const;
+export const deliverySeconds = stageSeconds[4];

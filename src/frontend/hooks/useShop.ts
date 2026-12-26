@@ -57,5 +57,19 @@ export function useShop() {
       },
     });
   }
-  return { add, update, busy, editing: sending || cancel.isPending };
+  function swap(line: Cart["items"][number], dish: Food) {
+    if (
+      busy ||
+      usePendingCart.getState().cart ||
+      !line.mine ||
+      line.restaurant_id !== dish.restaurant_id
+    )
+      return;
+    enqueue(qc, {
+      name: "replace_cart_item",
+      dish,
+      body: { dish_id: line.id, replace_with: dish.id },
+    });
+  }
+  return { add, swap, update, busy, editing: sending || cancel.isPending };
 }

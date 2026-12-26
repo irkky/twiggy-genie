@@ -125,7 +125,25 @@ async function testRestBoundary() {
   assert.equal(v.cart.total, 3 * 343 - 60);
   const args = { confirmation_id: v.confirmation_id, accept_budget: true };
   assert.equal((await post("", args)).status, 409);
-  const { order } = await (await post("", { ...args, coupon })).json();
+  const checkout = {
+    method: "card",
+    kitchen: "Less oil",
+    delivery: "At reception",
+  };
+  assert.equal(
+    (
+      await post("", {
+        ...args,
+        coupon,
+        checkout: { ...checkout, number: "123" },
+      })
+    ).status,
+    400,
+  );
+  const { order } = await (
+    await post("", { ...args, coupon, checkout })
+  ).json();
+  assert.deepEqual(order.checkout, checkout);
   assert.equal(order.summary.offer.discount, 60);
   assert.equal(
     (await post("/" + order.order_id + "/feedback", { rating: 4 })).status,
