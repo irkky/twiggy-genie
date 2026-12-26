@@ -128,9 +128,6 @@ export function Chat({
         : weather === "cold"
           ? tr("Cold", "ठंड")
           : null;
-  const latest = orders.find(
-    (x) => !["CANCELLED", "DELIVERED"].includes(x.status),
-  );
   useEffect(() => {
     if (prefill) {
       const task = requestAnimationFrame(() => {
@@ -488,12 +485,6 @@ export function Chat({
           {busy && <Progress stream={stream} tool={tool} hi={hi} />}
           <div ref={end} />
         </div>
-      )}
-      {latest && (
-        <button className="link" onClick={() => go("Orders")}>
-          {tr("Live order", "मौजूदा ऑर्डर")} ·{" "}
-          {latest.status.replaceAll("_", " ")} <ArrowRight />
-        </button>
       )}
       <div className="composer" ref={composer}>
         {chatting && away && (

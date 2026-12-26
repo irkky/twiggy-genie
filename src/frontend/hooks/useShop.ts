@@ -4,6 +4,8 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import type { Order } from "@/shared/types/order";
+import { price } from "@/frontend/utils/currency";
 import type { Food } from "@/shared/types/food";
 import type { Cart } from "@/shared/types/cart";
 import { api } from "@/frontend/services/api-client";
@@ -71,5 +73,41 @@ export function useShop() {
       body: { dish_id: line.id, replace_with: dish.id },
     });
   }
-  return { add, swap, update, busy, editing: sending || cancel.isPending };
+  function reorder(order: Order) {
+    const cart = qc.getQueryData<Cart>(["cart"]);
+    if (!cart || busy) return;
+    if (cart.group || cart.items.length || cart.locked) {
+      set({
+        sheet: "Your cart",
+        notice: {
+          error: cart.group
+            ? "Leave the group to reorder into a personal cart."
+            : "Review your current cart first. Reorder needs an empty cart.",
+        },
+      });
+      return;
+    }
+    update("reorder", { order_id: order.order_id }, () => {
+      const current = qc.getQueryData<Cart>(["cart"]);
+      const changed = current && current.total !== order.summary.total;
+      set({
+        sheet: "Your cart",
+        notice: changed
+          ? "Previous total " +
+            price(order.summary.total) +
+            " · Now " +
+            price(current.total) +
+            " before offers. Review before ordering."
+          : "Items restored at current prices. Review before ordering.",
+      });
+    });
+  }
+  return {
+    add,
+    swap,
+    reorder,
+    update,
+    busy,
+    editing: sending || cancel.isPending,
+  };
 }

@@ -11,6 +11,7 @@ export type UI = {
   restaurant?: string;
   thread?: string;
   justPlaced?: string;
+  trackingId?: string;
   messages: Message[];
   chatSession: number;
   sending?: symbol;

@@ -29,7 +29,7 @@ const updates = [
   "Your food is on the way",
 ];
 
-function LiveRoute({ order, current }: { order: Order; current: number }) {
+export function useArrival(order: Order) {
   const [remaining, tick] = useState<number>();
   useEffect(() => {
     const end = Date.parse(order.created) + deliverySeconds * 1000;
@@ -42,6 +42,19 @@ function LiveRoute({ order, current }: { order: Order; current: number }) {
     refresh();
     return () => clearTimeout(timer);
   }, [order.created]);
+  const clock =
+    remaining === undefined
+      ? "…"
+      : remaining
+        ? Math.floor(remaining / 60) +
+          ":" +
+          String(remaining % 60).padStart(2, "0")
+        : "Updating…";
+  return { remaining, clock };
+}
+
+function LiveRoute({ order, current }: { order: Order; current: number }) {
+  const { remaining, clock } = useArrival(order);
   const duration = deliverySeconds - stageSeconds[3];
   const progress =
     current === 3 && remaining !== undefined
@@ -54,21 +67,14 @@ function LiveRoute({ order, current }: { order: Order; current: number }) {
           <small>Simulated arrival</small>
           <strong>{updates[current]}</strong>
         </div>
-        <b role="timer">
-          {remaining === undefined
-            ? "…"
-            : remaining
-              ? Math.floor(remaining / 60) +
-                ":" +
-                String(remaining % 60).padStart(2, "0")
-              : "Updating…"}
-        </b>
+        <b role="timer">{clock}</b>
       </div>
       <DeliveryMap order={order} progress={progress} />
+      {current === 3 && <Partner order={order} />}
     </div>
   );
 }
-export function Tracking({ o }: { o: Order }) {
+export function Tracking({ o, compact }: { o: Order; compact?: boolean }) {
   const current = stages.indexOf(o.status);
   const Icon = icons[current];
   return (
@@ -78,32 +84,50 @@ export function Tracking({ o }: { o: Order }) {
         <h3 aria-live="polite">{o.status.replaceAll("_", " ")}</h3>
       </div>
       {current < 4 && <LiveRoute order={o} current={current} />}
-      {current < 5 && (
-        <ol className="deliverySteps" aria-label="Delivery progress">
-          {labels.map((label, i) => {
-            const time = new Date(
-              Date.parse(o.created) + stageSeconds[i] * 1000,
-            );
-            return (
-              <li
-                key={label}
-                aria-current={current === i ? "step" : undefined}
-                className={i <= current ? "reached" : ""}
-              >
-                <span>
-                  {i <= current && <Check weight="bold" aria-hidden />}
-                </span>
-                {label}
-                {i <= current && (
-                  <time dateTime={time.toISOString()}>
-                    {time.toLocaleTimeString("en-GB")}
-                  </time>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      )}
+      {current < 5 && !compact && <DeliverySteps o={o} />}
     </>
+  );
+}
+
+export function DeliverySteps({ o }: { o: Order }) {
+  const current = stages.indexOf(o.status);
+  return (
+    <ol className="deliverySteps" aria-label="Delivery progress">
+      {labels.map((label, i) => {
+        const time = new Date(Date.parse(o.created) + stageSeconds[i] * 1000);
+        return (
+          <li
+            key={label}
+            aria-current={current === i ? "step" : undefined}
+            className={i <= current ? "reached" : ""}
+          >
+            <span>{i <= current && <Check weight="bold" aria-hidden />}</span>
+            {label}
+            {i <= current && (
+              <time dateTime={time.toISOString()}>
+                {time.toLocaleTimeString("en-GB")}
+              </time>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Partner({ order }: { order: Order }) {
+  const names = ["Asha", "Kabir", "Neha", "Arjun"];
+  const index =
+    Array.from(order.order_id).reduce((sum, c) => sum + c.charCodeAt(0), 0) %
+    names.length;
+  return (
+    <div className="riderCard">
+      <span aria-hidden>{names[index][0]}</span>
+      <div>
+        <b>{names[index]} · Scooter</b>
+        <small>Simulated delivery partner</small>
+      </div>
+      <Moped size={30} weight="duotone" aria-hidden />
+    </div>
   );
 }

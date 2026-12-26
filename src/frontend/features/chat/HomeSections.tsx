@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { ChatCircleDots } from "@phosphor-icons/react/dist/csr/ChatCircleDots";
 import { api } from "@/frontend/services/api-client";
-import { fail, show } from "@/frontend/store/ui-store";
+import { fail } from "@/frontend/store/ui-store";
 import { useShop } from "@/frontend/hooks/useShop";
 import { price } from "@/frontend/utils/currency";
 import { Grid } from "../catalogue/Food";
@@ -27,7 +27,7 @@ export function HomeSections({
   canResume: boolean;
   children: React.ReactNode;
 }) {
-  const { update, busy } = useShop();
+  const { reorder: orderAgain, busy } = useShop();
   const { data } = useQuery({
     queryKey: ["chats", ""],
     queryFn: () =>
@@ -70,14 +70,7 @@ export function HomeSections({
             </button>
           )}
           {reorder && (
-            <button
-              disabled={busy}
-              onClick={() =>
-                update("reorder", { order_id: reorder.order_id }, () =>
-                  show("Your cart"),
-                )
-              }
-            >
+            <button disabled={busy} onClick={() => orderAgain(reorder)}>
               <ArrowCounterClockwise />
               <span>
                 {tr("Order again", "दोबारा मँगाएँ")}

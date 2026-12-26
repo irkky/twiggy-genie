@@ -21,6 +21,7 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
   ]) {
     await expect(card).toHaveText(stage, { timeout: 44000 });
     if (stage === "OUT FOR DELIVERY") {
+      await expect(page.getByText("Simulated delivery partner")).toBeVisible();
       const rider = page.locator(".mapRider");
       await expect(rider).toBeVisible();
       const origin = await rider.getAttribute("style");
@@ -33,9 +34,16 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
   }
   expect(connected).toBe(true);
   await page.getByRole("button", { name: "4 stars" }).click();
+  await page.getByRole("button", { name: "Tasty", exact: true }).click();
   await page.getByLabel("Order feedback").fill("Good dosa");
   await page.getByText("Save feedback").click();
   await expect(page.getByText("Your rating · 4/5")).toBeVisible();
+  await expect(page.locator(".savedFeedback")).toContainText("Tasty");
+  await page.getByText("Edit feedback").click();
+  await expect(
+    page.getByRole("button", { name: "Tasty", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await box.fill("Show my favourites");
   await box.press("Enter");
   await expect(page.locator(".assistant .dish").first()).toContainText(
@@ -61,7 +69,10 @@ test("SSE, delivery, order memory and reorder", async ({ page }) => {
   await expect(page.locator(".assistant").last()).toContainText(
     "Your cart is empty",
   );
-  await page.locator(".order").getByText("Reorder").click();
+  await page
+    .locator(".order")
+    .getByRole("button", { name: "Reorder", exact: true })
+    .click();
   await expect(page.getByRole("dialog").locator(".cartItem")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "New chat" }).click();

@@ -1,6 +1,17 @@
 "use client";
 import "@/frontend/styles/profile.css";
 import "@/frontend/styles/checkout.css";
+import "@/frontend/styles/orders.css";
+import { OrderHistory } from "@/frontend/features/orders/OrderHistory";
+import { LiveOrders } from "@/frontend/features/orders/LiveOrders";
+import {
+  streamLimit,
+  useOrderUpdates,
+} from "@/frontend/features/orders/OrderAlerts";
+import {
+  isActive,
+  reconcileOrders,
+} from "@/frontend/features/orders/orderState";
 import { useEffect } from "react";
 import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -87,7 +98,8 @@ const nav = {
 };
 export function Home() {
   const qc = useQueryClient();
-  const { page, sheet, notice, selected, restaurant, chatSession } = useUI();
+  const { page, sheet, trackingId, notice, selected, restaurant, chatSession } =
+    useUI();
   const user = useQuery({
     queryKey: ["user"],
     queryFn: async () => {
@@ -122,10 +134,17 @@ export function Home() {
     queryKey: ["orders"],
     enabled: ready && (page === "Orders" || !!catalog.data || !!sheet),
     queryFn: async () => (await api<{ orders: Order[] }>("orders")).orders,
-    refetchInterval: (q) =>
-      q.state.data?.some((o) => !["CANCELLED", "DELIVERED"].includes(o.status))
-        ? 12000
-        : false,
+    structuralSharing: (old, next) =>
+      reconcileOrders(old as Order[] | undefined, next as Order[]),
+    refetchInterval: (q) => {
+      const count = q.state.data?.filter(isActive).length ?? 0;
+      return count > streamLimit ||
+        (count && typeof EventSource === "undefined")
+        ? 4000
+        : count
+          ? 12000
+          : false;
+    },
   });
 
   const list = orders.data || [];
@@ -133,21 +152,9 @@ export function Home() {
   const placed = list.find(
     (o) => o.order_id === placedId && o.status !== "CANCELLED",
   );
-  const active = list.find(
-    (o) => !["DELIVERED", "CANCELLED"].includes(o.status),
-  )?.order_id;
-  useEffect(() => {
-    if (!active) return;
-    const s = new EventSource("/api/orders/" + active + "/stream");
-    s.onmessage = (e) => {
-      const o = JSON.parse(e.data) as Order;
-      qc.setQueryData<Order[]>(["orders"], (old) =>
-        old?.map((x) => (x.order_id === active ? o : x)),
-      );
-      if (["DELIVERED", "CANCELLED"].includes(o.status)) s.close();
-    };
-    return () => s.close();
-  }, [active, qc]);
+  const active = list.filter(isActive);
+  const tracking = list.find((o) => o.order_id === trackingId);
+  const { settings, notifications } = useOrderUpdates(orders.data);
   useEffect(() => {
     useVoiceSettings.setState({
       hi: localStorage.getItem("twig-lang") === "hi-IN",
@@ -311,16 +318,17 @@ export function Home() {
           ) : (
             <section className="stack">
               {placed ? (
-                <OrderSuccess order={placed} />
+                <OrderSuccess order={placed}>{settings}</OrderSuccess>
               ) : (
                 <h1>
                   Your orders<span>.</span>
                 </h1>
               )}
+              {!placed && settings}
               {placed ? null : orders.isPending ? (
                 <Placeholder label="Loading orders" />
               ) : list.length ? (
-                list.map((o) => <OrderCard key={o.order_id} o={o} />)
+                <OrderHistory orders={list} />
               ) : (
                 <EmptyState
                   icon={<Receipt weight="duotone" />}
@@ -369,15 +377,22 @@ export function Home() {
           </button>
         </aside>
       </div>
-      {!sheet && cart && count > 0 && (
-        <button className="cartDock" onClick={() => show("Your cart")}>
-          <span>
-            <Bag weight="fill" /> {count} {count === 1 ? "item" : "items"} ·{" "}
-            {price(cart.total)}
-          </span>
-          <strong>View cart →</strong>
-        </button>
+      {!sheet && page !== "Orders" && active.length > 0 ? (
+        <LiveOrders orders={active} count={count} />
+      ) : (
+        !sheet &&
+        cart &&
+        count > 0 && (
+          <button className="cartDock" onClick={() => show("Your cart")}>
+            <span>
+              <Bag weight="fill" /> {count} {count === 1 ? "item" : "items"} ·{" "}
+              {price(cart.total)}
+            </span>
+            <strong>View cart →</strong>
+          </button>
+        )
       )}
+      {!sheet && notifications}
       {!sheet && alert}
       {sheet && (
         <Sheet title={sheet} close={() => show("")}>
@@ -389,6 +404,12 @@ export function Home() {
               orders={list}
               menu={menu}
             />
+          ) : sheet === "Track order" ? (
+            tracking ? (
+              <OrderCard key={tracking.order_id} o={tracking} />
+            ) : (
+              <p>This order is no longer in your recent orders.</p>
+            )
           ) : sheet === "Your cart" ? (
             wide
           ) : sheet === "Account" ? (

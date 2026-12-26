@@ -8,7 +8,13 @@ import { Photo } from "../catalogue/Food";
 import { OrderCard } from "./OrderCard";
 import { useRef } from "react";
 
-export function OrderSuccess({ order }: { order: Order }) {
+export function OrderSuccess({
+  order,
+  children,
+}: {
+  order: Order;
+  children: React.ReactNode;
+}) {
   const tracking = useRef<HTMLDivElement>(null);
   const { summary, checkout } = order;
   const count = summary.items.reduce((total, line) => total + line.quantity, 0);
@@ -69,6 +75,7 @@ export function OrderSuccess({ order }: { order: Order }) {
           </div>
         </div>
       </section>
+      {children}
       <div ref={tracking} tabIndex={-1} className="placedTracking">
         <OrderCard o={order} />
       </div>

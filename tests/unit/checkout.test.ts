@@ -1,3 +1,9 @@
+import type { Order } from "../../src/shared/types/order";
+import {
+  filterOrders,
+  isActive,
+  reconcileOrders,
+} from "../../src/frontend/features/orders/orderState";
 import { expect, it } from "vitest";
 import { quoteOffer } from "../../src/shared/offers";
 import {
@@ -122,4 +128,56 @@ it("only accepts bounded demo options and never takes a card number", () => {
   expect(
     demoCheckout.parse({ method: "upi", kitchen: "  less salt " }).kitchen,
   ).toBe("less salt");
+});
+
+it("finds matching dishes, restaurants and references within a status", () => {
+  const orders: Order[] = [
+    { order_id: "ABC123", created: "", summary: cart, status: "DELIVERED" },
+    {
+      order_id: "ABC456",
+      created: "",
+      summary: { ...cart, items: [{ ...cart.items[0], ...side }] },
+      status: "OUT_FOR_DELIVERY",
+    },
+  ];
+  expect(filterOrders(orders, " #abc ", "DELIVERED")).toEqual([orders[0]]);
+  expect(filterOrders(orders, "vAda cafe", "")).toEqual([orders[1]]);
+  expect(filterOrders(orders, "dosa", "CANCELLED")).toEqual([]);
+  expect(filterOrders(orders, "on the way", "")).toEqual(
+    orders.filter(isActive),
+  );
+});
+it("doesn't rewind a stream with stale polls or resurrect cancelled orders", () => {
+  const order: Order = {
+    order_id: "o",
+    created: "",
+    status: "PREPARING",
+    summary: cart,
+  };
+  const cancelled: Order = { ...order, order_id: "b", status: "CANCELLED" };
+  expect(
+    reconcileOrders(
+      [order, cancelled],
+      [
+        { ...cancelled, status: "DELIVERED" },
+        { ...order, status: "PLACED" },
+      ],
+    ),
+  ).toEqual([cancelled, order]);
+  const updated: Order = {
+    ...order,
+    status: "DELIVERED",
+    feedback: { rating: 4, comment: "Good" },
+  };
+  expect(reconcileOrders([order], [updated])).toEqual([updated]);
+  expect(
+    reconcileOrders([{ ...updated, feedback: undefined }], [updated]),
+  ).toEqual([updated]);
+});
+it("limits feedback to unique supported tags", () => {
+  expect(
+    feedback.safeParse({ rating: 3, tags: ["Tasty", "Late"] }).success,
+  ).toBe(true);
+  for (const tags of [["Tasty", "Tasty"], ["x"]])
+    expect(feedback.safeParse({ rating: 3, tags }).success).toBe(false);
 });

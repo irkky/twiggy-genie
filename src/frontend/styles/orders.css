@@ -1,0 +1,317 @@
+.liveOrders,
+.openTrack,
+.orderAlerts > div,
+.orderFilters,
+.orderFilters label,
+.riderCard,
+.historyFood,
+.historyFood > div,
+.orderHelp,
+.ratingTags {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.liveOrders,
+.orderAlerts > div {
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 5px 20px #0002;
+}
+.liveOrders {
+  position: fixed;
+  bottom: 18px;
+  right: max(4.5%, (100% - 1330px)/2);
+  width: clamp(292px, 23.66%, 346px);
+  z-index: 4;
+  overflow: hidden;
+  gap: 0;
+  padding: 0 8px;
+}
+.openTrack {
+  flex: 1;
+  min-width: 0;
+  height: 66px;
+  padding: 0 6px;
+  text-align: left;
+}
+.openTrack span {
+  min-width: 0;
+  flex: 1;
+}
+.openTrack b,
+.openTrack small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+}
+.openTrack b {
+  font-size: 15px;
+}
+.openTrack small {
+  opacity: 0.9;
+  font-size: 12px;
+}
+.openTrack svg:first-child {
+  font-size: 29px;
+}
+.liveOrders i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: var(--red);
+}
+.cycleTrack,
+.dockCart {
+  font-weight: bold;
+  padding: 8px;
+  border-left: 1px solid currentColor;
+  font-size: 14px;
+}
+.dockCart {
+  display: none;
+}
+.liveOrders button:focus-visible,
+.orderAlerts button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+body:has(.liveOrders) .columns {
+  padding-bottom: 110px;
+}
+body:has(.liveOrders) aside {
+  position: static;
+}
+.orderAlerts {
+  position: fixed;
+  right: 16px;
+  top: 92px;
+  z-index: 10;
+  display: grid;
+  gap: 6px;
+}
+.orderAlerts > div {
+  justify-content: space-between;
+  padding: 2px 6px;
+  font-size: 14px;
+}
+.orderAlerts button {
+  padding: 10px 8px;
+}
+.orderAlerts svg {
+  margin-right: 4px;
+}
+.alertOptions summary {
+  width: fit-content;
+  font-weight: 700;
+  color: var(--link);
+}
+.alertOptions > div {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 14px;
+  background: var(--paper);
+  border-radius: 12px;
+}
+.alertOptions label {
+  cursor: pointer;
+}
+.alertOptions input {
+  accent-color: var(--ink);
+  margin-right: 4px;
+}
+.riderCard {
+  padding: 14px;
+  border-top: 1px solid var(--rule);
+}
+.riderCard span {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: bold;
+}
+.riderCard small {
+  display: block;
+}
+.riderCard svg {
+  margin-left: auto;
+}
+.orderFilters,
+.orderHelp,
+.ratingTags {
+  flex-wrap: wrap;
+}
+.orderFilters label,
+.orderFilters select {
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  height: 46px;
+  padding: 0 12px;
+}
+.orderFilters label {
+  flex: 1 1 248px;
+  min-width: 0;
+}
+.orderFilters label input[type="search"] {
+  margin: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  height: 40px;
+  width: 100%;
+  min-width: 0;
+}
+.orderFilters select {
+  margin: 0;
+  flex: 0 1 185px;
+}
+.orderGroup h2 {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+.orderGroup h2 small {
+  font-size: 15px;
+  color: var(--tone);
+  background: var(--paper);
+  padding: 3px 10px;
+  border-radius: 14px;
+  vertical-align: middle;
+}
+.historyFood {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.historyFood .photo {
+  height: 48px;
+  width: 48px;
+  border-radius: 12px;
+  flex: none;
+  aspect-ratio: 1;
+}
+.historyFood .photo + .photo {
+  margin-left: -26px;
+  outline: 2px solid var(--paper);
+}
+.order[data-compact="true"] {
+  gap: 10px;
+}
+.order[data-compact="true"] .orderStatus {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  gap: 6px;
+}
+.order[data-compact="true"] .orderStatus svg {
+  width: 20px;
+  height: 20px;
+}
+.orderHelp {
+  font-size: 14px;
+  gap: 8px 18px;
+}
+.orderHelp p,
+.savedFeedback {
+  overflow-wrap: anywhere;
+  background: var(--milk);
+  padding: 12px;
+  border-radius: 12px;
+}
+.orderHelp p {
+  flex-basis: 100%;
+}
+.rateOrder {
+  align-self: start;
+}
+.orderRating fieldset {
+  min-width: 0;
+}
+.orderRating .ratingTags {
+  margin: 8px 0 12px;
+  gap: 6px;
+}
+.orderRating .ratingTags button[type="button"] {
+  font-size: 14px;
+  width: auto;
+  height: 36px;
+  border-radius: 20px;
+  padding: 0 12px;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
+.orderRating .ratingTags button[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--ink);
+}
+.orderRating small {
+  display: block;
+  text-align: right;
+  margin: -8px 0 4px;
+}
+.orderRating button.cancelRating[type="button"] {
+  width: auto;
+  padding: 0 10px;
+}
+@media (max-width: 1150px) {
+  .liveOrders {
+    right: 3%;
+    width: 300px;
+  }
+}
+@media (max-width: 970px) {
+  body:has(.liveOrders) {
+    --track-edge: calc(12px + env(safe-area-inset-bottom));
+  }
+  .liveOrders {
+    inset: auto 0 var(--track-edge);
+    margin: auto;
+    width: min(94%, 520px);
+  }
+  .dockCart {
+    display: block;
+  }
+  body:has(.liveOrders) .columns {
+    padding-bottom: calc(var(--track-edge) + 98px);
+  }
+  body:has(.liveOrders) .conversation .composer {
+    bottom: calc(var(--track-edge) + 74px);
+  }
+}
+@media (max-width: 790px) {
+  body:has(.liveOrders) {
+    --track-edge: calc(74px + env(safe-area-inset-bottom));
+  }
+  .orderAlerts {
+    top: 68px;
+  }
+}
+@media (max-width: 480px) {
+  .openTrack {
+    gap: 6px;
+  }
+  .openTrack svg:last-child {
+    display: none;
+  }
+  .openTrack b {
+    font-size: 14px;
+  }
+  .orderFilters select {
+    flex: 1;
+  }
+  .orderFilters label {
+    flex-basis: 100%;
+  }
+  .orderHelp button {
+    text-align: left;
+  }
+}

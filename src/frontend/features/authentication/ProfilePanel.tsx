@@ -69,7 +69,7 @@ function Identity({ user }: { user: User }) {
   );
 }
 function Overview({ user, orders }: { user: User; orders: Order[] }) {
-  const { update, busy } = useShop();
+  const { reorder: orderAgain, busy } = useShop();
   const { profile: p, saved } = user;
   const { hi, speech } = useVoiceSettings();
   const recent = orders.find((o) => o.status === "DELIVERED");
@@ -153,11 +153,7 @@ function Overview({ user, orders }: { user: User; orders: Order[] }) {
           <Button
             variant="outline"
             disabled={busy}
-            onClick={() =>
-              update("reorder", { order_id: recent.order_id }, () =>
-                show("Your cart"),
-              )
-            }
+            onClick={() => orderAgain(recent)}
           >
             Reorder
           </Button>
