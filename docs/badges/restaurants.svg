@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="145" height="30" viewBox="0 0 145 30" role="img" aria-label="120 restaurants">
+  <rect x=".5" y=".5" width="144" height="29" rx="8" fill="#FAF5E9" stroke="#C9C6AF"/>
+  <g fill="none" stroke="#B43621" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 12l2-5h12l2 5a2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-4 0ZM12 14v8h14v-8M17 22v-5h4v5"/>
+  </g>
+  <text x="36" y="19.5" fill="#1D4A35" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="bold">120 restaurants</text>
+</svg>

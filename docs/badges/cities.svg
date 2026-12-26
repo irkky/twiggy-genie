@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="89" height="30" viewBox="0 0 89 30" role="img" aria-label="6 cities">
+  <rect x=".5" y=".5" width="88" height="29" rx="8" fill="#FAF5E9" stroke="#C9C6AF"/>
+  <g fill="none" stroke="#B43621" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M18 23s-6.5-6-6.5-10.5a6.5 6.5 0 0 1 13 0C24.5 17 18 23 18 23Z"/>
+    <circle cx="18" cy="12.5" r="2.3"/>
+  </g>
+  <text x="33" y="19.5" fill="#1D4A35" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="bold">6 cities</text>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="125" height="30" viewBox="0 0 125 30" role="img" aria-label="3,000 dishes">
+  <rect x=".5" y=".5" width="124" height="29" rx="8" fill="#FAF5E9" stroke="#C9C6AF"/>
+  <g fill="none" stroke="#B43621" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 18h18m-17-2a8 8 0 0 1 16 0M13 21h12M19 8V6"/>
+    <path d="M14 15q.5-2 3-3"/>
+  </g>
+  <text x="36" y="19.5" fill="#1D4A35" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="bold">3,000 dishes</text>
+</svg>
