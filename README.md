@@ -28,11 +28,20 @@
   </picture>
 </a>
 
-<p align="center">
-  <a href="docs/screenshots/desktop.png">Light theme</a> ·
-  <a href="docs/screenshots/desktop-dark.png">Dark theme</a> ·
-  <a href="docs/screenshots/mobile.png">Mobile home</a>
-</p>
+<div align="center">
+  <details>
+    <summary><picture><img src="docs/badges/preview-light.svg" align="middle" alt="Light theme"></picture></summary>
+    <p><picture><img src="docs/screenshots/desktop.png" width="100%" alt="Light desktop view with Genie’s recommendations and the cart side by side"></picture></p>
+  </details>
+  <details>
+    <summary><picture><img src="docs/badges/preview-dark.svg" align="middle" alt="Dark theme"></picture></summary>
+    <p><picture><img src="docs/screenshots/desktop-dark.png" width="100%" alt="Dark desktop view with the chat composer, dish cards and food preferences"></picture></p>
+  </details>
+  <details>
+    <summary><picture><img src="docs/badges/preview-mobile.svg" align="middle" alt="Mobile view"></picture></summary>
+    <p><picture><img src="docs/screenshots/mobile.png" width="390" alt="Mobile home with voice input, dish suggestions and bottom navigation"></picture></p>
+  </details>
+</div>
 
 ## Order a dosa
 
