@@ -17,7 +17,7 @@ The project owner supplied the brief, dataset and visual references, selected th
 
 ## Runtime AI
 
-With `GROQ_ROUTING=llm_first` the [conversation adapter](../../src/backend/infrastructure/ai/groq-conversation.ts) can send a free-form message and bounded context to Groq. The default model is `openai/gpt-oss-120b`. A simple comparison can use verified values directly. A complex explanation can request a second wording pass. The [agent](../../src/backend/application/agent/agent.ts) chooses tools, validates the result and handles approval locally. The server checks diet, budget and the current checkout preview.
+With `GROQ_ROUTING=llm_first` the [conversation adapter](../../src/backend/infrastructure/ai/groq-conversation.ts) can send a free-form message and bounded context to Groq. The default model is `openai/gpt-oss-120b`. Most searches, alternatives and comparisons can request a second wording pass with up to three verified candidates. The server supplies all prices, ratings and delivery estimates. The [agent](../../src/backend/application/agent/agent.ts) chooses tools, validates the result and handles approval locally. The server checks diet, budget and the current checkout preview.
 
 The legacy `hybrid` route consults the model selectively. `local` disables chat model calls. Voice transcription is separate. A missing key, invalid answer, timeout or rate limit can leave Genie using local logic or asking for clarification.
 

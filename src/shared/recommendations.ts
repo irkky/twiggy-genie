@@ -30,7 +30,7 @@ export function mealAt(now: number) {
           : "dinner";
 }
 export type Meal = ReturnType<typeof mealAt>;
-const meals: Record<Meal, RegExp> = {
+export const meals: Readonly<Record<Meal, RegExp>> = {
   breakfast: /dosa|idli|upma|paratha|medu vada/i,
   lunch: /thali|rice|bowl|biryani|salad|khichdi/i,
   "evening snacks": /chaat|puri|pav|bhaji|dabeli|roll|vada/i,

@@ -164,7 +164,7 @@ Set these on the server and restart after changes. See the [configuration](src/b
 | Variable | Behaviour |
 | --- | --- |
 | `GROQ_API_KEY` | Enables optional language assistance and Groq Whisper transcription. Without a key, typed requests use local processing. |
-| `GROQ_ROUTING` | `llm_first` is the example setting. Unset, it defaults to `hybrid` on Vercel Production and `llm_first` elsewhere. Use `local` to skip chat model calls. Transcription is separate. |
+| `GROQ_ROUTING` | `llm_first` is the default everywhere. An explicit `hybrid` keeps the legacy router. Use `local` to skip chat model calls. Transcription is separate. |
 | `GROQ_MODEL` | Defaults to `openai/gpt-oss-120b` for chat. |
 | `GROQ_REPLIES` | Set to `false` to keep model interpretation and use local wording. |
 | `MODEL_TIMEOUT_MS` | Chat model time budget in milliseconds. Default `9000`, range 1–30000. |
@@ -182,7 +182,7 @@ Set these on the server and restart after changes. See the [configuration](src/b
 </picture>
 
 - **[Identity](src/backend/infrastructure/authentication/auth.ts)** comes from a Better Auth session or guest cookie on the website. The [MCP endpoint](src/app/mcp/route.ts) requires an evaluation bearer token, including for the built-in Playground.
-- **[Genie](src/backend/application/agent/genie.ts)** uses the message, profile and conversation state to decide whether to ask a question or [call tools in memory](src/backend/interfaces/mcp/client.ts). Groq can help interpret requests and phrase replies. Typed chat works without a model key.
+- **[Genie](src/backend/application/agent/genie.ts)** uses the message, profile and conversation state to decide whether to ask a question or [call tools in memory](src/backend/interfaces/mcp/client.ts). With a key, Groq interprets free-form requests first. Most searches can use a second call to phrase verified results. A clear selection such as “go with fried rice” adds one matching displayed dish and shows the preview. Placing it requires a separate confirmation. Typed chat works without a model key.
 - **[Commerce](src/backend/application/commerce/commerce-service.ts)** handles menu search, dietary checks, cart edits and orders. The [checkout service](src/backend/application/checkout/checkout-service.ts) checks the current bill and the user’s approval before saving an order.
 - **Live updates** travel back to the browser on two streams. Chat replies arrive as newline-delimited JSON. [Order events](src/backend/interfaces/events/order-events.ts) use server-sent events (SSE) with [polling as a fallback](src/frontend/components/layout/AppShell.tsx). The [delivery simulation](src/backend/domain/orders/order-lifecycle.ts) derives status from elapsed time and cancellation state.
 
@@ -505,7 +505,9 @@ npm run eval:mixed
 npm run eval:quality
 ```
 
-The following live checks send synthetic requests with your Groq key and consume provider quota.
+For a capped live check, run `npm run eval:smoke`. It uses up to 12 synthetic turns and 24 provider attempts, including retries. Compare successful outcomes with accepted interpretations and wording calls to see where local recovery helped.
+
+The following live checks also consume provider quota.
 
 ```sh
 npx tsx --env-file-if-exists=.env.local evaluations/runner/nlu.ts --live

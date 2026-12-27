@@ -154,13 +154,19 @@ export function orderAnswer(msg: Message, lang: Language, history: boolean) {
 }
 
 export type ReplyBrief = {
+  request: string;
+  reasons: string[];
+  constraints: { spice?: number; maxMinutes?: number; budget?: number };
   language: Language;
   tone: Proposal["tone"];
   goal: string;
   slots: string[];
   followUp: boolean;
   preference?: string;
-  candidates: Pick<Food, "name" | "restaurant" | "price" | "rating" | "eta">[];
+  candidates: Pick<
+    Food,
+    "name" | "restaurant" | "price" | "rating" | "eta" | "spice_level"
+  >[];
 };
 export function replySlots(
   msg: Message,
@@ -202,14 +208,14 @@ export function replySlots(
 }
 
 const English =
-  "hello meet eat eating hungry anything hi there hey welcome back glad great nice good morning afternoon evening night thanks thank asking i'm i’m im doing well looking forward let let's let’s see bye goodbye next time soon again take care enjoy meal happy help here here's here’s found pick option choice options choices yours sounds amazing delicious yum yummy tasty tempting perfect quick look try start shall explore more another different check out tell me please know how are things today any thoughts does that work go ahead come around cheers first take like instead anyone else".split(
+  "hello meet eat eating hungry anything hi there hey welcome back glad great nice good morning afternoon evening night thanks thank asking i'm i’m im doing well looking forward let let's let’s see bye goodbye next time soon again take care enjoy meal happy help here here's here’s found pick option choice options choices yours sounds amazing delicious yum yummy tasty tempting perfect quick look try start shall explore more another different check out tell me please know how are things today any thoughts does that work go ahead come around cheers first like instead anyone else leaning towards preference craving match picks mind maybe shortlist interested curious narrow down which one suits mood feel rather something fancy about want compare these both those alternatives other preferences closer lunch dinner breakfast snack suggestion what catches eye".split(
     " ",
   );
 const conversational = {
   en: new Set(English),
   hinglish: new Set([
     ...English,
-    ..."namaste shukriya dhanyavaad badhiya badiya main hoon hun theek milte hain aapka welcome ye acha achha achhi kaisa kaisi lagega lagegi poochne ka apko aapko kuch aur dekhein bataun dikhaun pasand aaye aaya chalega kya abhi aaj chalo dekhein ye dekho laga lagi aapko aapki lagta lage chahenge yeh karke dekhen bataiye aapne zaroor chaliye dekho hai hai na phir jaldi maza aayega bye".split(
+    ..."namaste shukriya dhanyavaad badhiya badiya main hoon hun theek milte hain aapka welcome ye acha achha achhi kaisa kaisi lagega lagegi poochne ka apko aapko kuch aur dekhein bataun dikhaun pasand aaye aaya chalega kya abhi aaj chalo dekho laga lagi aapki lagta lage chahenge yeh karke dekhen bataiye aapne zaroor chaliye hai na phir jaldi maza aayega bye".split(
       " ",
     ),
   ]),
@@ -234,11 +240,10 @@ export function renderReply(
   const markers = Array.from(text.matchAll(/\{(\w+)\}/g), (m) => m[1]);
   if (!text || text.length > 280 || keys.join(",") !== markers.join(","))
     return;
-  // Facts already end with punctuation. Keep the invitation a separate
-  // question and prevent dangling punctuation after a complete answer.
+  // Keep factual content in complete slots, with room for a short follow-up.
   if (
     keys.includes("facts") &&
-    !/^.*\{pick\}[^{}]*\?\s+\{facts\}(?:$|\s+[^{}]+[?!.।]$)/u.test(text)
+    !/^[^{}]*\{pick\}[^{}]*[?!.।]\s+\{facts\}(?:$|\s+[^{}]+\?$)/u.test(text)
   )
     return;
   if (

@@ -1,3 +1,4 @@
+import { discover } from "./discovery";
 import { localize } from "./conversational-replies";
 import { invalidate } from "./state";
 import { verified } from "./adaptation";
@@ -81,6 +82,21 @@ export async function executePrepared(
       invitation,
     ),
   );
+  state.lastLanguage = lang;
+  if (
+    lang === "hinglish" &&
+    msg.order &&
+    msg.text.startsWith("Order placed with ")
+  )
+    msg.text =
+      msg.order.summary.items[0].restaurant +
+      " se ₹" +
+      msg.order.summary.total +
+      " ka order place ho gaya. Updates yahin milenge.";
+  if (lang === "hinglish" && msg.text === "Order cancelled.")
+    msg.text = "Order cancel ho gaya.";
+  if (prepared.operation?.kind === "discover" && msg.phase !== "blocked")
+    return msg;
   if (prepared.localized || msg.phase === "removed") return msg;
   if (msg.phase === "cancellation" && hindi && msg.order) {
     msg.text =
@@ -243,6 +259,18 @@ async function dispatch(
     s.awaiting = undefined;
     delete s.choiceTask;
     const op = operation;
+    if (op.kind === "discover") {
+      const result = await discover(
+        op,
+        turn,
+        s,
+        p,
+        await cart(),
+        m,
+        detected ?? "en",
+      );
+      return say(result.text, result);
+    }
     if (op.kind === "refine") {
       const c = await cart();
       const result = await browse(
@@ -549,12 +577,22 @@ async function dispatch(
       requestedOrder ??
       (operation?.kind === "cancel"
         ? operation.id
-        : turn.primary === "cancel"
-          ? s.orderRef?.id
+        : turn.primary === "cancel" &&
+            s.orderRef?.revision === s.tracking?.revision &&
+            s.orderRef &&
+            s.orderRef.until > Date.now()
+          ? s.orderRef.id
           : undefined);
-    const o = orderId
-      ? { order_id: orderId }
-      : (await m.call("get_order_history")).orders[0];
+    const history = !orderId ? (await m.call("get_order_history")).orders : [];
+    const active = history.filter(
+      (x) => !["CANCELLED", "DELIVERED"].includes(x.status),
+    );
+    if (turn.primary === "cancel" && !orderId && active.length > 1)
+      return say(
+        "You have more than one active order. Choose the order in Orders before cancelling.",
+        { phase: "clarify" },
+      );
+    const o = orderId ? { order_id: orderId } : (active[0] ?? history[0]);
     if (!o) return say("You have no orders to track yet.");
     const cancel =
       operation?.kind === "cancel" ||

@@ -8,6 +8,14 @@ import type { Cart } from "../../../shared/types/cart";
 
 // A trusted application decision, never deserialized from a model response.
 // IDs come only from displayed choices, the current cart or owned order tools.
+export type Discovery = {
+  kind: "discover";
+  dishes: string[];
+  cuisine?: string;
+  spice?: "mild" | "spicy";
+  keep?: boolean;
+  occasion?: import("../nlu/proposal").Proposal["occasion"];
+};
 export type Operation =
   | { kind: "add" | "edit"; id: string; quantity: number; earlier?: boolean }
   | { kind: "clear" }
@@ -16,6 +24,7 @@ export type Operation =
   | { kind: "track" | "reorder" | "history" | "receipt"; id?: string }
   | { kind: "review" | "cart" }
   | { kind: "refine" }
+  | Discovery
   | {
       kind: "details";
       position: number;
@@ -31,7 +40,12 @@ export function resolvedInput(
   snapshot?: Cart,
 ) {
   const parsed = parseTurn(text);
-  const id = op.kind === "receipt" ? "history" : op.kind;
+  const id: keyof typeof registry =
+    op.kind === "receipt"
+      ? "history"
+      : op.kind === "discover"
+        ? "search"
+        : op.kind;
   const [node] = classify([{ text, parsed, link: "" }], {
     city,
     cart: snapshot?.items.map((x) => x.name) ?? [],
@@ -47,7 +61,10 @@ export function resolvedInput(
     validation: "valid",
     provider: "skipped",
     objectives,
-    mentions: op.kind === "refine" ? recognize(node, 0, 0) : [],
+    mentions:
+      op.kind === "refine" || op.kind === "discover"
+        ? recognize(node, 0, 0)
+        : [],
     fuzzy: undefined,
     reference: op.kind === "add" ? "focus" : undefined,
   };

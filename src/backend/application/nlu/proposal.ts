@@ -35,6 +35,12 @@ export const proposal = z.strictObject({
     "none",
   ]),
   evidence: z.string().max(160),
+  dishes: z.array(z.string().trim().min(1).max(60)).max(4).optional(),
+  cuisine: z.string().trim().min(1).max(60).optional(),
+  spice: z.enum(["spicy", "mild", "keep", "remove"]).optional(),
+  occasion: z
+    .enum(["breakfast", "lunch", "dinner", "snack", "celebration"])
+    .optional(),
   target: z.string().max(100).optional(),
   position: z.number().int().min(1).max(6).optional(),
   quantity: z.number().int().min(1).max(99).optional(),

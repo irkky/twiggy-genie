@@ -131,7 +131,7 @@ export function chatStream(
           const load = await pool.query(
             `select p.data-'saved' as data,c.state,c.id,
             case when $3 then (select json_agg(recent order by recent.id desc) from
-              (select id,body->>'role' as role,left(body->>'text',220) as text from messages where cid=c.id order by id desc limit 6) recent)
+              (select id,body->>'role' as role,left(body->>'text',220) as text from messages where cid=c.id order by id desc limit 8) recent)
             end as recent from profiles p left join conversations c on c.uid=p.uid and c.id=$2 where p.uid=$1`,
             [
               uid,

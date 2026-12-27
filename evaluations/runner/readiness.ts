@@ -15,9 +15,29 @@ import { allowed } from "../../src/backend/domain/policies/dietary-policy";
 import type { Message } from "../../src/shared/types/message";
 
 const live = process.argv.includes("--live");
+const smoke: typeof journeys = {
+  English: [
+    [
+      "I need a filling meal|hearty",
+      "go with fried rice|add:1",
+      "okay order it for me please|review",
+      "yes, order it and track it|placed",
+    ],
+  ],
+  Hindi: [journeys.Hindi[0]],
+  Hinglish: [
+    [
+      "kuch teekha khana hai yaar|spicy",
+      "mujhe tikha hi chahiye|spicy",
+      "north indian dikhao|north indian",
+      "pizza ya golgappa milega kya?|partial",
+    ],
+  ],
+};
 const permitted: Record<string, string[]> = {
   add: ["add_to_cart", "preview_order"],
   edit: ["update_cart_item", "preview_order"],
+  review: ["preview_order"],
   placed: ["place_order"],
   cancelled: ["cancel_order"],
 };
@@ -30,6 +50,24 @@ function matches(
   const { trace, cart } = tools;
   const foods = r.foods ?? [];
   switch (want) {
+    case "hearty":
+      return foods.some((d) => /fried rice/i.test(d.name));
+    case "partial":
+      return (
+        r.phase === "alternative" &&
+        /pizza/i.test(r.text) &&
+        foods.some((d) => /pani puri/i.test(d.name))
+      );
+    case "north indian":
+      return (
+        foods.length > 0 && foods.every((d) => /north indian/i.test(d.cuisine))
+      );
+    case "review":
+      return (
+        trace.includes("preview_order") &&
+        r.preview?.total === cart.total &&
+        cart.items[0]?.quantity === 1
+      );
     case "add":
     case "edit":
       return (
@@ -106,7 +144,10 @@ async function run() {
     console.log("SKIP: no provider key");
     return;
   }
-  let calls = 0,
+  const attemptLimit = 24;
+  let wording = 0,
+    elapsedMs = 0,
+    calls = 0,
     tokens = 0,
     turns = 0,
     hits = 0,
@@ -114,13 +155,13 @@ async function run() {
     accepted = 0,
     repeats = 0,
     languageMiss = 0;
-  for (const [category, groups] of Object.entries(journeys)) {
-    for (const steps of live ? groups.slice(0, 1) : groups) {
+  for (const [category, groups] of Object.entries(live ? smoke : journeys)) {
+    for (const steps of groups) {
       const tools = conversationTools(false, true);
       const recent: { request: string; response: string }[] = [];
       let state: State = {};
       for (const step of steps) {
-        if (live && (turns >= 12 || calls >= 18)) break;
+        if (live && (turns >= 12 || calls >= attemptLimit)) break;
         const [raw, expect] = step.split("|");
         const [want, n] = expect.split(":");
         const voice = category === "Voice";
@@ -146,7 +187,7 @@ async function run() {
                 deadline,
                 retried: false,
                 attempt(stage) {
-                  if (calls >= 18) throw Error("Smoke test limit");
+                  if (calls >= attemptLimit) throw Error("Smoke test limit");
                   calls++;
                   monitor.attempt(stage);
                 },
@@ -169,6 +210,8 @@ async function run() {
         });
         const msg = await executePrepared(prepared, text, profile, state, m);
         await finish?.(msg);
+        elapsedMs += Date.now() - start;
+        if (monitor.data.reply.outcome === "accepted") wording++;
         turns++;
         const ok = matches(want, Number(n), msg, tools);
         if (ok) hits++;
@@ -223,6 +266,8 @@ async function run() {
       languageMiss,
       calls,
       accepted,
+      wording,
+      elapsedMs,
       tokens,
     }),
   );

@@ -51,8 +51,6 @@ function matches(want: Expected, r: Message, s: State, trace: string[]) {
           r.text,
         )
       );
-    case "focus":
-      return s.focus === "D1060" && r.text.includes("343");
     case "add":
       return trace.includes("add_to_cart") && r.phase === "confirm";
     case "edit":
@@ -219,7 +217,7 @@ async function replay(mode: "local" | "hybrid" | "llm_first" | "outage") {
     (matched < Math.ceil(turns * 0.95) ||
       unexpected ||
       selected !== 3 ||
-      previews !== 7 ||
+      previews !== 8 ||
       (mode !== "local" && interpretations !== free) ||
       repeatedMiss)
   )

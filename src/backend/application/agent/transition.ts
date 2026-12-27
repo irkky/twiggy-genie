@@ -419,6 +419,14 @@ export function transition(
   if (msg.order?.order_id && /^[a-f0-9-]{36}$/i.test(msg.order.order_id))
     next.orderRef = { id: msg.order.order_id, until: now + lifetime, revision };
   else if (!next.orderRef && !reset) next.orderRef = previous.orderRef;
+  // Carry only the addressed order through a cancellation clarification.
+  // Do not extend its lifetime or revive a stale reference.
+  if (
+    msg.phase === "cancel-clarify" &&
+    next.orderRef &&
+    next.orderRef.revision === old?.revision
+  )
+    next.orderRef.revision = revision;
   if (reset || failed || rejected || msg.phase === "removed")
     delete next.earlier;
   else if (
@@ -436,6 +444,12 @@ export function transition(
       focus: previous.focus,
     };
   }
+  if (
+    msg.foods?.length &&
+    next.searchTerms &&
+    (next.filters?.query || next.browse)
+  )
+    next.searchTerms = undefined;
   if (msg.phase === "suggest" && msg.foods?.length && next.display)
     next.suggestedId = msg.foods[0].id;
   else if (

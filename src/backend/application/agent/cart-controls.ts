@@ -88,7 +88,33 @@ export async function resolveControl(
       ),
     };
   if (action === "review") return { operation: { kind: "review" } };
-  if (action === "cancel") {
+  const unclearCancel =
+    /^(?:order )?cancel (?:kar di|kar diya|kiya|hua|ho gaya)[?.! ]*$/i.test(
+      text.trim(),
+    );
+  const stopCheckout =
+    /^(?:(?:current )?checkout,? cancel it|cancel (?:the |my |current )?checkout)[.! ]*$/i.test(
+      text.trim(),
+    );
+  if (stopCheckout && s.pending)
+    return {
+      phase: "checkout-stopped",
+      reply: tr(
+        "Checkout stopped. Your cart is unchanged.",
+        "चेकआउट रोक दिया है। कार्ट नहीं बदला।",
+        "Checkout rok diya. Cart wahi hai.",
+      ),
+    };
+  if (stopCheckout && !s.pending)
+    return {
+      phase: "cancel-clarify",
+      reply: tr(
+        "There is no active checkout. No order was cancelled. Check Orders for the latest status.",
+        "अभी चेकआउट नहीं चल रहा है। कोई ऑर्डर रद्द नहीं हुआ।",
+        "Abhi checkout nahi chal raha. Koi order cancel nahi hua.",
+      ),
+    };
+  if (action === "cancel" || unclearCancel) {
     if (
       !s.pending &&
       !s.removal &&
@@ -96,8 +122,15 @@ export async function resolveControl(
       s.orderRef.until > Date.now() &&
       s.tracking?.revision === s.orderRef.revision &&
       !s.options?.length
-    )
+    ) {
+      if (unclearCancel)
+        return {
+          phase: "cancel-clarify",
+          reply:
+            "Aap abhi wala order cancel karna chahte hain? Cancel karne ke liye “cancel it” boliye. Abhi kuch cancel nahi hua.",
+        };
       return { operation: { kind: "cancel", id: s.orderRef.id } };
+    }
     return {
       reply: tr(
         "Do you mean an order or the current checkout? Nothing was cancelled.",

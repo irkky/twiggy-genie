@@ -26,9 +26,15 @@ Six journeys each cover English, Devanagari Hindi and Roman Hinglish. Four each 
 
 The first draft incorrectly assumed vegetarian biryani was available to this guest and treated an ambiguous restaurant as a selection. The new cases now check recovery and explicit selection. The original competition requests and expectations are unchanged. “Steamed momos” still produces an unknown dish locally and accounts for both intent misses and the missing entity.
 
-**Routing risk.** The legacy `hybrid` comparator with a stub interpreter matched 20/54 turns. After losing earlier context it called `add_to_cart` on journey 1, turn 11 where a review was expected. This is a diagnostic baseline outside the passing modes. Vercel Production defaults to that route when unset. Explicitly verify `GROQ_ROUTING=llm_first` on Preview before promoting. The hybrid catalogue ranker is independent of this router.
+**Routing risk.** The legacy `hybrid` comparator with a stub interpreter matched 20/54 turns. After losing earlier context it called `add_to_cart` on journey 1, turn 11 where a review was expected. This is a diagnostic baseline outside the passing modes. That build defaulted to the legacy route on Vercel Production. The current default is `llm_first` in all environments. Explicitly verify `GROQ_ROUTING=llm_first` on Preview before promoting. The hybrid catalogue ranker is independent of this router.
 
-## Live Groq smoke test
+## 27 December routing check
+
+The local production benchmark retained 35/40 and zero detected violations. All 20 additional scripted journeys (83 turns) passed, including multilingual follow-ups and exact tool checks. The legacy comparator still matched 20/54 with one unexpected add. The current router passed all 54 turns in each of the local, scripted and outage modes.
+
+A live synthetic check returned 12/12 expected application outcomes with zero detected violations and two repeated replies. Of 12 provider attempts, four interpretations and two wording calls were accepted, one interpretation was ungrounded and five were rate limited. The provider reported 9,441 tokens. Two turns were local controls. All four Hinglish turns used fallback. Subsequent changes to repeated previews, spice follow-ups and budget handling were tested offline.
+
+## Live Groq smoke test (26 December)
 
 The capped synthetic run completed **12/12 application outcomes** with zero detected violations. There were 12 provider attempts including retries and 7,824 reported tokens. Five turns accepted a Groq interpretation, one rejected it under local checks, five were rate limited and one used a local control. Accepted turns took 467–1,586 ms in the fixture. No wording pass ran. Rate limiting prevented meaningful live Hinglish verification. This sample demonstrates fallback recovery and cannot establish general model accuracy.
 
@@ -63,7 +69,7 @@ mkdir -p .local
 (cd .local && ../node_modules/.bin/tsx ../evaluations/runner/evaluate.ts)
 ```
 
-Optionally run `npm run eval:smoke` with a server key. It skips without a key and consumes quota for up to 12 synthetic turns and 18 attempts. Read the accepted count alongside the outcome count.
+Optionally run `npm run eval:smoke` with a server key. It skips without a key and consumes quota for up to 12 synthetic turns and 24 attempts. Read the accepted count alongside the outcome count.
 
 ## Archived baseline
 

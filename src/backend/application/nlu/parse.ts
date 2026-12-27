@@ -44,7 +44,7 @@ export function parseTurn(original: string, budgetReply = false) {
   const reference =
     index != null
       ? "ordinal"
-      : /\b(that(?! (?:arrives?|comes?|costs?|takes?|is|has|fits?|feels?|tastes?|sounds?|reminds?))|this|it|same|wahi|isko)\b/.test(
+      : /\b(that(?! (?:will |can |fills? |arrives?|comes?|costs?|takes?|is|has|fits?|feels?|tastes?|sounds?|reminds?))|this|it|same|wahi|isko)\b/.test(
             t,
           )
         ? "focus"

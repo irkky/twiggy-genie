@@ -83,7 +83,7 @@ export async function prepareTurn(
     ? {
         draft: structuredClone(previous),
         goal:
-          operation.kind === "refine"
+          operation.kind === "refine" || operation.kind === "discover"
             ? "discover"
             : operation.kind === "confirm" || operation.kind === "review"
               ? "checkout"

@@ -131,6 +131,16 @@ export function summarize(rows: Metric[]) {
       turns: rows.filter((x) => x.diagnostics?.source === "voice").length,
       uncertain: rows.filter((x) => x.diagnostics?.uncertain).length,
     },
+    proposals: counts(
+      rows.filter((r) => r.diagnostics?.proposal),
+      (r) => r.diagnostics!.proposal!,
+    ),
+    resolution: counts(
+      rows.filter((r) => r.diagnostics),
+      (r) =>
+        r.diagnostics!.resolution ??
+        (r.diagnostics!.interpret.outcome === "control" ? "control" : "local"),
+    ),
     routing: counts(rows, (r) => r.diagnostics?.routing ?? "legacy"),
     stages: Object.fromEntries(
       (["interpret", "reply"] as const).map((key) => {

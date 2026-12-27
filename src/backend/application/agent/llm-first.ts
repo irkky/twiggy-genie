@@ -1,3 +1,4 @@
+import { discovery, dishTargets } from "./discovery";
 import { resolveControl } from "./cart-controls";
 import { approval } from "../nlu/checkout";
 import { parseTurn } from "../nlu/parse";
@@ -30,7 +31,9 @@ export type ConversationModel = {
   interpret: (brief: ReturnType<typeof context>) => Promise<unknown>;
   write: (
     brief: ReplyBrief,
-  ) => Promise<string | { draft: string; alternative: string }>;
+  ) => Promise<
+    string | { draft: string; alternative: string; reason?: string }
+  >;
 };
 function redact(value: string) {
   if (
@@ -60,6 +63,14 @@ function context(
     city: p.city,
     goal: s.tracking?.goal,
     pending: !!s.pending,
+    recentOrder: !!s.orderRef && s.orderRef.until > Date.now(),
+    lastSearch: {
+      dishes: s.searchTerms?.map(redact),
+      query: s.filters?.query && redact(s.filters.query),
+      cuisine: s.filters?.cuisine,
+      unavailable: s.alternativeFor && redact(s.alternativeFor),
+    },
+
     waitingFor: s.choiceTask ? "choice to add" : s.awaiting?.kind,
     choices: s.options?.slice(0, 6).map(({ name, restaurant, id }, i) => ({
       position: i + 1,
@@ -91,7 +102,7 @@ function context(
       },
       omit: s.omitted,
     },
-    recent: recent.slice(-2).map((x) => ({
+    recent: recent.slice(-4).map((x) => ({
       user: redact(x.request).slice(0, 100),
       assistant: redact(x.response).slice(0, 96),
     })),
@@ -116,7 +127,11 @@ type Input = {
 };
 export async function prepareFirst(input: Input) {
   const { text, p, state, m, send, model, monitor, replies, deadline } = input;
-  const lang = messageLanguage(text, input.language);
+  const lang =
+    state.lastLanguage &&
+    /^(?:ok(?:ay)?|yes|no|yeah|sure|more|[0-9]+)[.! ]*$/i.test(text.trim())
+      ? state.lastLanguage
+      : messageLanguage(text, input.language);
   const { interpret, reply } = monitor.data;
   const controlRoute = await resolveControl(
     text,
@@ -127,6 +142,7 @@ export async function prepareFirst(input: Input) {
   );
   if (controlRoute) {
     interpret.outcome = "control";
+    monitor.data.resolution = "control";
     delete state.spiceOffer;
     const { operation, snapshot, reply, phase, pending } = controlRoute;
     if (operation?.kind === "cancel") monitor.data.reference = "order";
@@ -174,6 +190,7 @@ export async function prepareFirst(input: Input) {
     )
   ) {
     interpret.outcome = "control";
+    monitor.data.resolution = "control";
     const approved = structuredClone(state);
     if (approved.filters) {
       delete approved.filters.min_spice;
@@ -202,6 +219,7 @@ export async function prepareFirst(input: Input) {
     state.approval.revision === state.tracking?.revision
   ) {
     interpret.outcome = "control";
+    monitor.data.resolution = "control";
     const prepared = await prepareTurn(
       text,
       p,
@@ -217,6 +235,7 @@ export async function prepareFirst(input: Input) {
   }
   if (control(text)) {
     interpret.outcome = "control";
+    monitor.data.resolution = "control";
     const prepared = await prepareTurn(text, p, state, m, send);
     if (
       consent &&
@@ -263,7 +282,7 @@ export async function prepareFirst(input: Input) {
       );
       const result = groundedProposal(output, brief.request);
       hint = result.hint;
-      interpret.outcome =
+      monitor.data.proposal = interpret.outcome =
         result.reason ?? (hint?.ambiguous ? "ambiguous" : "accepted");
     } catch (e) {
       interpret.outcome = failure(e);
@@ -274,7 +293,15 @@ export async function prepareFirst(input: Input) {
       : monitor.data.routing === "local"
         ? "disabled"
         : "no key";
-  const route = decide(text, state, snapshot, lang, hint);
+  const raw = parseTurn(text);
+  const search = discovery(raw, state, hint);
+  const route: ReturnType<typeof decide> = search
+    ? {
+        operation: search,
+        readOnly: true,
+        freshCategory: !search.keep && !!search.cuisine,
+      }
+    : decide(text, state, snapshot, lang, hint);
   monitor.data.reference = route.conflict
     ? "conflict"
     : route.awaitListing
@@ -299,21 +326,24 @@ export async function prepareFirst(input: Input) {
     !hint.ambiguous &&
     ["search", "recommend", "compare"].includes(hint.intent)
       ? async () => ({
-          query: hint?.target ?? "",
-          cuisine: "",
+          query: dishTargets(raw, hint)[0] ?? "",
+          cuisine: raw.entities.cuisine ?? "",
           ambiguous: false,
           craving: hint?.craving,
           evidence: hint?.evidence,
           comparison: hint?.comparison,
         })
       : undefined;
-  const raw = parseTurn(text);
   const category =
     /\b(?:sweets?|desserts?|mithai|breakfast|dinner|lunch|snacks?|meetha|south indian|north indian|chinese|street food)\b|मिठाई|मीठा|नाश्ता/i.test(
       text,
     );
   const switchTopic =
     route.freshCategory ||
+    (!!search &&
+      !search.keep &&
+      hint?.relation === "switch" &&
+      !search.spice) ||
     (!route.operation &&
       !route.reply &&
       !raw.limits.spicy &&
@@ -325,6 +355,11 @@ export async function prepareFirst(input: Input) {
           (hint?.relation === "switch" ||
             /\b(?:instead|switch|rather|now)\b/i.test(text)))));
   const base = structuredClone(state);
+  if (
+    base.filters?.query &&
+    /^(?:tikha|teekha|spicy|mild)$/i.test(base.filters.query)
+  )
+    delete base.filters.query;
   if (switchTopic && base.casualSpice && base.filters) {
     delete base.filters.min_spice;
     delete base.filters.max_spice;
@@ -349,7 +384,7 @@ export async function prepareFirst(input: Input) {
   plan.quantityChoice = route.quantityChoice;
   prepared.snapshot = snapshot;
   prepared.language = lang;
-  if (raw.limits.spicy || raw.limits.mild)
+  if (raw.limits.spicy || raw.limits.mild || search?.spice)
     plan.draft.casualSpice =
       !/\b(?:(?:only|always|strictly|must be|no|never|avoid|sirf|hamesha) (?:spicy|mild|tikha|teekha)|(?:spicy|mild|tikha|teekha) only)\b|(?:सिर्फ|हमेशा|बिना) तीख|तीखा नहीं/i.test(
         text,
@@ -368,7 +403,23 @@ export async function prepareFirst(input: Input) {
         : {}),
     };
   }
-  if (turn.provider === "ungrounded" || turn.provider === "invalid")
+  // A budget-only follow-up has no new dish span for the keyword parser.
+  // Keep a verified interpretation distinct from the local filter resolution.
+  const refinement =
+    hint?.action === "none" &&
+    !hint.ambiguous &&
+    (hint.intent === "search" || hint.intent === "recommend") &&
+    !raw.entities.dish &&
+    !raw.entities.cuisine &&
+    !raw.issues.length &&
+    (raw.limits.amount != null ||
+      raw.limits.minutes != null ||
+      !!raw.limits.diet ||
+      !!raw.limits.exclude.length);
+  if (
+    (turn.provider === "ungrounded" && !refinement) ||
+    turn.provider === "invalid"
+  )
     interpret.outcome = turn.provider;
   if (hint && hint.intent === "action" && route.readOnly && !route.reply)
     interpret.outcome = "guarded";
@@ -416,7 +467,14 @@ export async function prepareFirst(input: Input) {
       route.topic === hint.intent &&
       ["greeting", "farewell"].includes(hint.intent)
     ) {
-      const valid = renderReply(hint.reply, lang);
+      const mismatch =
+        route.topic === "greeting" &&
+        /^(hi|hey|hello|namaste)[!. ]*$/i.test(text.trim()) &&
+        /doing well|fine|badhiya|बढ़िया/i.test(hint.reply);
+      const valid =
+        mismatch || input.recent?.at(-1)?.response === hint.reply
+          ? undefined
+          : renderReply(hint.reply, lang);
       if (valid) answer = valid;
       reply.outcome = valid ? "accepted" : "invalid";
     }
@@ -504,6 +562,19 @@ export async function prepareFirst(input: Input) {
       interpret.outcome = hint.ambiguous ? "ambiguous" : "guarded";
     }
   }
+  monitor.data.resolution =
+    route.conflict || interpret.outcome === "guarded"
+      ? "guarded"
+      : hint &&
+          !hint.ambiguous &&
+          interpret.outcome === "accepted" &&
+          (search ||
+            route.topic === hint.intent ||
+            route.operation?.kind === hint.intent ||
+            turn.provider === "accepted" ||
+            (hint.intent === "action" && route.operation?.kind === hint.action))
+        ? "semantic"
+        : "local";
   if (!replies) reply.outcome = "disabled";
   const finish = async (msg: Message) => {
     if (
@@ -525,11 +596,21 @@ export async function prepareFirst(input: Input) {
       );
       return;
     }
+    const repeat = msg.text === input.recent?.at(-1)?.response;
     if (
-      msg.phase === "suggest" &&
-      msg.foods?.length &&
-      msg.text === input.recent?.at(-1)?.response
+      repeat &&
+      msg.preview &&
+      msg.phase === "confirm" &&
+      route.operation?.kind === "review"
     ) {
+      msg.text =
+        localize(lang)(
+          "Your cart is unchanged. ",
+          "कार्ट में कोई बदलाव नहीं हुआ। ",
+          "Cart mein koi badlav nahi hua. ",
+        ) + msg.text;
+    }
+    if (msg.phase === "suggest" && msg.foods?.length && repeat) {
       const excluded = turn.limits.exclude;
       if (
         excluded.length &&
@@ -563,8 +644,34 @@ export async function prepareFirst(input: Input) {
             cap + " ke budget mein bhi ye fit hai. ",
           ) + msg.text;
       }
+      if (
+        msg.text === input.recent?.at(-1)?.response &&
+        (state.filters?.min_spice || state.filters?.max_spice)
+      ) {
+        const d = msg.foods[0];
+        msg.text =
+          d.name +
+          " · " +
+          localize(lang)("spice level", "तीखापन", "spice level") +
+          " " +
+          d.spice_level +
+          "/5 · ₹" +
+          d.price * (state.qty ?? 1) +
+          " · " +
+          d.eta +
+          localize(lang)(
+            " min. Want to compare the options?",
+            " मिनट। विकल्पों की तुलना करें?",
+            " min. Options compare karein?",
+          );
+      }
     }
-    if (msg.phase === "alternative" && prepared.readOnly)
+    if (
+      msg.phase === "alternative" &&
+      prepared.readOnly &&
+      !state.searchTerms &&
+      !(search && msg.foods?.length)
+    )
       await offerSpiceChange(input, prepared, msg, snapshot, lang);
     if (
       ["complaint", "clarify", "alternative"].includes(msg.phase ?? "") &&
@@ -594,34 +701,16 @@ export async function prepareFirst(input: Input) {
       (prepared.personal && isMemory(prepared.personal.kind))
     )
       return;
-    if (!msg.foods?.length && !state.options?.length) return;
-    if (msg.phase === "suggest" && !prepared.personal && hint?.reply) {
-      const phrase = renderReply(
-        hint.reply,
-        lang,
-        replySlots(msg, state, lang, false),
-      );
-      if (phrase) {
-        msg.text = phrase;
-        reply.outcome = "accepted";
-      } else reply.outcome = "invalid";
-    }
     const explain =
-      turn.primary === "compare" ||
-      turn.primary === "details" ||
+      ["compare", "details"].includes(turn.primary) ||
       hint?.followUp === "compare" ||
       hint?.followUp === "details";
-    // Single-metric answers already contain the verified ranking and price.
     if (
-      !explain ||
-      msg.phase === "alternative" ||
-      !(
-        /\b(?:why|compare|explain|difference|better|kyun|behtar)\b|तुलना|क्यों|बेहतर/i.test(
-          text,
-        ) ||
-        (hint?.intent === "compare" && !turn.rank)
-      )
+      !["suggest", "alternative", "compare"].includes(msg.phase ?? "") &&
+      !explain
     )
+      return;
+    if (msg.phase === "blocked" || msg.phase === "clarify" || state.spiceOffer)
       return;
     if (deadline - Date.now() < 750) {
       reply.outcome = "deadline";
@@ -635,6 +724,8 @@ export async function prepareFirst(input: Input) {
       model,
       monitor,
       hint?.tone ?? "neutral",
+      redact(text).slice(0, 180),
+      input.recent?.at(-1)?.response,
     );
   };
   return { prepared, finish };
@@ -648,19 +739,69 @@ async function composeReply(
   model: ConversationModel,
   monitor: Monitor,
   tone: Proposal["tone"],
+  request: string,
+  previous?: string,
 ) {
-  const slots = replySlots(msg, s, language, !!pr.personal);
+  const slots = replySlots(
+    msg,
+    s,
+    language,
+    !!(pr.personal && !pr.personal.craving) ||
+      !!pr.turn.limits.exclude.length ||
+      !!msg.guideSources?.length,
+  );
+  const pick = msg.foods?.[0];
+  const second = msg.foods?.[1];
+  const tr = localize(language);
+  const reasons: Record<string, string> = {};
+  if (pick && slots.pick) {
+    if (second && pick.price < second.price) {
+      const diff = "₹" + (second.price - pick.price) * (s.qty ?? 1);
+      reasons.price = tr(
+        "That’s " + diff + " less than " + second.name + ".",
+        second.name + " से " + diff + " सस्ता है।",
+        second.name + " se " + diff + " sasta hai.",
+      );
+    }
+    if (second && pick.eta < second.eta) {
+      const delta = second.eta - pick.eta;
+      reasons.time = tr(
+        "It’s about " + delta + " minutes quicker than " + second.name + ".",
+        second.name + " से करीब " + delta + " मिनट जल्दी।",
+        second.name + " se kareeb " + delta + " minute jaldi.",
+      );
+    }
+    if (s.filters?.min_spice || s.filters?.max_spice)
+      reasons.spice =
+        tr("Spice level", "तीखापन", "Spice level") +
+        " " +
+        pick.spice_level +
+        "/5.";
+  }
   const brief: ReplyBrief = {
     language,
     tone,
     goal: msg.phase ?? pr.turn.primary,
+    request,
     slots: Object.keys(slots),
+    reasons: Object.keys(reasons),
+    constraints: {
+      spice: s.filters?.min_spice ?? s.filters?.max_spice,
+      maxMinutes: s.filters?.max_eta,
+      budget: s.cap,
+    },
+
     followUp: !!pr.previous.options?.length,
     preference: pr.personal?.craving ?? pr.personal?.kind,
-    candidates: (msg.foods ?? s.options ?? [])
+    candidates: (
+      msg.foods ??
+      (msg.phase === "alternative" ? [] : s.options) ??
+      []
+    )
       .slice(0, 3)
-      .map(({ name, restaurant, price, rating, eta }) => ({
+      .map(({ name, restaurant, price, rating, eta, spice_level }) => ({
         name,
+        spice_level,
         restaurant,
         price,
         rating,
@@ -669,6 +810,13 @@ async function composeReply(
   };
   try {
     const value = await monitor.time("reply", () => model.write(brief));
+    if (
+      typeof value !== "string" &&
+      value.reason &&
+      Object.hasOwn(reasons, value.reason) &&
+      slots.facts
+    )
+      slots.facts += " " + reasons[value.reason];
     const custom = renderReply(
       typeof value === "string" ? value : value.draft,
       language,
@@ -679,6 +827,10 @@ async function composeReply(
       (typeof value === "string"
         ? undefined
         : renderReply(value.alternative, language, slots));
+    if (rendered === previous && rendered) {
+      monitor.data.reply.outcome = "unused";
+      return;
+    }
     if (rendered) msg.text = rendered;
     monitor.data.reply.outcome = rendered ? "accepted" : "invalid";
     if (rendered && !custom) monitor.data.reply.constrained = true;

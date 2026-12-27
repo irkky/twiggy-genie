@@ -106,7 +106,7 @@ it("interprets a confident local match before retrieval and only words verified 
   };
   const { msg, d } = await s.ask("show dosa under 300", model);
   expect(read).toHaveBeenCalledTimes(1);
-  expect(model.write).not.toHaveBeenCalled();
+  expect(model.write).toHaveBeenCalledTimes(1);
   expect(msg.text).toContain("How about " + msg.foods![0].name);
   expect(msg.text).toContain("₹" + msg.foods![0].price);
   expect(msg.foods!.every((x) => x.price < 300)).toBe(true);
@@ -130,7 +130,8 @@ it("keeps social language in a single call and omits sensitive context", async (
     reply: "Hi there! I'm doing well, thanks for asking.",
   });
   const { msg } = await s.ask("Hi", model);
-  expect(msg.text).toContain("Hi there");
+  expect(msg.text).toMatch(/hi|hello|hey/i);
+  expect(msg.text).not.toContain("doing well");
   expect(model.write).not.toHaveBeenCalled();
   expect(JSON.stringify(vi.mocked(model.interpret).mock.calls)).not.toMatch(
     /D2114|City centre|member|address/,

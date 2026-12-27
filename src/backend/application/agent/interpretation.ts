@@ -60,6 +60,21 @@ export function decide(
     .toLowerCase()
     .replace(/[.,!।]+$/, "")
     .replace(/\s+/g, " ");
+  if (/^(?:hi|hey|hello|namaste|नमस्ते)[!. ]*$/i.test(text.trim()))
+    return {
+      topic: "greeting",
+      reply: state.orderRef
+        ? tr(
+            "Hi again! Want to check your order or find something else?",
+            "नमस्ते! ऑर्डर देखें या कुछ और ढूँढें?",
+            "Phir se hello! Order check karein ya kuch aur dekhein?",
+          )
+        : tr(
+            "Hi! What are you in the mood for?",
+            "नमस्ते! क्या खाने का मन है?",
+            "Hi! Aaj kya khane ka mann hai?",
+          ),
+    };
   if (hint?.negationScope === "action" || hint?.negationScope === "checkout")
     return {
       reply: tr(
@@ -354,7 +369,8 @@ export function decide(
   )
     return { operation: { kind: "review" } };
   const retry = t
-    .replace(/[.!]+$/, "")
+    .replace(/^(?:okay|ok)[, ]+/, "")
+    .replace(/(?: for me)?(?: please)?[.! ]*$/, "")
     .replace(/^please /, "")
     .replace(names, "ITEM");
   if (
@@ -445,6 +461,38 @@ export function decide(
           "Cart badal gaya. Phir se chuno.",
         ),
       };
+    const commitment =
+      /^(?:(?:ok(?:ay)?|please)[, ]+)?(?:let['’]s )?go with [\p{L}\p{M} ]+[.!]*$/iu.test(
+        raw,
+      ) &&
+      !!evidence?.named &&
+      !evidence.problem &&
+      !parsed.negated &&
+      !parsed.fuzzy &&
+      !parsed.question &&
+      !parsed.issues.length &&
+      !state.pending &&
+      !returnToList &&
+      !pick.edit &&
+      !hint?.ambiguous &&
+      (!hint ||
+        (hint.action === "none" &&
+          ["search", "recommend"].includes(hint.intent)) ||
+        (hint.intent === "action" && hint.action === "add")) &&
+      !/\b(?:maybe|if|would|might|instead|not|never|should|or|unless)\b/i.test(
+        raw,
+      );
+    if (
+      commitment &&
+      (!waiting ||
+        (waiting.until > Date.now() && waiting.ids.includes(pick.dish.id)))
+    ) {
+      const quantity = pick.qty ?? waiting?.quantity ?? 1;
+      return {
+        operation: { kind: "add", id: pick.dish.id, quantity },
+        qty: quantity,
+      };
+    }
     if (!pick.explicit && !completing) {
       const label =
         qty +

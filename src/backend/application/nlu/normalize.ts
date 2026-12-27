@@ -165,6 +165,7 @@ export function prepare(original: string) {
     .replace(/\b(?:restuarant|restraunt)\b/g, "restaurant")
     .replace(/\b(?:paneeer|panner)\b/g, "paneer")
     .replace(/\b(?:vegitari[ae]n|vegitarian|veggie|shakahari)\b/g, "vegetarian")
+    .replace(/\b(north|south) india\b/g, "$1 indian")
     .replace(/\b(?:teekha|tikha|teekhi|tikhi|spciy|spicey)\b/g, "spicy")
     .replace(/\b(?:thoda kam mirch|kam teekha|kam spicy)\b/g, "mild")
     .replace(/\b(?:halka|halki)\b/g, "light")

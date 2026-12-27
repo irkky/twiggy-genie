@@ -26,6 +26,8 @@ type StageRecord = {
 export type Routing = "hybrid" | "llm_first" | "local";
 export type Diagnostics = {
   routing: Routing;
+  proposal?: "accepted" | "ambiguous" | "invalid" | "ungrounded";
+  resolution?: "semantic" | "local" | "guarded" | "control";
   source?: "voice" | "typed";
   uncertain?: boolean;
   reference?:

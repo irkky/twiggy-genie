@@ -9,7 +9,7 @@ export function cartDirective(text: string) {
     .replace(/\s+/g, " ")
     .replace(/^(?:please |कृपया |zara )| please$/g, "");
   if (
-    /^(?:cancel (?:it|that|this|that order|this order)|(?:ise|isko|usse|wo) cancel (?:karo|kar do)|(?:इसे|उसको|वो ऑर्डर) (?:कैंसिल|कैंसल|रद्द) (?:करो|कर दो))$/.test(
+    /^(?:cancel (?:it|that|this|that order|this order|kar do|karo|kr do|kardo)|(?:ise|isko|usse|wo) cancel (?:karo|kar do)|(?:इसे|उसको|वो ऑर्डर) (?:कैंसिल|कैंसल|रद्द) (?:करो|कर दो))$/.test(
       t,
     )
   )

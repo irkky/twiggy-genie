@@ -28,6 +28,7 @@ export const searchFrame = z.object({
     })
     .optional(),
   filters: filters.optional(),
+  searchTerms: z.array(z.string().min(1).max(60)).max(4).optional(),
   alternativeFor: z.string().max(120).optional(),
   omitted: z.array(z.string().min(1).max(80)).max(12).optional(),
   awaiting: z
@@ -166,6 +167,7 @@ export const dialogueState = searchFrame.extend({
   removal: z
     .object({ revision: count, key: fingerprint, until: count })
     .optional(),
+  lastLanguage: z.enum(["hi", "hinglish", "en"]).optional(),
   orderRef: z
     .object({ id: z.string().uuid(), until: count, revision: count.optional() })
     .optional(),

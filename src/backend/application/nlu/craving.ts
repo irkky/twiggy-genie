@@ -8,7 +8,7 @@ const cues: [Craving, RegExp][] = [
   ],
   [
     "hearty",
-    /\b(?:pet bhar\w*|bahu?t bhook\w*|starving|ravenous|famished|hearty|filling)\b|पेट भर|बहुत भूख/,
+    /\b(?:pet bhar\w*|bahu?t bhook\w*|starving|ravenous|(?:ful)?fill (?:my|our|the) (?:stomach|belly)|fill me up|famished|hearty|filling)\b|पेट भर|बहुत भूख/,
   ],
   [
     "comfort",
