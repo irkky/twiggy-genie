@@ -18,6 +18,9 @@ export function control(text: string) {
   return (
     !!approval(t) ||
     injection.test(t) ||
+    // A provider can misread these history requests as an empty-cart lookup.
+    personalRequest(t)?.kind === "favourites" ||
+    /^(?:order )?my usual[.!? ]*$/.test(t) ||
     /^(?:चेकआउट|चेक आउट|ऑर्डर की पुष्टि|ऑर्डर कन्फर्म|मेरा कार्ट दिखाओ|कार्ट दिखाओ|ऑर्डर (?:करो|कर दो)|(?:मेरा )?ऑर्डर (?:रद्द|कैंसिल) (?:करो|कर दो))[।.! ]*$/.test(
       t,
     ) ||

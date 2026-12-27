@@ -10,10 +10,16 @@ With Chilli Paneer in the cart, “swap the paneer for something less spicy” u
 | [Readiness](../../evaluations/readiness-cases.ts) | 134/134 turns across 34 conversations, including four new replacement journeys. These use synthetic tools and reload state between turns. |
 | Regression suites | Quality 20/20, reasoning 38/38 and conversation replay 54/54 in the supported modes. The legacy hybrid comparison still scored 20/54 with one unexpected add. |
 | HTTP and MCP | Local PostgreSQL checks passed, including quantity preservation, stale choices and confirmation after replacing an item. |
-| Unit and browser suites | 766/766 tests in 26 Vitest files with a 30-second test timeout. All 52 Chrome tests passed, including a mobile reload between requesting a swap and selecting a dish. |
+| Unit and browser suites | 767/767 tests in 26 Vitest files with a 30-second test timeout, including the live follow-up regression. All 52 local Chrome tests passed on the replacement build, including a mobile reload between requesting a swap and selecting a dish. |
 | Capped Groq check | 12/12 expected outcomes, zero detected violations and no repeated replies. Of 11 provider attempts, three interpretations and one wording response were accepted. The provider reported 7,397 tokens. Rate limits triggered local recovery, including on Hinglish turns. |
 
 The supplied benchmark measures the original 40 tasks. The additional journeys test the replacement fix separately. The Groq check measures application outcomes with fallback enabled and cannot establish standalone model accuracy.
+
+### Live follow-up
+
+The deployed mobile test restored the replacement choices after a reload. A separate chat check kept two servings through the swap and returned a new preview. MCP Inspector read a fresh cart. Two test users completed a host-only group checkout. The live transcription endpoint recognized a synthetic sentence. Browser playback checks used simulated voices, so physical microphone and speaker quality remain untested.
+
+After a simulated delivery, “Show my favourites” returned an empty-cart reply on the live site. A scripted cart interpretation reproduced the failure. Explicit favourites and usual-order requests now use the existing local history handlers. The regression test distinguishes a favourite dish recommendation from an exact repeat and verifies that the latter still needs approval.
 
 ## Competition rerun on 26 December 2026
 

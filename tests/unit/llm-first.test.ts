@@ -49,8 +49,8 @@ const proposed = (
   })),
   write: vi.fn(async () => "How about {pick}? {facts} What do you think?"),
 });
-function session(start: State = {}) {
-  const tools = conversationTools();
+function session(start: State = {}, history: boolean | string = false) {
+  const tools = conversationTools(history);
   let state = start;
   return {
     tools,
@@ -93,6 +93,22 @@ function session(start: State = {}) {
     },
   };
 }
+it("keeps favourites and the usual tied to delivered orders even if the model suggests cart", async () => {
+  const s = session({}, "D0458");
+  const model = proposed("cart");
+  const favourites = await s.ask("Show my favourites", model);
+  expect(favourites.msg.text).toContain("1 of your recent personal orders");
+  expect(favourites.msg.foods?.[0].name).toContain("Chilli Paneer");
+  expect(s.tools.cart.items).toHaveLength(0);
+  const usual = await s.ask("My usual", model);
+  expect(usual.msg.text).toContain("recent order");
+  expect(usual.msg.foods?.[0].id).toBe("D0458");
+  expect(s.tools.cart.items).toHaveLength(0);
+  const repeat = await s.ask("Order my usual", model);
+  expect(repeat.msg.preview?.items[0].id).toBe("D0458");
+  expect(s.tools.orders).toHaveLength(1);
+  expect(model.interpret).not.toHaveBeenCalled();
+});
 it("offers milder paneer swaps without changing the cart until selection", async () => {
   const s = session();
   await s.tools.m.call("add_to_cart", { dish_id: "D0458" });
