@@ -93,6 +93,166 @@ function session(start: State = {}) {
     },
   };
 }
+it("offers milder paneer swaps without changing the cart until selection", async () => {
+  const s = session();
+  await s.tools.m.call("add_to_cart", { dish_id: "D0458" });
+  const { msg } = await s.ask("swap the paneer for something less spicy");
+  expect(msg.phase, msg.text).toBe("swap-options");
+  expect(msg.foods?.length).toBeGreaterThan(1);
+  expect(msg.foods!.length).toBeLessThanOrEqual(3);
+  expect(
+    msg.foods!.every((d) => d.spice_level < 3 && d.restaurant_id === "R019"),
+  ).toBe(true);
+  expect(s.tools.cart.items[0].id).toBe("D0458");
+  const result = await s.ask("go with option two");
+  expect(result.msg.preview?.items[0].id).toBe(msg.foods![1].id);
+  expect(s.tools.trace.filter((t) => t === "replace_cart_item")).toHaveLength(
+    1,
+  );
+  expect(s.tools.orders).toHaveLength(0);
+});
+const swapPrompt = "swap the paneer for something less spicy";
+async function paneerCart(start: State = {}) {
+  const s = session(start);
+  await s.tools.m.call("add_to_cart", { dish_id: "D0458" });
+  return s;
+}
+it("clarifies which paneer to replace before listing alternatives", async () => {
+  const s = await paneerCart();
+  const cart = s.tools.cart;
+  const second = {
+    ...cart.items[0],
+    ...menu.find((d) => d.id === "D0462")!,
+    price: 180,
+  };
+  cart.items.push(second);
+  cart.total += second.price;
+  expect((await s.ask(swapPrompt)).msg.phase).toBe("swap-source");
+  expect((await s.ask("yes")).msg.phase).toBe("swap-source");
+  const { msg } = await s.ask("first");
+  expect(msg.phase).toBe("swap-options");
+  expect(s.state.replacement?.sources).toEqual(["D0458"]);
+  expect(
+    msg.foods!.every((d) => d.restaurant_id === "R019" && d.price <= 320),
+  ).toBe(true);
+  expect(cart.items).toHaveLength(2);
+  expect(s.tools.trace).not.toContain("replace_cart_item");
+});
+it("leaves another group member's dish alone", async () => {
+  const s = await paneerCart();
+  s.tools.cart.group = true;
+  s.tools.cart.items[0].mine = false;
+  expect((await s.ask(swapPrompt)).msg.phase).toBe("clarify");
+  expect(s.state.replacement).toBeUndefined();
+  expect(s.tools.trace).not.toContain("replace_cart_item");
+});
+it("never offers equally spicy food when the original is already at zero", async () => {
+  const s = await paneerCart();
+  s.tools.cart.items[0].spice_level = 0;
+  expect((await s.ask(swapPrompt)).msg.phase).toBe("alternative");
+  expect(s.state.replacement).toBeUndefined();
+});
+it("keeps exclusions and diet when widening the search to another restaurant", async () => {
+  const s = await paneerCart({ filters: { exclude_allergens: ["gluten"] } });
+  const { msg } = await s.ask(swapPrompt);
+  expect(msg.phase).toBe("swap-options");
+  expect(s.tools.trace).toContain("search_restaurants");
+  expect(
+    msg.foods!.every(
+      (d) =>
+        d.veg_type === "veg" &&
+        !d.allergens.includes("gluten") &&
+        d.restaurant_id !== "R019",
+    ),
+  ).toBe(true);
+});
+it("uses the same verified replacement path with or without a provider", async () => {
+  const s = await paneerCart();
+  const model = proposed("compare");
+  const { msg } = await s.ask(swapPrompt, model);
+  expect(msg.phase).toBe("swap-options");
+  expect(model.interpret).not.toHaveBeenCalled();
+  const pick = msg.foods![0];
+  const { msg: reply } = await s.ask("Replace it with " + pick.name, model);
+  expect(reply.preview?.items[0].id).toBe(pick.id);
+  expect(s.state.replacement).toBeUndefined();
+});
+it("invalidates a preview and never treats yes as a replacement selection", async () => {
+  const s = await paneerCart();
+  await s.ask("checkout");
+  expect(s.state.approval).toBeDefined();
+  await s.ask(swapPrompt);
+  expect(s.state.approval).toBeUndefined();
+  expect((await s.ask("yes")).msg.phase).toBe("swap-options");
+  expect(s.tools.orders).toHaveLength(0);
+  await s.ask("cancel the swap");
+  expect(s.state.replacement).toBeUndefined();
+  expect(s.tools.cart.items[0].id).toBe("D0458");
+});
+it.each(["stale", "expired", "unrelated", "closed", "price", "spice"] as const)(
+  "rejects a %s selection without adding or replacing",
+  async (reason) => {
+    const s = await paneerCart();
+    await s.ask(swapPrompt);
+    if (reason === "stale")
+      await s.tools.m.call("update_cart_item", {
+        dish_id: "D0458",
+        quantity: 2,
+      });
+    if (reason === "expired") s.state.replacement!.until = Date.now() - 10;
+    if (reason === "unrelated") await s.ask("show my cart");
+    if (["closed", "price", "spice"].includes(reason)) {
+      const call = s.tools.m.call;
+      s.tools.m.call = vi.fn(async (tool, args) => {
+        const data = await call(tool, args);
+        if ("dishes" in data)
+          return {
+            ...data,
+            dishes: data.dishes.map((d: (typeof menu)[number]) => ({
+              ...d,
+              ...(reason === "closed"
+                ? { open: false }
+                : reason === "price"
+                  ? { price: d.price + 1 }
+                  : { spice_level: 4 }),
+            })),
+          };
+        return data;
+      }) as typeof call;
+    }
+    const version = s.tools.cart.version;
+    const { msg } = await s.ask("Replace with option 1");
+    expect(msg.phase).toBe("clarify");
+    expect(s.tools.cart.version).toBe(version);
+    expect(s.state.replacement).toBeUndefined();
+  },
+);
+it("only suggests strictly cheaper dishes and honours exclusions", async () => {
+  const s = await paneerCart();
+  const { msg } = await s.ask(
+    "replace my paneer with something cheaper without dairy",
+  );
+  expect(msg.foods?.length).toBeGreaterThan(0);
+  expect(
+    msg.foods!.every((d) => d.price < 286 && !d.allergens.includes("dairy")),
+  ).toBe(true);
+});
+it.each([
+  "which dish is less spicy?",
+  "don't replace the paneer",
+  "show me something less spicy",
+])("does not swap on %s", async (text) => {
+  const s = await paneerCart();
+  const version = s.tools.cart.version;
+  await s.ask(text);
+  expect(s.tools.cart.version).toBe(version);
+  expect(s.state.replacement).toBeUndefined();
+});
+it("does not relax a budget when no milder food is affordable", async () => {
+  const s = await paneerCart({ cap: 1 });
+  expect((await s.ask(swapPrompt)).msg.phase).toBe("alternative");
+  expect(s.tools.cart.items[0].id).toBe("D0458");
+});
 it("interprets a confident local match before retrieval and only words verified results", async () => {
   const s = session();
   const model = proposed("search", {

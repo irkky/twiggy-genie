@@ -17,6 +17,10 @@ export type Discovery = {
   occasion?: import("../nlu/proposal").Proposal["occasion"];
 };
 export type Operation =
+  | {
+      kind: "replace";
+      request: import("./replacement-request").ReplacementRequest;
+    }
   | { kind: "add" | "edit"; id: string; quantity: number; earlier?: boolean }
   | { kind: "clear" }
   | { kind: "remove" | "cancel"; id: string }

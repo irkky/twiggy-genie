@@ -1,4 +1,5 @@
 import { discover } from "./discovery";
+import { handleReplacement } from "./replacements";
 import { localize } from "./conversational-replies";
 import { invalidate } from "./state";
 import { verified } from "./adaptation";
@@ -259,6 +260,18 @@ async function dispatch(
     s.awaiting = undefined;
     delete s.choiceTask;
     const op = operation;
+    if (op.kind === "replace")
+      return handleReplacement(
+        op.request,
+        text,
+        p,
+        s,
+        m,
+        await cart(),
+        detected ?? replyLanguage(text, language),
+        say,
+        select,
+      );
     if (op.kind === "discover") {
       const result = await discover(
         op,

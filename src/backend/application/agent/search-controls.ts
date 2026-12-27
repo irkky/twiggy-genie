@@ -15,6 +15,7 @@ export function awaitingAction(state: State) {
     state.approval ||
     state.edit ||
     state.swap ||
+    state.replacement ||
     state.quantityChoice ||
     state.removal ||
     state.choiceTask ||

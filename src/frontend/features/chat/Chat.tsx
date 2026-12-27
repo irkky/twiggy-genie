@@ -334,6 +334,7 @@ export function Chat({
         <div className="thread">
           {messages.map((msg, i) => {
             const last = i === messages.length - 1;
+            const replacing = msg.phase === "swap-options";
             const active =
               last && msg.role === "assistant" ? search : undefined;
             return (
@@ -369,7 +370,7 @@ export function Chat({
                     </strong>
                   )}
                   <MessageBody message={msg} live={last} />
-                  {active && (
+                  {active && !replacing && (
                     <SearchControls
                       search={active}
                       disabled={disabled}
@@ -388,7 +389,23 @@ export function Chat({
                       <Grid
                         foods={msg.foods}
                         cart={cart}
-                        featured={featuredChoice(msg, hi)}
+                        featured={
+                          replacing ? undefined : featuredChoice(msg, hi)
+                        }
+                        replacement={
+                          replacing
+                            ? {
+                                label: tr("Replace", "बदलें"),
+                                disabled: disabled || !last,
+                                choose: (index) => {
+                                  if (last && !disabled)
+                                    void send(
+                                      "Replace with option " + (index + 1),
+                                    );
+                                },
+                              }
+                            : undefined
+                        }
                         renderAsk={(d) =>
                           active ? (
                             <DishQuestions
@@ -458,7 +475,19 @@ export function Chat({
                         </Button>
                       </div>
                     )}
-                  {last && !busy && replies}
+                  {last &&
+                    !busy &&
+                    (replacing || msg.phase === "swap-source" ? (
+                      <Button
+                        variant="outline"
+                        disabled={disabled}
+                        onClick={() => send(tr("Keep the original", "रहने दो"))}
+                      >
+                        {tr("Keep the original", "मूल आइटम रखें")}
+                      </Button>
+                    ) : (
+                      replies
+                    ))}
                   {(!!msg.trace?.length || !!msg.mode) && (
                     <details>
                       <summary>

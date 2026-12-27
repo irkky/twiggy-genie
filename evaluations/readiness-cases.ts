@@ -1,6 +1,29 @@
 // Each pair records a synthetic utterance and its expected observable outcome.
 // Families, quantities and ceilings refer to the Bengaluru vegetarian fixture.
 export const journeys: Record<string, string[][]> = {
+  Replacements: [
+    [
+      "add one Chilli Paneer (Large) from Royal Co 19|add:1",
+      "swap the paneer for something less spicy|milder",
+      "the second one|swap",
+      "yes, order it and track it|placed",
+    ],
+    [
+      "add one Chilli Paneer (Large) from Royal Co 19|add:1",
+      "पनीर की जगह कम तीखा कर दो|milder",
+      "रहने दो|kept",
+    ],
+    [
+      "add one Chilli Paneer (Large) from Royal Co 19|add:1",
+      "paneer ko kam teekha kar do|milder",
+      "keep the original|kept",
+    ],
+    [
+      "add one Mysore Masala Dosa from Chaat Hub 1|add:1",
+      "change this to something cheaper|cheaper",
+      "cancel the swap|kept",
+    ],
+  ],
   English: [
     [
       "I'd like some crispy dosa|dosa",

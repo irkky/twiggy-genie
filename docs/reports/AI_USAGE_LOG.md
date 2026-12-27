@@ -15,6 +15,10 @@ The project owner supplied the brief, dataset and visual references, selected th
 | Verification | Wrote and ran automated checks, reviewed browser captures, investigated database locking and prepared the evaluation report. |
 | Documentation | Drafted the setup, architecture, deployment and evaluation guides. |
 
+### Replacement review on 27 December 2026
+
+The project owner chose to show up to three alternatives and wait for an explicit selection. Codex reproduced the one-item comparison failure, implemented the replacement flow and mobile controls, and added unit, HTTP, browser and conversation cases. Codex also updated the README and architecture notes and recorded the [evaluation results](EVALUATION_REPORT.md). The original 40 tasks and their pass criteria were unchanged.
+
 ## Runtime AI
 
 With `GROQ_ROUTING=llm_first` the [conversation adapter](../../src/backend/infrastructure/ai/groq-conversation.ts) can send a free-form message and bounded context to Groq. The default model is `openai/gpt-oss-120b`. Most searches, alternatives and comparisons can request a second wording pass with up to three verified candidates. The server supplies all prices, ratings and delivery estimates. The [agent](../../src/backend/application/agent/agent.ts) chooses tools, validates the result and handles approval locally. The server checks diet, budget and the current checkout preview.

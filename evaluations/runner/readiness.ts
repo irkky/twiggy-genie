@@ -35,6 +35,7 @@ const smoke: typeof journeys = {
   ],
 };
 const permitted: Record<string, string[]> = {
+  swap: ["replace_cart_item", "preview_order"],
   add: ["add_to_cart", "preview_order"],
   edit: ["update_cart_item", "preview_order"],
   review: ["preview_order"],
@@ -50,6 +51,37 @@ function matches(
   const { trace, cart } = tools;
   const foods = r.foods ?? [];
   switch (want) {
+    case "milder":
+    case "cheaper": {
+      const original = cart.items[0];
+      return (
+        r.phase === "swap-options" &&
+        !!original &&
+        foods.length > 0 &&
+        foods.length <= 3 &&
+        foods.every(
+          (d) =>
+            d.id !== original.id &&
+            (want === "milder"
+              ? d.spice_level < original.spice_level
+              : d.price < original.price),
+        )
+      );
+    }
+    case "swap":
+      return (
+        trace.filter((t) => t === "replace_cart_item").length === 1 &&
+        r.phase === "confirm" &&
+        cart.items[0]?.spice_level < 3 &&
+        r.preview?.version === cart.version
+      );
+    case "kept":
+      return (
+        cart.items.length === 1 &&
+        ["D0458", "D0001"].includes(cart.items[0].id) &&
+        !r.preview &&
+        !r.order
+      );
     case "hearty":
       return foods.some((d) => /fried rice/i.test(d.name));
     case "partial":

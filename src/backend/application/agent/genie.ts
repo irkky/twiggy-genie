@@ -85,7 +85,7 @@ export function chatStream(
           } catch {}
         };
         const trace: string[] = [];
-        let removalKey: string | undefined;
+        let removalKey: string | undefined, replacementKey: string | undefined;
         const client = await connect(
           uid,
           (t) => {
@@ -99,6 +99,11 @@ export function chatStream(
             send({ tool: t });
           },
           (cart, t) => {
+            if (t === "replace_cart_item" && replacementKey)
+              check(
+                replacementKey === cartKey(cart),
+                "Cart changed. Request fresh replacements.",
+              );
             if (removalKey || t === "clear_cart")
               check(
                 removalKey === cartKey(cart),
@@ -237,6 +242,8 @@ export function chatStream(
           const prepared =
             decision?.prepared ??
             (await prepareTurn(b.text, row.data, state, m, send, provider));
+          if (prepared.operation?.kind === "replace")
+            replacementKey = state.replacement?.cartKey;
           if (
             prepared.operation?.kind === "clear" ||
             prepared.operation?.kind === "remove"

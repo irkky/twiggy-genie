@@ -1,4 +1,5 @@
 import { resolvedInput, type Operation } from "./operation";
+import { replacementRequest } from "./replacement-request";
 import type { Cart } from "../../../shared/types/cart";
 import { recall, remember } from "./adaptation";
 import type { MCP, State } from "./agent-types";
@@ -52,6 +53,12 @@ export async function prepareTurn(
     interpret = undefined;
   }
   const previous = expire(state, p.city, now);
+  if (!operation) {
+    const request = replacementRequest(text, previous);
+    if (request) operation = { kind: "replace", request };
+  }
+  if (operation?.kind === "replace" && !cartSnapshot)
+    cartSnapshot = (await m.call("view_cart")).cart;
   const command = operation
     ? undefined
     : changeRequest(text, {
@@ -230,7 +237,7 @@ export async function prepareTurn(
       import("../nlu/proposal").Proposal["language"] | undefined,
     operation,
     readOnly: false,
-    localized: false,
+    localized: operation?.kind === "replace",
     requestedOrder,
     adapted,
     compose: undefined as ComposeSuggestion | undefined,

@@ -52,6 +52,38 @@ test("Genie previews an edit, places once, and restores chat", async ({
   await page.reload();
   await expect(page.locator(".order h3")).toBeVisible();
 });
+test("a mobile replacement waits for a choice and a fresh checkout", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enter(page);
+  const box = page.getByLabel("Message Genie");
+  const send = async (text: string) => {
+    await box.fill(text);
+    await box.press("Enter");
+  };
+  await send("add one Chilli Paneer (Large) from Royal Co 19");
+  await expect(page.getByText("Yes, place order")).toBeVisible();
+  await send("swap the paneer for something less spicy");
+  const latest = page.locator("[data-latest-reply]");
+  const options = latest.getByRole("button", { name: /^Replace ·/ });
+  await expect(options.nth(1)).toBeEnabled();
+  await expect(latest.getByRole("button", { name: /^Add / })).toHaveCount(0);
+  await expect(page.getByText("Yes, place order")).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.reload();
+  await options.nth(1).click();
+  await expect(page.getByText("Yes, place order")).toBeVisible();
+  await expect(latest).toContainText("Veg Hakka Noodles");
+  await expect(latest.locator(".order")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Replace ·/ }).first(),
+  ).toBeDisabled();
+});
 test("authenticate and persist preferences", async ({ page }) => {
   page.on("response", async (r) => {
     if (r.status() >= 400 && r.url().includes("/auth/"))

@@ -82,30 +82,38 @@ export function Grid({
   badges,
   featured,
   renderAsk,
+  replacement,
 }: {
   foods: Food[];
   cart?: Cart;
   badges?: Map<string, string>;
   featured?: { id: string; label: string; reason: string };
   renderAsk?: (d: Food) => React.ReactNode;
+  replacement?: {
+    label: string;
+    disabled: boolean;
+    choose: (index: number) => void;
+  };
 }) {
   const { add, busy, editing, update } = useShop();
   const sending = useUI((s) => !!s.sending);
   return (
     <div className="gridFood">
-      {foods.map((d) => {
+      {foods.map((d, index) => {
         const line = cart?.items.find((x) => x.mine && x.id === d.id);
         const choice = featured?.id === d.id ? featured : undefined;
-        const badge = !d.open
-          ? "Closed"
-          : renderAsk
-            ? choice?.label
-            : badges?.get(d.id) ||
-              (d.rating >= 4.8
-                ? "Top rated"
-                : d.eta <= 25
-                  ? "Quick delivery"
-                  : "");
+        const badge = replacement
+          ? String(index + 1)
+          : !d.open
+            ? "Closed"
+            : renderAsk
+              ? choice?.label
+              : badges?.get(d.id) ||
+                (d.rating >= 4.8
+                  ? "Top rated"
+                  : d.eta <= 25
+                    ? "Quick delivery"
+                    : "");
         return (
           <article
             key={d.id}
@@ -124,7 +132,13 @@ export function Grid({
                 {badge}
               </span>
             )}
-            <button className="dish" onClick={() => openDish(d)}>
+            <button
+              className="dish"
+              disabled={!!replacement?.disabled}
+              onClick={() =>
+                replacement ? replacement.choose(index) : openDish(d)
+              }
+            >
               <Photo d={d} />
               <div className="dishLine">
                 <Diet d={d} />
@@ -155,9 +169,22 @@ export function Grid({
                 {d.spice_level}/5
               </span>
             </div>
-            <div className="between">
+            <div
+              className="between"
+              style={replacement ? { flexWrap: "wrap", gap: 6 } : undefined}
+            >
               <b className="price">{price(d.price)}</b>
-              {line ? (
+              {replacement ? (
+                <button
+                  type="button"
+                  className="add"
+                  disabled={replacement.disabled}
+                  aria-label={replacement.label + " · " + d.name}
+                  onClick={() => replacement.choose(index)}
+                >
+                  {replacement.label}
+                </button>
+              ) : line ? (
                 <Quantity
                   label={d.name}
                   value={line.quantity}
@@ -190,7 +217,7 @@ export function Grid({
               )}
             </div>
             {choice && <div className="choiceReason">{choice.reason}</div>}
-            {renderAsk ? (
+            {replacement ? null : renderAsk ? (
               renderAsk(d)
             ) : (
               <button

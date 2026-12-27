@@ -20,6 +20,20 @@ flowchart TB
   SSE --> UI
 ```
 
+## Design decisions and trade-offs
+
+| Decision | Why it fits Twiggy Genie | Cost or limit |
+| --- | --- | --- |
+| One Next.js app | The web API and MCP server share commerce rules and one deployment. | They scale and release together. |
+| PostgreSQL transactions | Cart locks and version checks protect concurrent edits. | The app needs a connection pool and short transactions. |
+| JSONB dialogue state | Conversations can gain optional fields without rewriting older rows. | The application validates and expires nested state. |
+| In-memory MCP for Genie | The SDK calls the same tools without a network round trip. | Genie and the tool server must share a process. |
+| Streamable HTTP for remote clients | Standard MCP clients can connect independently. | Each request needs a bearer check and a transport. |
+| Groq with local rules | A model can interpret free-form requests. Local controls still work during provider outages. | Provider delays and ambiguous interpretations require bounded retries and validation. |
+| Server-issued checkout preview | The user approves a specific bill and cart version. | Changes or expiry require a new review. |
+| SSE with polling | The browser receives order changes and recovers after disconnection. | Streams and fallback polling both generate reads. |
+| Simulated delivery | Tests can reproduce the lifecycle without a courier or payment account. | Status reflects elapsed time, with no restaurant or rider integration. |
+
 ## Startup and interactive updates
 
 - `POST /api/bootstrap` resolves the existing identity or initializes a rate-limited guest. It returns the profile and cart together. Personal reads use a single snapshot query. Shared carts retain membership and expiry checks. Menu reads skip write locks.
@@ -190,6 +204,30 @@ The transition functions consume interpreted requests and observed tool outcomes
 An unresolved request leaves a short-lived fingerprint in dialogue state. A repeated unknown nickname prompts a more specific question. Within five minutes, an explicit correction like “I meant dosa” can map a single unknown word to a known dish term if a fresh catalogue search returns a matching suggestion. The last eight mappings remain local to that conversation. An intervening turn clears the pending correction. Reset, forgetting preferences, city changes and 30 minutes of inactivity clear learned names. Reuse runs a read-only search under current constraints and never replays an action.
 
 The assistant message JSON stores versioned metrics in the same transaction. Streaming and history omit them. Latency runs from chat stream start through preparation of the saved reply, excluding final persistence. The retrieval timer covers read-only MCP calls. Execution measures dispatch time excluding those reads. After commit the final stream event includes server timing through first text and completion. The browser also measures `genie.firstText` and `genie.total` from submission. These measurements include network time and are available through the Performance API. Failed transactions are absent. The fallback denominator counts turns that attempted interpretation or wording. Requests count logical calls, and token totals sum available provider usage events including reported retries. Missing usage can undercount costs. Clarifications and unavailable matches are separate from unknown requests.
+
+## Choosing a replacement
+
+An explicit request such as “swap the paneer for something less spicy” takes precedence over a spice comparison. “Which one is less spicy?” remains a read. Directly naming a replacement still follows the existing dish resolution path.
+
+```mermaid
+flowchart TD
+    Request[Compare against an owned cart item] --> Source{One matching item?}
+    Source -->|No| Ask[Ask which item to change]
+    Ask -->|Selection| Source
+    Source -->|Yes| Search[Check menu, diet, allergens, time and budget]
+    Search --> Options{Eligible alternatives?}
+    Options -->|No| Keep[Keep the original cart]
+    Options -->|Yes| Choose[Show up to three options]
+    Choose -->|Cancel| Keep
+    Choose -->|Selection| Validate{Cart and dish still valid?}
+    Validate -->|No| Keep
+    Validate -->|Yes| Swap[Replace in one transaction]
+    Swap --> Review[Review the updated cart before checkout]
+```
+
+Genie invalidates the previous chat approval when a swap starts. The optional `replacement` record in conversation state holds the source IDs, cart fingerprint, comparative limits, requested quantity, candidate dishes and a five-minute deadline. The fingerprint includes the cart version and each member’s lines. Existing profile and search constraints still apply.
+
+The server checks the selected listing again and compares the cart fingerprint under the cart lock before calling the existing replacement logic. A selection preserves quantity unless the user requested another count. A standalone “yes” cannot select an option or place an order during this step. An expired, cancelled or unrelated turn clears the pending choice.
 
 ## Checkout invariants
 

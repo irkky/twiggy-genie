@@ -755,6 +755,40 @@ async function testDialoguePersistence() {
   );
 }
 async function main() {
+  for (const fallback of [true, false]) {
+    const { chat, mcp } = await conversationSession(fallback);
+    await mcp("add_to_cart", { dish_id: "D0458", quantity: 2 });
+    const old = await chat("checkout");
+    assert.equal(old.phase, "confirm");
+    const options = await chat("swap the paneer for something less spicy");
+    assert.equal(options.phase, "swap-options", options.text);
+    assert(
+      options.foods && options.foods.length >= 2 && options.foods.length <= 3,
+    );
+    assert(
+      options.foods.every(
+        (d) => d.restaurant_id === "R019" && d.spice_level < 3,
+      ),
+    );
+    assert.equal((await chat("yes")).phase, "swap-options");
+    assert.equal((await mcp("view_cart")).cart.items[0].id, "D0458");
+    const selected = await chat("the second one");
+    assert.equal(selected.phase, "confirm", selected.text);
+    assert.equal(selected.preview?.items[0].id, options.foods[1].id);
+    assert.equal(selected.preview?.items[0].quantity, 2);
+    assert.equal(
+      selected.trace?.filter((t) => t === "replace_cart_item").length,
+      1,
+    );
+    assert.equal((await mcp("get_order_history")).orders.length, 0);
+    assert((await chat("yes", "en", true)).order);
+    await mcp("add_to_cart", { dish_id: "D0458" });
+    await chat("replace the paneer with something milder");
+    await mcp("update_cart_item", { dish_id: "D0458", quantity: 2 });
+    const stale = await chat("Replace with option 1");
+    assert(!stale.trace?.includes("replace_cart_item"));
+    assert.equal((await mcp("view_cart")).cart.items[0].id, "D0458");
+  }
   await testDialoguePersistence();
   await testResolution();
   const learningChat = await conversationSession();

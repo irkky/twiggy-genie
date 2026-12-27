@@ -367,6 +367,8 @@ export function transition(
     cleared ||
     placed;
   const ambiguous =
+    msg.phase === "swap-options" ||
+    msg.phase === "swap-source" ||
     msg.phase === "clarify" ||
     msg.phase === "alternative" ||
     (t.validation !== "valid" && !plan.reply);
@@ -375,6 +377,8 @@ export function transition(
     (!plan.reply && t.validation !== "valid") ||
     plan.operation === "clarify";
   const next = structuredClone(keep ? previous : plan.draft);
+  if (msg.phase !== "swap-options" && msg.phase !== "swap-source")
+    delete next.replacement;
   if (reset || rejected || failed) next.awaiting = undefined;
   next.city = previous.city;
   if (!next.pending || failed || ambiguous || plan.reply || rejected || reset)

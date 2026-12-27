@@ -210,6 +210,17 @@ export const dialogueState = searchFrame.extend({
     .optional(),
   ref: z.string().optional(),
   swap: z.string().optional(),
+  replacement: z
+    .object({
+      cartKey: z.string(),
+      until: count,
+      milder: z.boolean(),
+      cheaper: z.boolean(),
+      sources: z.array(z.string()).min(1).max(100),
+      quantity: count.min(1).max(99).optional(),
+      choices: z.array(food).max(3),
+    })
+    .optional(),
   edit: z
     .object({
       request: z.string().max(1500),
@@ -264,6 +275,7 @@ export function expire(previous: State, city: string, now: number): State {
     delete s.spiceOffer;
   if (s.quantityChoice && s.quantityChoice.until <= now)
     delete s.quantityChoice;
+  if (s.replacement && s.replacement.until <= now) delete s.replacement;
   if (s.earlier && now >= s.earlier.until) delete s.earlier;
   if (
     s.removal &&

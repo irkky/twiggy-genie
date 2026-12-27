@@ -88,6 +88,17 @@ For Hindi, try `मुझे डोसा दिखाओ` followed by `सब�
 | [Orders](https://twiggy-genie-jade.vercel.app/#Orders) | Cancel before preparation starts, enable alerts, download a PDF receipt or rate a delivery. Reorder into an empty personal cart at current prices. |
 
 <details>
+<summary><strong>Try a swap</strong> · Ask for something less spicy</summary>
+
+Start with an empty Bengaluru guest cart. Send `Add one Chilli Paneer (Large) from Royal Co 19`, then `Swap the paneer for something less spicy`.
+
+Genie shows up to three eligible alternatives. Compare price, spice and delivery time, then tap **Replace** or say `the second one`. The original stays in the cart until you choose. **Keep the original** cancels the swap. Review the new total before placing the order.
+
+[How replacements work](ARCHITECTURE.md#choosing-a-replacement)
+
+</details>
+
+<details>
 <summary><strong>Preferences, voice and payment options</strong></summary>
 
 - **Profile.** Choose vegetarian, Jain, eggetarian or non-vegetarian food, set a budget and exclude listed allergens. Save Home and Work addresses in Bengaluru, Chennai, Delhi, Hyderabad, Mumbai or Pune.
@@ -156,6 +167,8 @@ Open [localhost:3000](http://localhost:3000). For a production build, stop the d
 ### Test access
 
 Follow the [guest walkthrough](#order-a-dosa) without registering. For a separate account, open **Profile → Sign in or register → Create account**. Use a test email and a password of at least eight characters. Sign in before saving favourites and addresses you want to use across devices.
+
+There is no shared test password. For automated tests, [generate a fresh bearer token](#connect-an-mcp-client). The [AI usage log](docs/reports/AI_USAGE_LOG.md) separates development assistance from runtime model calls.
 
 <details>
 <summary><strong>Optional environment settings</strong></summary>
@@ -421,6 +434,16 @@ For an external client, select **Streamable HTTP** and configure the connection.
 
 Send a JSON profile to `POST /api/eval/token`. The response contains a `token` field.
 
+**Live demo**
+
+```sh
+curl -fsS https://twiggy-genie-jade.vercel.app/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"city":"Bengaluru","diet":"veg","allergens":["peanut"],"budget":500}'
+```
+
+**Local server**
+
 ```sh
 curl -fsS http://localhost:3000/api/eval/token \
   -H 'Content-Type: application/json' \
@@ -434,6 +457,15 @@ $base = 'http://localhost:3000'
 $profile = @{ city='Bengaluru'; diet='veg'; allergens=@('peanut'); budget=500 }
 $token = (Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body ($profile | ConvertTo-Json)).token
 ```
+
+</details>
+
+<details>
+<summary><strong>Verify the connection with MCP Inspector</strong></summary>
+
+1. Generate a token on the server you want to test. Start Inspector with `npx @modelcontextprotocol/inspector`.
+2. Choose **Streamable HTTP**, enter the matching `/mcp` URL and set the `Authorization` header to `Bearer <token>`.
+3. Connect, open **Tools** and list the tools. Call `view_cart` with `{}`. A new profile starts with no items and the budget you supplied.
 
 </details>
 
@@ -465,7 +497,37 @@ The remaining tools cover recommendations (`get_recommendations`), edits (`updat
 
 ## Evaluation
 
-The [26 December 2026 local run](evaluations/results/competition.json) passed **35 of 40 supplied requests** with **zero detected constraint violations**. The five [unavailable menu combinations](docs/reports/EVALUATION_REPORT.md#misses-retained-in-scoring) count as misses. The run used no model calls. The [evaluation report](docs/reports/EVALUATION_REPORT.md) covers test limits and a separate live Groq check.
+The [27 December 2026 run](evaluations/results/submission.json) used a local production build, PostgreSQL and local interpretation. The figures cover all 40 supplied requests, including follow-ups and result checks. They measure this local run only.
+
+| Metric | Result |
+| --- | ---: |
+| Successful tasks | **35 / 40 (87.5%)** |
+| Detected constraint violations | **0** |
+| Mean tool calls per task | 3.025 |
+| Mean elapsed time | 124.075 ms |
+| 95th percentile | 215 ms |
+| Estimated model cost | $0 (no model calls) |
+
+<details>
+<summary><strong>Why five tasks missed</strong></summary>
+
+The catalogue had no paneer biryani in Pune, no chicken biryani in Delhi or Pune, and no qualifying tree-nut-free dessert under ₹150 in Mumbai or Hyderabad. All five requests remain in the denominator. The [evaluation report](docs/reports/EVALUATION_REPORT.md#misses-retained-in-scoring) lists their IDs and the separate high-value checkout test.
+
+</details>
+
+<details>
+<summary><strong>Feature coverage and limits</strong></summary>
+
+| Area | What to check |
+| --- | --- |
+| M1 · Accounts | Guest access, email sign-in, saved addresses, diet, allergens and budget |
+| M2–M3 · Commerce and MCP | Filtered menus, distance-based ETA, shared cart rules, expiring confirmations and simulated delivery |
+| M4–M5 · Genie and safeguards | Clarification, quantity edits, replacements, checkout approval and server-side checks |
+| M6 · Evaluations | Run `npm run eval` against a local test server. See [results and limitations](docs/reports/EVALUATION_REPORT.md). |
+| G1–G3 · Conversation | **How Genie helped** shows tool steps. Progress streams during a turn and reply text arrives after commit. Delivered personal orders inform suggestions. SSE updates tracking in chat. |
+| Bonus | Hindi and Hinglish, group invitations, time and weather picks, voice input and playback. Voice depends on device support and weather can be disabled. |
+
+</details>
 
 **Without a server**
 

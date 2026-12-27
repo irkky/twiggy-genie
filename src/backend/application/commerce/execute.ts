@@ -30,7 +30,12 @@ export async function execute<T extends Tool>(
   const perform = read ? withClient : transaction;
   return perform(async (client) => {
     // Recheck the reviewed scope under the cart lock in the same transaction.
-    if (guard && (name === "clear_cart" || name === "remove_from_cart")) {
+    if (
+      guard &&
+      (name === "clear_cart" ||
+        name === "remove_from_cart" ||
+        name === "replace_cart_item")
+    ) {
       const before = tools.view_cart[1].parse(
         await run(client, uid, "view_cart"),
       );

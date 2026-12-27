@@ -46,9 +46,9 @@ export function conversationTools(
   const orders: Order[] = [];
   const trace: string[] = [];
   let confirmation: string | undefined;
-  function put(id: string, quantity: number, add = false) {
+  function put(id: string, quantity: number, add = false, replacing?: string) {
     const d = menu.find((x) => x.id === id);
-    if (!d || !d.open || cart.items.some((x) => x.id !== id))
+    if (!d || !d.open || cart.items.some((x) => x.id !== (replacing ?? id)))
       throw Error("Unexpected listing");
     const units = quantity + (add ? (cart.items[0]?.quantity ?? 0) : 0);
     cart = {
@@ -110,6 +110,16 @@ export function conversationTools(
           o.status = "CANCELLED";
           return { order: o };
         }
+        case "replace_cart_item":
+          if (!cart.items[0]?.mine || cart.items[0].id !== args.dish_id)
+            throw Error("Unknown replacement source");
+          put(
+            String(args.replace_with),
+            Number(args.quantity ?? cart.items[0].quantity),
+            false,
+            String(args.dish_id),
+          );
+          return { cart };
         case "update_cart_item":
         case "add_to_cart":
           put(

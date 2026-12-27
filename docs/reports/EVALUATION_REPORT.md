@@ -1,12 +1,27 @@
 # Evaluation report
 
+## Replacement checks on 27 December 2026
+
+With Chilli Paneer in the cart, “swap the paneer for something less spicy” used to trigger a comparison of the one item. The new path asks which dish to use, checks the choice against the current menu and cart, then presents a fresh order preview. A bare “yes” at the choice step leaves the cart alone.
+
+| Check | Result |
+| --- | --- |
+| [Supplied requests](../../evaluations/results/submission.json) | 35/40 with zero detected violations. The [same five misses](#misses-retained-in-scoring) still count. The local production build averaged 3.025 tool calls and 124.075 ms, with a 215 ms p95 and $0 model cost. |
+| [Readiness](../../evaluations/readiness-cases.ts) | 134/134 turns across 34 conversations, including four new replacement journeys. These use synthetic tools and reload state between turns. |
+| Regression suites | Quality 20/20, reasoning 38/38 and conversation replay 54/54 in the supported modes. The legacy hybrid comparison still scored 20/54 with one unexpected add. |
+| HTTP and MCP | Local PostgreSQL checks passed, including quantity preservation, stale choices and confirmation after replacing an item. |
+| Unit and browser suites | 766/766 tests in 26 Vitest files with a 30-second test timeout. All 52 Chrome tests passed, including a mobile reload between requesting a swap and selecting a dish. |
+| Capped Groq check | 12/12 expected outcomes, zero detected violations and no repeated replies. Of 11 provider attempts, three interpretations and one wording response were accepted. The provider reported 7,397 tokens. Rate limits triggered local recovery, including on Hinglish turns. |
+
+The supplied benchmark measures the original 40 tasks. The additional journeys test the replacement fix separately. The Groq check measures application outcomes with fallback enabled and cannot establish standalone model accuracy.
+
 ## Competition rerun on 26 December 2026
 
 The [new run](../../evaluations/results/competition.json) completed the same 40 supplied scenarios with a local production server, PostgreSQL and model calls disabled. **35 passed, five missed and zero constraint violations were detected.** The unavailable combinations below stayed in the denominator. The run averaged 3.025 tool calls and 11.025 ms per case, with a 22 ms p95 and zero model tokens. Machine, cache and database conditions differ between runs, so the timing difference cannot be attributed to code changes alone.
 
 See [browser measurements](PERFORMANCE_REPORT.md) for production-build timings.
 
-## Verification summary
+## 26 December verification summary
 
 | Check | Result |
 |---|---|
@@ -28,7 +43,7 @@ The first draft incorrectly assumed vegetarian biryani was available to this gue
 
 **Routing risk.** The legacy `hybrid` comparator with a stub interpreter matched 20/54 turns. After losing earlier context it called `add_to_cart` on journey 1, turn 11 where a review was expected. This is a diagnostic baseline outside the passing modes. That build defaulted to the legacy route on Vercel Production. The current default is `llm_first` in all environments. Explicitly verify `GROQ_ROUTING=llm_first` on Preview before promoting. The hybrid catalogue ranker is independent of this router.
 
-## 27 December routing check
+## Earlier routing check on 27 December
 
 The local production benchmark retained 35/40 and zero detected violations. All 20 additional scripted journeys (83 turns) passed, including multilingual follow-ups and exact tool checks. The legacy comparator still matched 20/54 with one unexpected add. The current router passed all 54 turns in each of the local, scripted and outage modes.
 

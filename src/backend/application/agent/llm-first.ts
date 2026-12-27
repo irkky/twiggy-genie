@@ -25,6 +25,7 @@ import { fits } from "./preferences";
 import { freshness } from "./state";
 import { isMemory } from "../nlu/personal";
 import { injection } from "../nlu/parse";
+import { replacementRequest } from "./replacement-request";
 
 type Exchange = { request: string; response: string };
 export type ConversationModel = {
@@ -133,6 +134,25 @@ export async function prepareFirst(input: Input) {
       ? state.lastLanguage
       : messageLanguage(text, input.language);
   const { interpret, reply } = monitor.data;
+  // A comparative edit is a cart instruction, even if a model would rank dishes.
+  const request = !input.uncertain && replacementRequest(text, state);
+  if (request) {
+    interpret.outcome = "control";
+    monitor.data.resolution = "control";
+    monitor.data.reference = "cart";
+    const prepared = await prepareTurn(
+      text,
+      p,
+      state,
+      m,
+      send,
+      undefined,
+      Date.now(),
+      { kind: "replace", request },
+    );
+    prepared.language = lang;
+    return { prepared };
+  }
   const controlRoute = await resolveControl(
     text,
     state,
