@@ -54,6 +54,7 @@ export const sections = [
   "Favourites",
   "Genie memory",
   "Language & voice",
+  "Sound & notifications",
   "Account settings",
 ];
 export function initials(name: string) {

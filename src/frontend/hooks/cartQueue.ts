@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Food } from "@/shared/types/food";
 import type { Cart } from "@/shared/types/cart";
 import { api } from "@/frontend/services/api-client";
+import { cartEffect } from "@/frontend/sound/feedback";
 import { fail } from "@/frontend/store/ui-store";
 
 type Edit = {
@@ -109,7 +110,9 @@ async function drain(qc: QueryClient) {
         crypto.randomUUID?.(),
       );
       await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<Cart>(key);
       qc.setQueryData(key, cart);
+      cartEffect(before, cart);
       edits.shift();
       usePendingCart.setState({
         cart: edits.length ? edits.reduce(project, cart) : undefined,

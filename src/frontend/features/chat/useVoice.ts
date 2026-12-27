@@ -1,3 +1,4 @@
+import { beginCapture, endCapture } from "@/frontend/sound/effects";
 import { playReply, stopPlayback, type Playback } from "./playback";
 import {
   useVoiceSettings,
@@ -121,6 +122,7 @@ export function useVoice(draft: string, update: (value: string) => void) {
     let recognizer: Recognition | undefined;
     let timer: number | undefined;
     let interrupted = false;
+    let listening = false;
     setInterim("");
     function release() {
       window.clearTimeout(timer);
@@ -139,6 +141,8 @@ export function useVoice(draft: string, update: (value: string) => void) {
       controller.abort();
       release();
       recognizer?.abort();
+      endCapture(listening && mounted.current && !message);
+      listening = false;
       if (!mounted.current) return;
       phaseTo("idle");
       setAnalyser(undefined);
@@ -237,12 +241,15 @@ export function useVoice(draft: string, update: (value: string) => void) {
             finish(result ? "" : unavailable, result);
           }
         };
+        await beginCapture(controller.signal);
+        if (controller.signal.aborted) return;
         phaseTo("native");
         timer = window.setTimeout(() => {
           interrupted = true;
           session.stop?.();
         }, 30000);
         mic.start();
+        listening = true;
         return;
       }
       media = await navigator.mediaDevices.getUserMedia({
@@ -278,6 +285,8 @@ export function useVoice(draft: string, update: (value: string) => void) {
         if (controller.signal.aborted) return;
         const quiet = monitor?.silent();
         release();
+        endCapture(true);
+        listening = false;
         setAnalyser(undefined);
         phaseTo("processing");
         const blob = new Blob(parts, { type: mime });
@@ -306,7 +315,10 @@ export function useVoice(draft: string, update: (value: string) => void) {
           finish(unavailable);
         }
       };
+      await beginCapture(controller.signal);
+      if (controller.signal.aborted) return release();
       audio.start(1000);
+      listening = true;
       try {
         monitor = meter(media);
         setAnalyser(monitor.analyser);

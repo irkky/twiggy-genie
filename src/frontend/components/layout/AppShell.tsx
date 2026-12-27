@@ -1,5 +1,7 @@
 "use client";
 import "@/frontend/styles/profile.css";
+import { SoundToggle } from "@/frontend/sound/SoundSettings";
+import { mountSounds } from "@/frontend/sound/effects";
 import "@/frontend/styles/checkout.css";
 import "@/frontend/styles/orders.css";
 
@@ -40,7 +42,7 @@ import type { Cart } from "@/shared/types/cart";
 import type { Message } from "@/shared/types/message";
 import type { Order } from "@/shared/types/order";
 import { api } from "@/frontend/services/api-client";
-import { useUI, go, set, show, fail } from "@/frontend/store/ui-store";
+import { useUI, go, set, show, reportError } from "@/frontend/store/ui-store";
 import { price } from "@/frontend/utils/currency";
 import { usePendingCart } from "@/frontend/hooks/cartQueue";
 import {
@@ -176,14 +178,17 @@ export function Home() {
   );
   const active = list.filter(isActive);
   const tracking = list.find((o) => o.order_id === trackingId);
-  const { settings, notifications } = useOrderUpdates(orders.data);
+  const { settings, notifications, browserOption } = useOrderUpdates(
+    orders.data,
+  );
+  useEffect(mountSounds, []);
   useEffect(() => {
     useVoiceSettings.setState({
       hi: localStorage.getItem("twig-lang") === "hi-IN",
     });
     if (!ready) return;
     const qs = new URLSearchParams(location.search);
-    const sync = () => {
+    const sync = (event?: HashChangeEvent) => {
       const section = location.hash.slice(1);
       set({
         page: new URLSearchParams(location.search).has("join")
@@ -191,7 +196,8 @@ export function Home() {
           : Object.hasOwn(nav, section)
             ? section
             : "Genie",
-        sheet: "",
+        // Loading the profile must not dismiss an already open settings sheet.
+        ...(event ? { sheet: "" } : {}),
       });
     };
     sync();
@@ -212,7 +218,7 @@ export function Home() {
           )
             set({ thread: saved, messages });
         })
-        .catch(fail);
+        .catch(reportError);
     return () => window.removeEventListener("hashchange", sync);
   }, [ready]);
   const who: User = user.data || { name: "Guest", profile: start };
@@ -267,6 +273,7 @@ export function Home() {
               {profile.city}
               <CaretDown weight="bold" />
             </button>
+            <SoundToggle />
             <button
               className="icon themeToggle"
               aria-label="Toggle dark mode"
@@ -438,6 +445,7 @@ export function Home() {
               key={sheet}
               user={who}
               section={sheet}
+              browserOption={browserOption}
               orders={list}
               menu={menu}
             />

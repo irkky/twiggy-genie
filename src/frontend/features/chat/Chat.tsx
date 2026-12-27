@@ -1,5 +1,6 @@
 "use client";
 import "@/frontend/styles/chat.css";
+import { replyEffect } from "@/frontend/sound/feedback";
 import { Comparison } from "./Comparison";
 import { Progress, Welcome, stepLabel } from "./ChatProgress";
 import { ReplyActions } from "./ReplyActions";
@@ -214,13 +215,14 @@ export function Chat({
             }
             S((v) => v + x.delta);
           }
-          if (x.message) {
+          if (x.message && !complete) {
             S("");
             result = x.message;
             performance.measure("genie.total", { start });
             complete = true;
             voice.clearReview();
             set((s) => ({ messages: [...s.messages, x.message] }));
+            replyEffect(x.message, cart);
             voice.speak(x.message.text, next.length);
           }
         }

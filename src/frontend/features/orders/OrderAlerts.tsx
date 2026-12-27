@@ -1,3 +1,4 @@
+import { configure, useSounds, orderSound } from "@/frontend/sound/effects";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bell } from "@phosphor-icons/react/dist/csr/Bell";
@@ -42,35 +43,17 @@ export function useOrderUpdates(orders: Order[] | undefined) {
   }, [ids, qc]);
 
   const previous = useRef<Order[] | undefined>(undefined);
-  const audio = useRef<AudioContext | null>(null);
-  const [sound, setSound] = useState(false);
+  const sound = useSounds((s) => s.settings.enabled && s.settings.orders);
+  const soundWarning = useSounds((s) => s.warning);
+  function toggleSound() {
+    if (sound) configure({ orders: false });
+    else configure({ enabled: true, orders: true });
+  }
   const [browser, setBrowser] = useState(false);
   const [error, warn] = useState("");
   const [alerts, display] = useState<Order[]>([]);
   const timer = useRef<number | undefined>(undefined);
-  useEffect(
-    () => () => {
-      window.clearTimeout(timer.current);
-      void audio.current?.close();
-    },
-    [],
-  );
-  async function toggleSound() {
-    warn("");
-    if (sound) {
-      void audio.current?.close();
-      audio.current = null;
-      setSound(false);
-      return;
-    }
-    try {
-      const context = (audio.current ??= new AudioContext());
-      await context.resume();
-      setSound(true);
-    } catch {
-      warn("Sound isn't available in this browser.");
-    }
-  }
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   async function toggleBrowser() {
     warn("");
     if (browser) {
@@ -97,19 +80,7 @@ export function useOrderUpdates(orders: Order[] | undefined) {
     );
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => display([]), 4800);
-    const context = audio.current;
-    if (sound && context?.state === "running") {
-      const tone = context.createOscillator(),
-        volume = context.createGain();
-      volume.gain.setValueAtTime(0.045, context.currentTime);
-      volume.gain.exponentialRampToValueAtTime(
-        0.0001,
-        context.currentTime + 0.22,
-      );
-      tone.connect(volume).connect(context.destination);
-      tone.start();
-      tone.stop(context.currentTime + 0.23);
-    }
+    changes.forEach(orderSound);
     if (browser && document.hidden) {
       try {
         for (const o of changes) {
@@ -141,6 +112,15 @@ export function useOrderUpdates(orders: Order[] | undefined) {
     });
     if (changes.length) announce(changes);
   }, [orders]);
+  const browserOption = (
+    <>
+      <label>
+        <input type="checkbox" checked={browser} onChange={toggleBrowser} />{" "}
+        Browser alerts while away
+      </label>
+      {error && <small role="status">{error}</small>}
+    </>
+  );
   const settings = (
     <details className="alertOptions">
       <summary>
@@ -148,18 +128,15 @@ export function useOrderUpdates(orders: Order[] | undefined) {
       </summary>
       <div>
         <small>
-          In-app updates are on. These options last until you reload or close
-          this tab.
+          Enabling sound also unmutes your selected effects in Profile. Browser
+          alerts last until you reload or close this tab.
         </small>
         <label>
           <input type="checkbox" checked={sound} onChange={toggleSound} /> Play
           a sound
         </label>
-        <label>
-          <input type="checkbox" checked={browser} onChange={toggleBrowser} />{" "}
-          Browser alerts while away
-        </label>
-        {error && <small role="status">{error}</small>}
+        {browserOption}
+        {soundWarning && <small role="status">{soundWarning}</small>}
       </div>
     </details>
   );
@@ -190,5 +167,5 @@ export function useOrderUpdates(orders: Order[] | undefined) {
       ))}
     </div>
   );
-  return { settings, notifications };
+  return { settings, notifications, browserOption };
 }

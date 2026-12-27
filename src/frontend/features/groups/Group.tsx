@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { effect } from "@/frontend/sound/effects";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { UsersThree } from "@phosphor-icons/react/dist/csr/UsersThree";
 import { Placeholder } from "@/frontend/components/ui/Feedback";
@@ -28,6 +29,19 @@ export function Group({ cart }: { cart?: Cart }) {
     queryFn: () => api<GroupData | null>("groups"),
     refetchInterval: 5000,
   });
+  const previous = useRef<GroupData | null | undefined>(undefined);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = g;
+    if (
+      before &&
+      g &&
+      g.code === before.code &&
+      g.expires === before.expires &&
+      g.members.some((x) => !before.members.some((y) => x.id === y.id))
+    )
+      effect("join");
+  }, [g]);
   const [code, C] = useState(
     new URLSearchParams(location.search).get("join") || "",
   );

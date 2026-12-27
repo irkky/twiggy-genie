@@ -1,3 +1,4 @@
+import { effect } from "@/frontend/sound/effects";
 import { create } from "zustand";
 import type { Food } from "@/shared/types/food";
 import type { Message } from "@/shared/types/message";
@@ -36,8 +37,13 @@ export const go = (page: string) => {
   set({ page, sheet: "", justPlaced: undefined });
   window.scrollTo(0, 0);
 };
-export const fail = (e: unknown) =>
+export const fail = (e: unknown) => {
+  effect("error");
+  reportError(e);
+};
+export const reportError = (e: unknown) => {
   set({ notice: { error: e instanceof Error ? e.message : String(e) } });
+};
 export const fresh = () => {
   set((s) => ({
     thread: undefined,

@@ -196,3 +196,128 @@
     gap: 5px;
   }
 }
+
+/* The sound control shares the theme button's footprint. */
+.topRight .soundToggle[aria-pressed="true"] {
+  color: var(--link);
+}
+.soundPanel {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+.sounds small {
+  color: var(--tone);
+  display: block;
+}
+.soundRow,
+.cuePreview {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.soundGroups {
+  padding: 0 18px;
+  margin-top: 12px;
+}
+.soundGroups .soundRow {
+  min-height: 48px;
+}
+.soundGroups .soundRow + .soundRow {
+  border-top: 1px solid var(--rule);
+}
+.soundRow b {
+  font-size: 17px;
+}
+.sounds input[type="range"] {
+  accent-color: var(--ink);
+  padding: 0;
+  height: 26px;
+  cursor: pointer;
+}
+.sounds label:has(input[type="checkbox"]) {
+  cursor: pointer;
+}
+.sounds input[type="checkbox"] {
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.soundThemes {
+  background: var(--milk);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-radius: 12px;
+  padding: 4px;
+}
+.soundThemes button {
+  padding: 8px;
+  font-weight: 650;
+  font-size: 14px;
+  border-radius: 9px;
+}
+.soundThemes button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.cuePreview {
+  align-items: end;
+  flex-wrap: wrap;
+}
+.cuePreview label {
+  min-width: 0;
+  flex: 1 1 160px;
+}
+.cuePreview .btn {
+  min-height: 46px;
+  justify-content: center;
+}
+@media (max-width: 440px) {
+  .cuePreview .btn,
+  .cuePreview label {
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .topInner .logo {
+    font-size: 19px;
+    gap: 5px;
+  }
+  .topInner .logo svg {
+    width: 25px;
+  }
+  .topInner .topRight {
+    gap: 0;
+  }
+  .topInner .topRight .icon {
+    width: 32px;
+  }
+  .topInner .location svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 389px) {
+  .topInner .logo svg,
+  .topInner .location svg {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .topInner .logo {
+    font-size: 17px;
+    letter-spacing: -1px;
+  }
+  .topInner .location {
+    font-size: 11px;
+  }
+  .topInner .topRight .icon {
+    width: 28px;
+  }
+}
+@media (791px <= width <= 1040px) {
+  .topInner .topRight {
+    gap: 5px;
+  }
+  .topInner nav {
+    gap: 12px;
+  }
+}

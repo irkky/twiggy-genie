@@ -8,6 +8,9 @@ import { Leaf } from "@phosphor-icons/react/dist/csr/Leaf";
 import { Sparkle } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { SpeakerHigh } from "@phosphor-icons/react/dist/csr/SpeakerHigh";
+import { SoundSettings } from "@/frontend/sound/SoundSettings";
+import { useSounds } from "@/frontend/sound/effects";
 import { Microphone } from "@phosphor-icons/react/dist/csr/Microphone";
 import { UserCircle } from "@phosphor-icons/react/dist/csr/UserCircle";
 import { SignOut } from "@phosphor-icons/react/dist/csr/SignOut";
@@ -59,6 +62,7 @@ function Overview({ user, orders }: { user: User; orders: Order[] }) {
   const recent = orders.find((o) => o.status === "DELIVERED");
   const count = saved?.favourites.length ?? 0;
   const hour = new Date().getHours();
+  const sound = useSounds((s) => s.settings);
   const links = [
     {
       name: "Food preferences",
@@ -96,6 +100,13 @@ function Overview({ user, orders }: { user: User; orders: Order[] }) {
         (hi ? "हिन्दी" : "English") +
         " · Spoken replies " +
         (speech ? "on" : "off"),
+    },
+    {
+      name: "Sound & notifications",
+      icon: SpeakerHigh,
+      detail: sound.enabled
+        ? sound.theme + " · " + sound.volume + "% volume"
+        : "Muted · Preview sounds",
     },
     ...(user.email
       ? [
@@ -299,11 +310,13 @@ export function ProfilePanel({
   orders,
   menu,
   section,
+  browserOption,
 }: {
   user: User;
   orders: Order[];
   menu: Food[];
   section: string;
+  browserOption: React.ReactNode;
 }) {
   if (section === "Profile") return <Overview user={user} orders={orders} />;
   return (
@@ -323,6 +336,8 @@ export function ProfilePanel({
         <Favourites user={user} menu={menu} />
       ) : section === "Genie memory" ? (
         <Memory />
+      ) : section === "Sound & notifications" ? (
+        <SoundSettings>{browserOption}</SoundSettings>
       ) : section === "Language & voice" ? (
         <Voice />
       ) : (

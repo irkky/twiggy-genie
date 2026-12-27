@@ -1,3 +1,4 @@
+import { speechActive } from "../../sound/effects";
 import { spokenText } from "./voice-text";
 
 export type Playback = { index: number; error?: string };
@@ -54,6 +55,7 @@ export function playReply(
   function close(failed = false) {
     if (cancelCurrent !== cancel) return;
     cancelCurrent = undefined;
+    speechActive(false);
     detach();
     try {
       synth.cancel();
@@ -64,6 +66,7 @@ export function playReply(
     close();
   }
   cancelCurrent = cancel;
+  speechActive(true);
   notify({ index });
   const lang = locale.slice(0, 2);
   const tag = (v: SpeechSynthesisVoice) =>

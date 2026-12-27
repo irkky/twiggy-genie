@@ -1,4 +1,5 @@
 "use client";
+import { effect, orderSound } from "@/frontend/sound/effects";
 import { useState, useContext, useRef, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Cart } from "@/shared/types/cart";
@@ -92,6 +93,22 @@ export function Checkout({
     status !== "address" &&
     v.cart.version === cart.version;
   const bill = checked ? v.cart : cart;
+  const applied = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!coupon) {
+      applied.current = undefined;
+      return;
+    }
+    if (
+      checked &&
+      bill.offer?.code === coupon &&
+      bill.offer.discount > 0 &&
+      applied.current !== coupon
+    ) {
+      applied.current = coupon;
+      effect("reward");
+    }
+  }, [checked, coupon, bill.offer]);
   const second = checked && challenge === v.confirmation_id;
   const declined = checked && failedPreview === v.confirmation_id;
   const blocked = busy || !!status || second || !checked;
@@ -107,6 +124,7 @@ export function Checkout({
         await new Promise((resolve) => setTimeout(resolve, 650));
         if (!active.current || usePendingCart.getState().cart) return;
         if (decline) {
+          effect("error");
           simulate(false);
           failed(v.confirmation_id);
           return;
@@ -138,6 +156,7 @@ export function Checkout({
       }
       const order = r.order;
       if (!order) throw Error("Check Orders before trying again.");
+      orderSound(order);
       await qc.cancelQueries({ queryKey: ["orders"] });
       qc.setQueryData<Order[]>(["orders"], (old) => [
         order,
@@ -153,6 +172,7 @@ export function Checkout({
         ),
       );
     } catch (e) {
+      effect("error");
       again(undefined);
       report(
         (e instanceof Error ? e.message + " " : "") +

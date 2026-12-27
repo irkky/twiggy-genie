@@ -137,12 +137,18 @@ test("order alerts respect opt-in and fire only once for each transition", async
       async close() {}
       createGain() {
         return {
-          gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+          gain: {
+            setValueAtTime() {},
+            linearRampToValueAtTime() {},
+            exponentialRampToValueAtTime() {},
+          },
+          connect() {},
         };
       }
       createOscillator() {
         return {
-          connect: () => ({ connect() {} }),
+          frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+          connect() {},
           start: () => mark("tone"),
           stop() {},
         };

@@ -5,6 +5,7 @@ import { Heart } from "@phosphor-icons/react/dist/csr/Heart";
 import { api } from "@/frontend/services/api-client";
 import type { Favourite, Saved, AddressLabel } from "@/shared/schemas/saved";
 import type { User } from "./profile";
+import { effect } from "@/frontend/sound/effects";
 import { fail } from "@/frontend/store/ui-store";
 export const SavedContext = createContext<Saved | null | undefined>(null);
 export function useSaved() {
@@ -16,8 +17,17 @@ export function useSaved() {
         | (Pick<Favourite, "kind" | "id"> & { save: boolean })
         | { removeAddress: AddressLabel },
     ) => api<Saved>("profile/saved", change),
-    onSuccess: (saved) =>
-      qc.setQueryData<User>(["user"], (u) => u && { ...u, saved }),
+    onSuccess: (saved, change) => {
+      qc.setQueryData<User>(["user"], (u) => u && { ...u, saved });
+      if (
+        "save" in change &&
+        change.save &&
+        saved.favourites.some(
+          (x) => x.kind === change.kind && x.id === change.id,
+        )
+      )
+        effect("favourite");
+    },
     onError: fail,
   });
 }

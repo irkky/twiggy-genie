@@ -92,6 +92,7 @@ For Hindi, try `मुझे डोसा दिखाओ` followed by `सब�
 
 - **Profile.** Choose vegetarian, Jain, eggetarian or non-vegetarian food, set a budget and exclude listed allergens. Save Home and Work addresses in Bengaluru, Chennai, Delhi, Hyderabad, Mumbai or Pune.
 - **Personal picks.** Suggestions consider past orders, time of day and remaining budget. **Genie memory** lets you review the current chat’s taste preferences separately from saved settings.
+- **Sound & notifications.** Use the speaker in the navbar to enable effects. In Profile, choose Genie or Minimal, adjust volume, preview each sound and select categories. Effects start muted and preferences stay in this browser. Browser order alerts require separate permission and last for this tab session. Visual updates remain available while muted.
 - **Voice.** Allow microphone access on HTTPS or localhost. Keep English selected for Hinglish. With Groq configured, stopping the recorder or reaching 30 seconds sends the clip for transcription. Review the draft before sending. Browser dictation and spoken replies depend on device support.
 - **Checkout.** Add kitchen or delivery notes and choose one eligible offer. `GENIE10` gives 10% off ₹250 or more, capped at ₹50. `FLAT60` gives ₹60 off ₹600 or more. Try cash on delivery, UPI or card. A simulated failed payment keeps the cart available for retry.
 
